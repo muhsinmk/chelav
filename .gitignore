@@ -1,0 +1,35 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Testing & coverage
+/coverage
+
+# Next.js
+/.next/
+/out/
+/build
+
+# Misc
+.DS_Store
+Thumbs.db
+*.pem
+*service-account*.json
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+*.log
+
+# Env files (keep example templates)
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts

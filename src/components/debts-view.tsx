@@ -1,0 +1,362 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Handshake, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  addDebtAction,
+  deleteRecordAction,
+  settleDebtAction,
+  updateDebtAction,
+} from "@/app/actions/finance";
+import { formatCurrency, formatDate } from "@/lib/utils";
+import type { DebitAccount, DebtRecord } from "@/types/finance";
+import { DatePicker } from "./ui/date-picker";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  FieldLabel,
+  Input,
+  Select,
+} from "./ui/primitives";
+
+export function DebtsView({
+  debts,
+  debitAccounts,
+}: {
+  debts: DebtRecord[];
+  debitAccounts: DebitAccount[];
+}) {
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [settlingId, setSettlingId] = useState<string | null>(null);
+  const [settleAmt, setSettleAmt] = useState("");
+  const [settleAccountId, setSettleAccountId] = useState(
+    debitAccounts[0]?.id || ""
+  );
+  const [isPending, startTransition] = useTransition();
+
+  const [person, setPerson] = useState("");
+  const [direction, setDirection] = useState<"LENT" | "BORROWED">("LENT");
+  const [totalAmount, setTotalAmount] = useState("");
+  const [settledAmount, setSettledAmount] = useState("0");
+  const [dueDate, setDueDate] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const totalLent = debts
+    .filter((d) => d.direction === "LENT" && d.status !== "SETTLED")
+    .reduce((s, d) => s + d.remaining_amount, 0);
+  const totalBorrowed = debts
+    .filter((d) => d.direction === "BORROWED" && d.status !== "SETTLED")
+    .reduce((s, d) => s + d.remaining_amount, 0);
+
+  const resetForm = () => {
+    setShowForm(false);
+    setEditingId(null);
+    setPerson("");
+    setDirection("LENT");
+    setTotalAmount("");
+    setSettledAmount("0");
+    setDueDate("");
+    setNotes("");
+  };
+
+  const startEdit = (debt: DebtRecord) => {
+    setEditingId(debt.id);
+    setPerson(debt.person_name);
+    setDirection(debt.direction);
+    setTotalAmount(String(debt.total_amount));
+    setSettledAmount(String(debt.settled_amount));
+    setDueDate(debt.due_date);
+    setNotes(debt.notes);
+    setShowForm(true);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload = {
+      person_name: person,
+      direction,
+      total_amount: Number(totalAmount),
+      settled_amount: Number(settledAmount) || 0,
+      due_date: dueDate,
+      notes,
+    };
+
+    startTransition(async () => {
+      if (editingId) {
+        await updateDebtAction(editingId, payload);
+      } else {
+        await addDebtAction(payload);
+      }
+      resetForm();
+    });
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold">
+            Personal Debts (Lent & Borrowed)
+          </h2>
+          <p className="text-xs text-muted-foreground tabular-nums">
+            Owed to you:{" "}
+            <span className="font-semibold text-emerald-500">
+              {formatCurrency(totalLent)}
+            </span>{" "}
+            · You owe:{" "}
+            <span className="font-semibold text-rose-500">
+              {formatCurrency(totalBorrowed)}
+            </span>
+          </p>
+        </div>
+        <Button
+          size="sm"
+          onClick={() => {
+            if (showForm && !editingId) {
+              resetForm();
+            } else {
+              resetForm();
+              setShowForm(true);
+            }
+          }}
+        >
+          <Plus className="h-3.5 w-3.5" /> Add Debt Record
+        </Button>
+      </div>
+
+      {showForm && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {editingId ? "Edit Debt / IOU" : "New Debt / IOU"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form
+              onSubmit={handleSubmit}
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"
+            >
+              <div>
+                <FieldLabel>Person Name</FieldLabel>
+                <Input
+                  placeholder="e.g. Rahul"
+                  value={person}
+                  onChange={(e) => setPerson(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <FieldLabel>Direction</FieldLabel>
+                <Select
+                  value={direction}
+                  onChange={(e) =>
+                    setDirection(e.target.value as "LENT" | "BORROWED")
+                  }
+                >
+                  <option value="LENT">Lent (Owed to me)</option>
+                  <option value="BORROWED">Borrowed (I owe)</option>
+                </Select>
+              </div>
+              <div>
+                <FieldLabel>Total Amount</FieldLabel>
+                <Input
+                  type="number"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={totalAmount}
+                  onChange={(e) => setTotalAmount(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <FieldLabel>Due Date (Optional)</FieldLabel>
+                <DatePicker
+                  value={dueDate}
+                  onChange={setDueDate}
+                  placeholder="No due date"
+                  allowClear
+                />
+              </div>
+              <div>
+                <FieldLabel>Notes</FieldLabel>
+                <Input
+                  placeholder="Optional memo"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-5 flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={resetForm}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isPending}>
+                  {isPending
+                    ? "Saving..."
+                    : editingId
+                      ? "Update Record"
+                      : "Save Record"}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {debts.length === 0 ? (
+        <EmptyState
+          icon={<Handshake className="h-6 w-6" />}
+          title="No personal debts recorded"
+          description="Keep track of money you lent to friends or borrowed, with partial or full settlement logging."
+          action={
+            <Button size="sm" onClick={() => setShowForm(true)}>
+              <Plus className="h-3.5 w-3.5" /> Add Debt Record
+            </Button>
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {debts.map((debt) => (
+            <Card key={debt.id}>
+              <CardHeader className="flex flex-row items-start justify-between space-y-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary">
+                    <Handshake className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <CardTitle>{debt.person_name}</CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                      {debt.direction === "LENT" ? "Owes you" : "You owe"}
+                    </p>
+                  </div>
+                </div>
+                <Badge
+                  tone={
+                    debt.status === "SETTLED"
+                      ? "success"
+                      : debt.status === "PARTIAL"
+                        ? "warning"
+                        : "danger"
+                  }
+                >
+                  {debt.status}
+                </Badge>
+              </CardHeader>
+
+              <CardContent className="space-y-3">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-2xl font-bold tabular-nums">
+                    {formatCurrency(debt.remaining_amount)}
+                  </span>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    of {formatCurrency(debt.total_amount)}
+                  </span>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  Due: {formatDate(debt.due_date)}
+                  {debt.notes ? ` · ${debt.notes}` : ""}
+                </div>
+
+                {debt.status !== "SETTLED" && settlingId === debt.id ? (
+                  <div className="space-y-2">
+                    <div className="flex gap-2">
+                      <Input
+                        type="number"
+                        step="0.01"
+                        placeholder="Settlement amount"
+                        value={settleAmt}
+                        onChange={(e) => setSettleAmt(e.target.value)}
+                      />
+                      <Button
+                        size="sm"
+                        disabled={isPending}
+                        onClick={() =>
+                          startTransition(async () => {
+                            await settleDebtAction(
+                              debt.id,
+                              Number(settleAmt) || debt.remaining_amount,
+                              settleAccountId
+                            );
+                            setSettlingId(null);
+                            setSettleAmt("");
+                          })
+                        }
+                      >
+                        Settle
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setSettlingId(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                    <Select
+                      value={settleAccountId}
+                      onChange={(e) => setSettleAccountId(e.target.value)}
+                    >
+                      <option value="">
+                        Update debt record only (no account change)
+                      </option>
+                      {debitAccounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {debt.direction === "LENT" ? "Credit" : "Debit"}{" "}
+                          {a.account_name} (••{a.last4})
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    {debt.status !== "SETTLED" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1"
+                        onClick={() => {
+                          setSettlingId(debt.id);
+                          setSettleAmt(String(debt.remaining_amount));
+                          setSettleAccountId(debitAccounts[0]?.id || "");
+                        }}
+                      >
+                        Record Settlement
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={isPending}
+                      onClick={() => startEdit(debt)}
+                      title="Edit debt"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={isPending}
+                      onClick={() =>
+                        startTransition(async () => {
+                          await deleteRecordAction("Debts", debt.id);
+                        })
+                      }
+                      title="Delete debt"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                    </Button>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
