@@ -2,16 +2,16 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "FinLedger — Personal Finance OS",
-    short_name: "FinLedger",
+    name: "Chelav — Expense Tracker",
+    short_name: "Chelav",
     description:
       "Private personal finance management backed by Google Sheets API v4",
     start_url: "/",
     scope: "/",
     display: "standalone",
     orientation: "portrait-primary",
-    background_color: "#090d16",
-    theme_color: "#4f46e5",
+    background_color: "#060304",
+    theme_color: "#2a070d",
     categories: ["finance", "productivity"],
     icons: [
       {

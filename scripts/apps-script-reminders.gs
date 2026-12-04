@@ -1,5 +1,5 @@
 /**
- * FinLedger — Automated Financial Due Date Email Reminders
+ * Chelav — Automated Financial Due Date Email Reminders
  * Paste into: Google Sheet -> Extensions -> Apps Script
  * Trigger: Time-driven -> Day timer -> Every day between 8am and 9am
  */
@@ -70,7 +70,7 @@ function sendDailyFinanceReminders() {
   if (alerts3Days.length > 0) {
     sendReminderEmail_(
       recipient,
-      `[FinLedger] Reminder: ${alerts3Days.length} Payment(s) Due in 3 Days`,
+      `[Chelav] Reminder: ${alerts3Days.length} Payment(s) Due in 3 Days`,
       "3 days",
       alerts3Days
     );
@@ -79,7 +79,7 @@ function sendDailyFinanceReminders() {
   if (alerts1Day.length > 0) {
     sendReminderEmail_(
       recipient,
-      `[FinLedger] URGENT: ${alerts1Day.length} Payment(s) Due Tomorrow`,
+      `[Chelav] URGENT: ${alerts1Day.length} Payment(s) Due Tomorrow`,
       "1 day",
       alerts1Day
     );
@@ -242,7 +242,7 @@ function sendReminderEmail_(recipient, subject, windowLabel, items) {
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
-      <p style="color:#64748b;font-size:12px;margin-top:16px;">Sent automatically by FinLedger Apps Script.</p>
+      <p style="color:#64748b;font-size:12px;margin-top:16px;">Sent automatically by Chelav Apps Script.</p>
     </div>
   `;
 

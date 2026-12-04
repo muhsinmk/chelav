@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { LogoMark } from "@/components/ui/logo";
 import { Card, CardContent } from "@/components/ui/primitives";
 
 export default function NotFound() {
@@ -7,7 +8,8 @@ export default function NotFound() {
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
       <Card className="w-full max-w-md text-center">
         <CardContent className="p-8 space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-500">
+          <LogoMark className="mx-auto h-12 w-12" />
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand-500">
             404
           </p>
           <h1 className="text-lg font-semibold">Page Not Found</h1>
@@ -16,7 +18,7 @@ export default function NotFound() {
           </p>
           <Link
             href="/"
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm hover:opacity-90"
+            className="inline-flex h-9 items-center justify-center gap-2 btn-red rounded-full px-5 text-sm font-medium hover:brightness-110"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Overview

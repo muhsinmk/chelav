@@ -9,7 +9,7 @@ import type { Transaction } from "@/types/finance";
 
 export function exportTransactionsToCSV(
   transactions: Transaction[],
-  filename = "finledger-transactions.csv"
+  filename = "chelav-transactions.csv"
 ) {
   const headers = [
     "ID",
@@ -63,7 +63,7 @@ export function exportTransactionsToCSV(
 export function exportReportToPDF(report: PeriodReportSummary) {
   const doc = new jsPDF();
   doc.setFontSize(18);
-  doc.text(`FinLedger — ${report.period} Financial Report`, 14, 18);
+  doc.text(`Chelav — ${report.period} Financial Report`, 14, 18);
 
   doc.setFontSize(10);
   doc.setTextColor(100);
@@ -116,5 +116,5 @@ export function exportReportToPDF(report: PeriodReportSummary) {
     headStyles: { fillColor: [15, 23, 42] },
   });
 
-  doc.save(`finledger-${report.period.toLowerCase()}-report.pdf`);
+  doc.save(`chelav-${report.period.toLowerCase()}-report.pdf`);
 }

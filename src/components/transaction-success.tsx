@@ -1,0 +1,90 @@
+"use client";
+
+import { useEffect } from "react";
+import { Check, X } from "lucide-react";
+import { formatDate } from "@/lib/utils";
+import type { TransactionType } from "@/types/finance";
+import { LogoMark } from "./ui/logo";
+
+export interface SavedSummary {
+  type: TransactionType;
+  amount: number;
+  category: string;
+  date: string;
+}
+
+const SIGN: Record<TransactionType, string> = {
+  INCOME: "+",
+  EXPENSE: "−",
+  RENT: "−",
+  TRANSFER: "",
+};
+
+export function TransactionSuccess({
+  summary,
+  onClose,
+}: {
+  summary: SavedSummary;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const amount = new Intl.NumberFormat(
+    process.env.NEXT_PUBLIC_LOCALE || "en-IN",
+    { maximumFractionDigits: 2 }
+  ).format(summary.amount);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Transaction saved"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-md"
+    >
+      <div
+        className="relative flex h-full w-full flex-col items-center justify-center text-white sm:h-[760px] sm:max-h-[92dvh] sm:max-w-[390px] sm:overflow-hidden sm:rounded-[44px]"
+        style={{
+          background:
+            "linear-gradient(180deg, #43161b 0%, #8f1a1d 22%, #d81f1f 42%, #8c1c21 58%, #46202a 76%, #231a23 100%)",
+        }}
+      >
+        <span className="absolute left-5 top-[calc(1.25rem+env(safe-area-inset-top))] flex h-9 w-9 items-center justify-center rounded-full border border-white/35">
+          <Check className="h-4 w-4" />
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="absolute right-5 top-[calc(1.25rem+env(safe-area-inset-top))] flex h-9 w-9 items-center justify-center rounded-full border border-white/35 bg-black/15"
+        >
+          <X className="h-4 w-4" />
+        </button>
+
+        <p className="-mt-16 max-w-full break-all px-6 text-center text-5xl font-semibold tracking-tight tabular-nums">
+          {SIGN[summary.type]}
+          {amount}
+        </p>
+        <p className="mt-3 text-sm font-medium">{summary.category}</p>
+        <p className="mt-1 text-xs text-white/60">
+          Saved · {formatDate(summary.date)}
+        </p>
+
+        <button
+          type="button"
+          autoFocus
+          onClick={onClose}
+          className="absolute bottom-[calc(4rem+env(safe-area-inset-bottom))] rounded-lg border border-rose-300/60 bg-black/10 px-8 py-2 text-xs font-semibold tracking-wide text-rose-100"
+        >
+          Done
+        </button>
+        <LogoMark className="absolute bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-6 h-7 w-7 opacity-80" />
+      </div>
+    </div>
+  );
+}

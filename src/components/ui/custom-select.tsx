@@ -229,7 +229,7 @@ export function Select({
         disabled={disabled}
         onClick={toggleOpen}
         className={cn(
-          "flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-input bg-background/80 px-3 py-1.5 text-left text-sm shadow-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+          "flex h-10 w-full items-center justify-between gap-2 rounded-2xl border border-input bg-background/50 px-3 py-1.5 text-left text-sm shadow-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
           open && "ring-2 ring-ring"
         )}
       >
@@ -294,7 +294,7 @@ export function Select({
                     className={cn(
                       "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors disabled:pointer-events-none disabled:opacity-40",
                       isSelected
-                        ? "bg-indigo-500/15 font-medium text-indigo-600 dark:text-indigo-300"
+                        ? "bg-brand-500/15 font-medium text-brand-600 dark:text-brand-300"
                         : "text-foreground hover:bg-accent/80"
                     )}
                   >
@@ -311,7 +311,7 @@ export function Select({
                       <span className="truncate">{opt.label}</span>
                     </span>
                     {isSelected && (
-                      <Check className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-brand-500" />
                     )}
                   </button>
                 );

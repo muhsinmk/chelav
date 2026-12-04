@@ -196,7 +196,7 @@ export function TagMultiSelect({
           }
         }}
         className={cn(
-          "flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-input bg-background/80 px-2.5 py-1.5 text-sm shadow-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-2xl border border-input bg-background/50 px-2.5 py-1.5 text-sm shadow-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           open && "ring-2 ring-ring"
         )}
       >
@@ -210,7 +210,7 @@ export function TagMultiSelect({
             selected.map((tag) => (
               <span
                 key={tag}
-                className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/15 px-2 py-0.5 text-xs font-medium text-indigo-600 dark:text-indigo-300"
+                className="inline-flex items-center gap-1 rounded-lg bg-brand-500/15 px-2 py-0.5 text-xs font-medium text-brand-600 dark:text-brand-300"
               >
                 <span className="max-w-[110px] truncate">{tag}</span>
                 <button
@@ -220,7 +220,7 @@ export function TagMultiSelect({
                     e.stopPropagation();
                     toggleTag(tag);
                   }}
-                  className="rounded hover:bg-indigo-500/25 p-0.5"
+                  className="rounded hover:bg-brand-500/25 p-0.5"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -286,7 +286,7 @@ export function TagMultiSelect({
                 <button
                   type="button"
                   onClick={addCustomTag}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-400"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-brand-600 hover:bg-brand-500/10 dark:text-brand-400"
                 >
                   <Plus className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">
@@ -310,7 +310,7 @@ export function TagMultiSelect({
                       className={cn(
                         "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors",
                         isSelected
-                          ? "bg-indigo-500/15 font-medium text-indigo-600 dark:text-indigo-300"
+                          ? "bg-brand-500/15 font-medium text-brand-600 dark:text-brand-300"
                           : "text-foreground hover:bg-accent/80"
                       )}
                     >
@@ -319,7 +319,7 @@ export function TagMultiSelect({
                         className={cn(
                           "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
                           isSelected
-                            ? "border-indigo-500 bg-indigo-600 text-white"
+                            ? "border-brand-500 bg-brand-600 text-white"
                             : "border-border/90 bg-background/60"
                         )}
                       >

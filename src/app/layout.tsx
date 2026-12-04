@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
@@ -13,16 +14,22 @@ const mono = JetBrains_Mono({
   variable: "--font-mono",
 });
 
+const serif = localFont({
+  src: "./fonts/instrument-serif-latin-400-italic.woff2",
+  style: "italic",
+  variable: "--font-serif",
+});
+
 export const metadata: Metadata = {
-  title: "FinLedger — Personal Finance OS",
+  title: "Chelav — Expense Tracker",
   description:
     "Private personal finance management backed by Google Sheets API v4",
-  applicationName: "FinLedger",
+  applicationName: "Chelav",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "FinLedger",
+    title: "Chelav",
   },
   icons: {
     icon: [
@@ -45,8 +52,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fcfcfd" },
-    { media: "(prefers-color-scheme: dark)", color: "#0c101b" },
+    { media: "(prefers-color-scheme: light)", color: "#faf6f6" },
+    { media: "(prefers-color-scheme: dark)", color: "#2a070d" },
   ],
 };
 
@@ -57,7 +64,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} ${mono.variable} font-sans`}>
+      <body
+        className={`${inter.variable} ${mono.variable} ${serif.variable} font-sans`}
+      >
         <Providers>{children}</Providers>
       </body>
     </html>

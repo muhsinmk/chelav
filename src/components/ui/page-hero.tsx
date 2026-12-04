@@ -1,0 +1,235 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import {
+  ArrowDownToLine,
+  ArrowRightLeft,
+  ArrowUpFromLine,
+  Eye,
+  EyeOff,
+  LayoutGrid,
+  type LucideIcon,
+} from "lucide-react";
+import { cn, formatCurrency } from "@/lib/utils";
+import { useShell } from "../shell-context";
+
+const LOCALE = process.env.NEXT_PUBLIC_LOCALE || "en-IN";
+const CURRENCY = process.env.NEXT_PUBLIC_CURRENCY || "INR";
+
+/* Hide-balance preference, remembered per device and shared by every page */
+const HIDE_KEY = "chelav-hide-balance";
+const MASK = "••••••";
+const listeners = new Set<() => void>();
+let hiddenFallback = false;
+
+function readHidden() {
+  try {
+    return window.localStorage.getItem(HIDE_KEY) === "1";
+  } catch {
+    return hiddenFallback;
+  }
+}
+
+function writeHidden(next: boolean) {
+  hiddenFallback = next;
+  try {
+    window.localStorage.setItem(HIDE_KEY, next ? "1" : "0");
+  } catch {
+    // Storage may be blocked; keep the in-memory value
+  }
+  listeners.forEach((l) => l());
+}
+
+function subscribeHidden(cb: () => void) {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+export function useHiddenBalance() {
+  const hidden = useSyncExternalStore(subscribeHidden, readHidden, () => false);
+  return [hidden, () => writeHidden(!hidden)] as const;
+}
+
+export function HeroLabel({ children }: { children: React.ReactNode }) {
+  const [hidden, toggle] = useHiddenBalance();
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-pressed={hidden}
+      title={hidden ? "Show amounts" : "Hide amounts"}
+      className="inline-flex items-center gap-2 text-[13px] text-muted-foreground"
+    >
+      {children}
+      {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+    </button>
+  );
+}
+
+/** Large balance with dimmed decimals, followed by an optional suffix. */
+export function HeroAmount({
+  value,
+  suffix,
+}: {
+  value: number;
+  suffix?: React.ReactNode;
+}) {
+  const [hidden] = useHiddenBalance();
+  const formatted = new Intl.NumberFormat(LOCALE, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Math.abs(value));
+
+  return (
+    <div className="mt-0.5 flex flex-wrap items-baseline justify-center gap-x-2.5">
+      <p
+        className={cn(
+          "font-bold tracking-tight tabular-nums",
+          formatted.length > 11 ? "text-[32px]" : "text-[39px] leading-tight"
+        )}
+      >
+        {hidden ? (
+          MASK
+        ) : (
+          <>
+            {value < 0 && "−"}
+            {formatted.slice(0, -3)}
+            <span className="text-foreground/25">{formatted.slice(-3)}</span>
+          </>
+        )}
+      </p>
+      {suffix ?? <span className="text-[15px] font-medium">{CURRENCY}</span>}
+    </div>
+  );
+}
+
+export interface HeroAction {
+  label: string;
+  icon: LucideIcon;
+  onClick: () => void;
+  primary?: boolean;
+  disabled?: boolean;
+}
+
+/** Frosted panel of round buttons, as on the Home screen. */
+export function ActionPanel({
+  actions,
+  className,
+}: {
+  actions: HeroAction[];
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "glass-wine grid grid-cols-4 rounded-[22px] px-1.5 pb-3 pt-3.5 backdrop-blur-2xl",
+        className
+      )}
+    >
+      {actions.map(({ label, icon: Icon, onClick, primary, disabled }) => (
+        <button
+          key={label}
+          type="button"
+          onClick={onClick}
+          disabled={disabled}
+          className="group flex flex-col items-center gap-2 disabled:opacity-40"
+        >
+          <span
+            className={cn(
+              "flex h-[51px] w-[51px] items-center justify-center rounded-full transition group-active:scale-95",
+              primary ? "btn-red" : "bg-foreground/10"
+            )}
+          >
+            <Icon className="h-[22px] w-[22px]" strokeWidth={1.75} />
+          </span>
+          <span
+            className={cn(
+              "text-[11px] font-medium",
+              primary ? "text-foreground" : "text-muted-foreground"
+            )}
+          >
+            {label}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The shortcut buttons every page offers next to its own main action. */
+export function useCommonActions() {
+  const { openQuickAdd, openMenu } = useShell();
+  return {
+    deposit: {
+      label: "Deposit",
+      icon: ArrowDownToLine,
+      onClick: () => openQuickAdd("INCOME"),
+    },
+    expense: {
+      label: "Expense",
+      icon: ArrowUpFromLine,
+      onClick: () => openQuickAdd("EXPENSE"),
+    },
+    transfer: {
+      label: "Transfer",
+      icon: ArrowRightLeft,
+      onClick: () => openQuickAdd("TRANSFER"),
+    },
+    more: { label: "More", icon: LayoutGrid, onClick: openMenu },
+  };
+}
+
+export interface HeroStat {
+  label: string;
+  value: number;
+  tone?: "positive" | "negative";
+}
+
+export function PageHero({
+  label,
+  value,
+  note,
+  stats,
+  actions,
+}: {
+  label: string;
+  value: number;
+  note?: string;
+  stats?: HeroStat[];
+  actions: HeroAction[];
+}) {
+  const [hidden] = useHiddenBalance();
+
+  return (
+    <section className="mx-auto w-full max-w-md space-y-4">
+      <div className="pt-1 text-center">
+        <HeroLabel>{label}</HeroLabel>
+        <HeroAmount value={value} />
+        {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      </div>
+
+      {stats && (
+        <div className="grid grid-cols-2 gap-3">
+          {stats.map((s) => (
+            <div key={s.label} className="glass rounded-[18px] px-4 py-2.5">
+              <p className="text-[11px] text-muted-foreground">{s.label}</p>
+              <p
+                className={cn(
+                  "truncate text-[15px] font-semibold tabular-nums",
+                  s.tone === "positive" && "text-emerald-500",
+                  s.tone === "negative" && "text-brand-400"
+                )}
+              >
+                {hidden ? MASK : formatCurrency(s.value)}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <ActionPanel actions={actions} />
+    </section>
+  );
+}

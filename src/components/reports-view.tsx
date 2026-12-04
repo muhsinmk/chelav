@@ -22,6 +22,7 @@ import {
   Input,
   Select,
 } from "./ui/primitives";
+import { PageHero, useCommonActions } from "./ui/page-hero";
 
 const PERIODS: ReportPeriod[] = [
   "DAILY",
@@ -55,6 +56,8 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
     return Array.from(set).sort();
   }, [snapshot.transactions]);
 
+  const common = useCommonActions();
+
   const report = useMemo(
     () =>
       buildPeriodReport(snapshot, period, new Date(), {
@@ -83,108 +86,85 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="app-scroll inline-flex max-w-full gap-1 overflow-x-auto rounded-xl border border-border/80 bg-muted/60 p-1">
-            {PERIODS.map((p) => (
-              <button
-                key={p}
-                onClick={() => setPeriod(p)}
-                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
-                  period === p
-                    ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/20"
-                    : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-                }`}
-              >
-                {p.charAt(0) + p.slice(1).toLowerCase()}
-              </button>
-            ))}
+      <div className="flex flex-col items-center gap-3">
+        <div className="app-scroll glass inline-flex max-w-full gap-1 overflow-x-auto rounded-full p-1">
+          {PERIODS.map((p) => (
+            <button
+              key={p}
+              onClick={() => setPeriod(p)}
+              className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${
+                period === p
+                  ? "btn-red"
+                  : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+              }`}
+            >
+              {p.charAt(0) + p.slice(1).toLowerCase()}
+            </button>
+          ))}
+        </div>
+
+        {period === "CUSTOM" && (
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <DatePicker
+              className="w-full sm:w-40"
+              value={customStart}
+              onChange={setCustomStart}
+            />
+            <span className="hidden text-xs text-muted-foreground sm:inline">
+              to
+            </span>
+            <DatePicker
+              className="w-full sm:w-40"
+              value={customEnd}
+              onChange={setCustomEnd}
+            />
           </div>
+        )}
 
-          {period === "CUSTOM" && (
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-              <DatePicker
-                className="w-full sm:w-40"
-                value={customStart}
-                onChange={setCustomStart}
-              />
-              <span className="hidden text-xs text-muted-foreground sm:inline">
-                to
-              </span>
-              <DatePicker
-                className="w-full sm:w-40"
-                value={customEnd}
-                onChange={setCustomEnd}
-              />
-            </div>
-          )}
-
-          <Select
-            className="w-full sm:w-44"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-          >
-            <option value="ALL">All Categories</option>
-            {availableCategories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </Select>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              exportTransactionsToCSV(
-                report.transactions,
-                `finledger-${period.toLowerCase()}.csv`
-              )
-            }
-          >
-            <Download className="h-3.5 w-3.5" /> CSV
-          </Button>
-          <Button size="sm" onClick={() => exportReportToPDF(report)}>
-            <FileText className="h-3.5 w-3.5" /> Export PDF
-          </Button>
-        </div>
+        <Select
+          className="w-full max-w-md"
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+        >
+          <option value="ALL">All Categories</option>
+          {availableCategories.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </Select>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs text-muted-foreground">
-              Net Savings ({report.savingsRatePct.toFixed(1)}%)
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold tabular-nums">
-              {formatCurrency(report.netSavings)}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {report.startDate} to {report.endDate}
-            </p>
-          </CardContent>
-        </Card>
+      <PageHero
+        label={`Net savings · ${report.savingsRatePct.toFixed(1)}%`}
+        value={report.netSavings}
+        note={`${report.startDate} to ${report.endDate}`}
+        stats={[
+          { label: "Income", value: report.totalIncome, tone: "positive" },
+          { label: "Outflow", value: report.totalOutflow, tone: "negative" },
+        ]}
+        actions={[
+          {
+            label: "Export PDF",
+            icon: FileText,
+            primary: true,
+            onClick: () => exportReportToPDF(report),
+          },
+          {
+            label: "CSV",
+            icon: Download,
+            onClick: () =>
+              exportTransactionsToCSV(
+                report.transactions,
+                `chelav-${period.toLowerCase()}.csv`
+              ),
+          },
+          common.expense,
+          common.more,
+        ]}
+      />
 
-        <Card>
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs text-muted-foreground">
-              Income vs. Outflow
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-lg font-bold tabular-nums text-emerald-500">
-              +{formatCurrency(report.totalIncome)}
-            </p>
-            <p className="text-sm font-semibold tabular-nums text-rose-500">
-              -{formatCurrency(report.totalOutflow)}
-            </p>
-          </CardContent>
-        </Card>
-
+      <div className="grid grid-cols-2 gap-3">
         <Card>
           <CardHeader className="pb-1">
             <CardTitle className="text-xs text-muted-foreground">
@@ -239,7 +219,7 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
                     <div
-                      className="h-full rounded-full bg-indigo-500"
+                      className="h-full rounded-full bg-brand-500"
                       style={{ width: `${Math.min(100, c.sharePct)}%` }}
                     />
                   </div>

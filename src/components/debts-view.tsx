@@ -23,6 +23,7 @@ import {
   Input,
   Select,
 } from "./ui/primitives";
+import { PageHero, useCommonActions } from "./ui/page-hero";
 
 export function DebtsView({
   debts,
@@ -53,6 +54,8 @@ export function DebtsView({
   const totalBorrowed = debts
     .filter((d) => d.direction === "BORROWED" && d.status !== "SETTLED")
     .reduce((s, d) => s + d.remaining_amount, 0);
+
+  const common = useCommonActions();
 
   const resetForm = () => {
     setShowForm(false);
@@ -99,36 +102,29 @@ export function DebtsView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold">
-            Personal Debts (Lent & Borrowed)
-          </h2>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            Owed to you:{" "}
-            <span className="font-semibold text-emerald-500">
-              {formatCurrency(totalLent)}
-            </span>{" "}
-            · You owe:{" "}
-            <span className="font-semibold text-rose-500">
-              {formatCurrency(totalBorrowed)}
-            </span>
-          </p>
-        </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            if (showForm && !editingId) {
+      <PageHero
+        label="Net position"
+        value={totalLent - totalBorrowed}
+        stats={[
+          { label: "Owed to you", value: totalLent, tone: "positive" },
+          { label: "You owe", value: totalBorrowed, tone: "negative" },
+        ]}
+        actions={[
+          {
+            label: "Add debt",
+            icon: Plus,
+            primary: true,
+            onClick: () => {
+              const opening = !(showForm && !editingId);
               resetForm();
-            } else {
-              resetForm();
-              setShowForm(true);
-            }
-          }}
-        >
-          <Plus className="h-3.5 w-3.5" /> Add Debt Record
-        </Button>
-      </div>
+              if (opening) setShowForm(true);
+            },
+          },
+          common.deposit,
+          common.expense,
+          common.more,
+        ]}
+      />
 
       {showForm && (
         <Card>
@@ -225,7 +221,7 @@ export function DebtsView({
             <Card key={debt.id}>
               <CardHeader className="flex flex-row items-start justify-between space-y-0">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-foreground/[0.07] text-brand-400">
                     <Handshake className="h-4 w-4" />
                   </div>
                   <div>

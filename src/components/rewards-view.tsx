@@ -24,6 +24,7 @@ import {
   Input,
   Select,
 } from "./ui/primitives";
+import { PageHero, useCommonActions } from "./ui/page-hero";
 
 export function RewardsView({
   rewards,
@@ -57,6 +58,8 @@ export function RewardsView({
   const activeGiftBalance = rewards
     .filter((r) => r.reward_type === "GIFT_CARD" && r.status === "ACTIVE")
     .reduce((s, r) => s + r.gift_card_balance, 0);
+
+  const common = useCommonActions();
 
   const resetForm = () => {
     setShowForm(false);
@@ -118,36 +121,36 @@ export function RewardsView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold">
-            Rewards, Cashback & Gift Cards
-          </h2>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            Total Saved:{" "}
-            <span className="font-semibold text-emerald-500">
-              {formatCurrency(totalSaved)}
-            </span>{" "}
-            · Active Gift Card Balance:{" "}
-            <span className="font-semibold text-indigo-500">
-              {formatCurrency(activeGiftBalance)}
-            </span>
-          </p>
-        </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            if (showForm && !editingId) {
+      <PageHero
+        label="Total saved"
+        value={totalSaved}
+        stats={[
+          {
+            label: "Gift card balance",
+            value: activeGiftBalance,
+            tone: "positive",
+          },
+          {
+            label: "Gross spend",
+            value: rewards.reduce((s, r) => s + r.gross_spend, 0),
+          },
+        ]}
+        actions={[
+          {
+            label: "Add reward",
+            icon: Plus,
+            primary: true,
+            onClick: () => {
+              const opening = !(showForm && !editingId);
               resetForm();
-            } else {
-              resetForm();
-              setShowForm(true);
-            }
-          }}
-        >
-          <Plus className="h-3.5 w-3.5" /> Log Reward / Gift Card
-        </Button>
-      </div>
+              if (opening) setShowForm(true);
+            },
+          },
+          common.deposit,
+          common.expense,
+          common.more,
+        ]}
+      />
 
       {showForm && (
         <Card>
@@ -347,7 +350,7 @@ export function RewardsView({
                         size="md"
                       />
                     ) : (
-                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-foreground/[0.07] text-emerald-400">
                         <Gift className="h-4 w-4" />
                       </div>
                     )}

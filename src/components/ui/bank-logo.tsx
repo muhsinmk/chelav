@@ -56,7 +56,7 @@ export function BankLogo({
           "flex shrink-0 items-center justify-center",
           SIZE_CLASSES[size],
           kind === "card"
-            ? "bg-indigo-500/12 text-indigo-500"
+            ? "bg-brand-500/12 text-brand-500"
             : "bg-cyan-500/12 text-cyan-500",
           className
         )}
@@ -242,13 +242,13 @@ export function BankLogoPicker({
             className={cn(
               "flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-xs transition-colors",
               selected
-                ? "border-indigo-500/40 bg-indigo-500/15 font-medium text-indigo-600 dark:text-indigo-300"
+                ? "border-brand-500/40 bg-brand-500/15 font-medium text-brand-600 dark:text-brand-300"
                 : "border-transparent text-foreground hover:bg-accent/80"
             )}
           >
             <BankLogo logoKey={preset.id} size="xs" />
             <span className="min-w-0 flex-1 truncate">{preset.name}</span>
-            {selected && <Check className="h-3 w-3 shrink-0 text-indigo-500" />}
+            {selected && <Check className="h-3 w-3 shrink-0 text-brand-500" />}
           </button>
         );
       })}
@@ -263,7 +263,7 @@ export function BankLogoPicker({
         onClick={toggleOpen}
         aria-expanded={open}
         className={cn(
-          "flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-input bg-background/80 px-2.5 py-1.5 text-left text-sm shadow-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex h-10 w-full items-center justify-between gap-2 rounded-2xl border border-input bg-background/50 px-2.5 py-1.5 text-left text-sm shadow-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           open && "ring-2 ring-ring"
         )}
       >
@@ -273,7 +273,7 @@ export function BankLogoPicker({
             {resolved ? resolved.name : "Choose bank logo..."}
           </span>
           {isAutoMatched && (
-            <span className="hidden rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-300 sm:inline">
+            <span className="hidden rounded bg-brand-500/15 px-1.5 py-0.5 text-[10px] font-medium text-brand-600 dark:text-brand-300 sm:inline">
               Auto
             </span>
           )}

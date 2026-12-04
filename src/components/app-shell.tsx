@@ -15,12 +15,15 @@ import {
   ArrowLeftRight,
   BarChart3,
   CreditCard as CardIcon,
+  Bell,
   Gift,
   Handshake,
+  House,
+  ReceiptText,
+  User,
   Landmark,
   LayoutDashboard,
   LogOut,
-  Menu,
   Moon,
   Plus,
   RefreshCw,
@@ -30,8 +33,13 @@ import {
   X,
 } from "lucide-react";
 import { refreshDataAction } from "@/app/actions/finance";
-import { cn } from "@/lib/utils";
-import type { CreditCard, DebitAccount } from "@/types/finance";
+import { getCreditCardDueReminders } from "@/lib/finance-logic";
+import { cn, formatCurrency } from "@/lib/utils";
+import type {
+  CreditCard,
+  DebitAccount,
+  TransactionType,
+} from "@/types/finance";
 import {
   InstallAppButton,
   OfflineBanner,
@@ -39,6 +47,8 @@ import {
   useOnlineStatus,
 } from "./pwa-register";
 import { TransactionFormModal } from "./quick-add-modal";
+import { ShellContext } from "./shell-context";
+import { LogoMark } from "./ui/logo";
 import { Button } from "./ui/primitives";
 
 const NAV_GROUPS = [
@@ -115,6 +125,8 @@ const NAV_GROUPS = [
 
 const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
+const emptySubscribe = () => () => {};
+
 function NavList({
   pathname,
   onNavigate,
@@ -145,9 +157,9 @@ function NavList({
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-all",
+                  "group relative flex items-center gap-2.5 rounded-full px-3.5 py-2.5 text-[13px] font-medium transition-all",
                   active
-                    ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/25"
+                    ? "btn-red"
                     : "text-muted-foreground hover:bg-accent/80 hover:text-foreground"
                 )}
               >
@@ -248,6 +260,83 @@ function SidebarNavScroll({
   );
 }
 
+const BOTTOM_NAV = [
+  { href: "/", label: "Home", icon: House },
+  { href: "/cards", label: "Card", icon: CardIcon },
+  { href: "/transactions", label: "Payments", icon: ReceiptText },
+  { href: "/accounts", label: "Assets", icon: Wallet },
+];
+
+function DueBell({ creditCards }: { creditCards: CreditCard[] }) {
+  const [open, setOpen] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+  const dues = mounted
+    ? getCreditCardDueReminders(creditCards).filter((r) => r.daysLeft <= 7)
+    : [];
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label={`Card bill reminders (${dues.length})`}
+        className="relative flex h-9 w-9 items-center justify-center rounded-full hover:bg-accent/60"
+      >
+        <Bell className="h-5 w-5" />
+        {dues.length > 0 && (
+          <span className="absolute right-2.5 top-2 h-2 w-2 rounded-full bg-brand-500 ring-2 ring-background" />
+        )}
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="sheet absolute right-0 top-12 z-50 w-72 rounded-3xl p-4">
+            <p className="text-sm font-semibold">Due in the next 7 days</p>
+            {dues.length === 0 ? (
+              <p className="py-4 text-xs text-muted-foreground">
+                No card bills due this week.
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y divide-border">
+                {dues.map((r) => (
+                  <li
+                    key={r.cardId}
+                    className="flex items-center justify-between gap-3 py-2.5 text-xs"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">
+                        {r.cardName} ·· {r.last4}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {r.daysLeft <= 0 ? "Due today" : `In ${r.daysLeft}d`}
+                      </span>
+                    </span>
+                    <span className="font-semibold tabular-nums">
+                      {formatCurrency(r.usedAmount)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Link
+              href="/cards"
+              onClick={() => setOpen(false)}
+              className="mt-2 block text-xs font-medium text-brand-400"
+            >
+              Open cards
+            </Link>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function SidebarUserFooter({
   name,
   email,
@@ -266,8 +355,8 @@ function SidebarUserFooter({
         mobile && "pb-[calc(0.625rem+env(safe-area-inset-bottom))]"
       )}
     >
-      <div className="flex items-center gap-2 rounded-xl bg-muted/50 px-2.5 py-1.5">
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+      <div className="glass flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-2">
+        <div className="btn-red flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
           {initial}
         </div>
         <div className="min-w-0 flex-1">
@@ -296,8 +385,6 @@ function SidebarUserFooter({
   );
 }
 
-const emptySubscribe = () => () => {};
-
 export function AppShell({
   children,
   creditCards,
@@ -318,7 +405,7 @@ export function AppShell({
   const isDark = mounted && resolvedTheme === "dark";
   const online = useOnlineStatus();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAdd, setQuickAdd] = useState<TransactionType | null>(null);
   const [isRefreshing, startRefresh] = useTransition();
 
   const currentNav = ALL_NAV_ITEMS.find((i) => i.href === pathname);
@@ -328,247 +415,253 @@ export function AppShell({
     userEmail[0] ||
     "F"
   ).toUpperCase();
+  const isHome = pathname === "/";
+  const openQuickAdd = (type: TransactionType = "EXPENSE") => setQuickAdd(type);
+
+  const syncSheet = () =>
+    startRefresh(async () => {
+      await refreshDataAction();
+    });
+
+  const themeButton = (
+    <Button
+      variant="outline"
+      size="icon"
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      aria-label="Toggle theme"
+      title="Toggle light/dark theme"
+    >
+      {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+    </Button>
+  );
 
   return (
-    <div className="flex min-h-screen bg-background">
-      <PwaRegistrar />
+    <ShellContext.Provider
+      value={{ openQuickAdd, openMenu: () => setMobileOpen(true) }}
+    >
+      <div className="flex min-h-screen">
+        <PwaRegistrar />
 
-      {/* Desktop Sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border/80 bg-card/75 backdrop-blur-xl lg:flex">
-        <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-border/80 px-5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-xs font-bold text-white shadow-sm shadow-indigo-500/30">
-            FL
-          </div>
-          <div className="min-w-0">
-            <span className="block text-sm font-semibold tracking-tight">
-              FinLedger
-            </span>
-            <span className="block text-[10px] text-muted-foreground">
-              Personal Finance OS
-            </span>
-          </div>
-          <span
-            className={cn(
-              "ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium",
-              online
-                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-            )}
-          >
+        {/* Desktop Sidebar */}
+        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border bg-card/55 backdrop-blur-xl lg:flex">
+          <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-border/80 px-5">
+            <LogoMark />
+            <div className="min-w-0">
+              <span className="block text-sm font-semibold tracking-tight">
+                Chelav
+              </span>
+              <span className="block text-[10px] text-muted-foreground">
+                Smart expense tracker
+              </span>
+            </div>
             <span
               className={cn(
-                "h-1.5 w-1.5 rounded-full",
-                online ? "bg-emerald-500" : "bg-amber-500"
+                "ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium",
+                online
+                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
               )}
-            />
-            {online ? "Live" : "Offline"}
-          </span>
-        </div>
+            >
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  online ? "bg-emerald-500" : "bg-amber-500"
+                )}
+              />
+              {online ? "Live" : "Offline"}
+            </span>
+          </div>
 
-        <SidebarNavScroll
-          pathname={pathname}
-          onNavigate={() => setMobileOpen(false)}
-        />
-
-        <SidebarUserFooter
-          name={session?.user?.name}
-          email={userEmail}
-          initial={userInitial}
-        />
-      </aside>
-
-      {/* Mobile Full Navigation Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setMobileOpen(false)}
+          <SidebarNavScroll
+            pathname={pathname}
+            onNavigate={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-card shadow-2xl">
-            <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-xs font-bold text-white">
-                  FL
+
+          <SidebarUserFooter
+            name={session?.user?.name}
+            email={userEmail}
+            initial={userInitial}
+          />
+        </aside>
+
+        {/* Mobile Full Navigation Drawer */}
+        {mobileOpen && (
+          <div className="fixed inset-0 z-50 flex lg:hidden">
+            <div
+              className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+              onClick={() => setMobileOpen(false)}
+            />
+            <aside className="sheet relative z-10 flex h-full w-72 max-w-[85vw] flex-col rounded-r-[28px]">
+              <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
+                <div className="flex items-center gap-2.5">
+                  <LogoMark />
+                  <div>
+                    <span className="block text-sm font-semibold">Chelav</span>
+                    <span className="block text-[10px] text-muted-foreground">
+                      {online ? "Sheets Synced" : "Offline Mode"}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="block text-sm font-semibold">FinLedger</span>
-                  <span className="block text-[10px] text-muted-foreground">
-                    {online ? "Sheets Synced" : "Offline Mode"}
-                  </span>
+                <div className="flex items-center gap-1.5">
+                  <InstallAppButton compact />
+                  {themeButton}
+                  <button
+                    onClick={() => setMobileOpen(false)}
+                    className="rounded-full p-2 text-muted-foreground hover:bg-accent"
+                    aria-label="Close menu"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
-              <button
-                onClick={() => setMobileOpen(false)}
-                className="rounded-xl p-2 text-muted-foreground hover:bg-accent"
-                aria-label="Close menu"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            <SidebarNavScroll
-              pathname={pathname}
-              onNavigate={() => setMobileOpen(false)}
-            />
+              <SidebarNavScroll
+                pathname={pathname}
+                onNavigate={() => setMobileOpen(false)}
+              />
 
-            <SidebarUserFooter
-              name={session?.user?.name}
-              email={userEmail}
-              initial={userInitial}
-              mobile
-            />
-          </aside>
-        </div>
-      )}
+              <SidebarUserFooter
+                name={session?.user?.name}
+                email={userEmail}
+                initial={userInitial}
+                mobile
+              />
+            </aside>
+          </div>
+        )}
 
-      {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <OfflineBanner />
+        {/* Main Content */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <OfflineBanner />
 
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border/80 bg-background/85 px-4 shadow-sm shadow-black/[0.02] backdrop-blur-xl lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+          {/* Mobile header */}
+          <header className="sticky top-0 z-30 grid grid-cols-[5.5rem_1fr_5.5rem] items-center bg-gradient-to-b from-background via-background/80 to-transparent px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:hidden">
             <button
+              type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-xl p-2 text-foreground hover:bg-accent lg:hidden"
-              aria-label="Open menu"
+              aria-label="Open menu and profile"
+              className="orb flex h-11 w-11 items-center justify-center rounded-full backdrop-blur-xl"
             >
-              <Menu className="h-5 w-5" />
+              <User className="h-5 w-5" />
             </button>
+            <h1
+              className={cn(
+                "truncate text-center font-bold tracking-tight",
+                isHome ? "text-xl" : "text-base"
+              )}
+            >
+              {isHome ? "Chelav" : (currentNav?.label ?? "Chelav")}
+            </h1>
+            <div className="orb flex h-11 items-center justify-center justify-self-end rounded-full px-1 backdrop-blur-xl">
+              {!isHome && (
+                <button
+                  type="button"
+                  onClick={() => openQuickAdd()}
+                  aria-label="Add transaction"
+                  className="btn-red flex h-9 w-9 items-center justify-center rounded-full"
+                >
+                  <Plus className="h-5 w-5" />
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={isRefreshing}
+                onClick={syncSheet}
+                aria-label="Sync Google Sheet"
+                className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-accent/60 disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={cn("h-5 w-5", isRefreshing && "animate-spin")}
+                />
+              </button>
+              {isHome && <DueBell creditCards={creditCards} />}
+            </div>
+          </header>
+
+          {/* Desktop header */}
+          <header className="sticky top-0 z-30 hidden h-20 items-center justify-between gap-3 bg-gradient-to-b from-background via-background/85 to-transparent px-8 lg:flex">
             <div className="min-w-0">
-              <h1 className="truncate text-sm font-semibold tracking-tight sm:text-base">
-                {currentNav?.label ?? "FinLedger"}
+              <h1 className="truncate text-xl font-bold tracking-tight">
+                {currentNav?.label ?? "Chelav"}
               </h1>
               {currentNav?.subtitle && (
-                <p className="hidden truncate text-[11px] text-muted-foreground sm:block">
+                <p className="truncate text-xs text-muted-foreground">
                   {currentNav.subtitle}
                 </p>
               )}
             </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="lg:hidden">
-              <InstallAppButton compact />
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isRefreshing}
+                onClick={syncSheet}
+                title="Refresh data from Google Sheets"
+              >
+                <RefreshCw
+                  className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")}
+                />
+                <span>{isRefreshing ? "Syncing..." : "Sync Sheet"}</span>
+              </Button>
+              <Button size="sm" onClick={() => openQuickAdd()}>
+                <Plus className="h-4 w-4" />
+                <span>Add Transaction</span>
+              </Button>
+              {themeButton}
+              <div className="orb rounded-full">
+                <DueBell creditCards={creditCards} />
+              </div>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={isRefreshing}
-              onClick={() =>
-                startRefresh(async () => {
-                  await refreshDataAction();
-                })
-              }
-              title="Refresh data from Google Sheets"
-            >
-              <RefreshCw
-                className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")}
-              />
-              <span className="hidden sm:inline">
-                {isRefreshing ? "Syncing..." : "Sync Sheet"}
-              </span>
-            </Button>
-            <Button
-              variant="default"
-              size="sm"
-              className="hidden lg:inline-flex"
-              onClick={() => setQuickAddOpen(true)}
-            >
-              <Plus className="h-4 w-4" />
-              <span>Add Transaction</span>
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setTheme(isDark ? "light" : "dark")}
-              aria-label="Toggle theme"
-              title="Toggle light/dark theme"
-            >
-              {isDark ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </Button>
-          </div>
-        </header>
+          </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-12">
-          {children}
-        </main>
-      </div>
-
-      {/* Mobile Bottom Navigation Bar */}
-      <nav
-        aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-center border-t border-border/80 bg-card/90 px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))] backdrop-blur-xl lg:hidden"
-      >
-        {[
-          { href: "/", label: "Home", icon: LayoutDashboard },
-          { href: "/transactions", label: "Ledger", icon: ArrowLeftRight },
-        ].map((item) => {
-          const active = pathname === item.href;
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-medium transition-colors",
-                active
-                  ? "text-indigo-600 dark:text-indigo-400"
-                  : "text-muted-foreground"
-              )}
-            >
-              <Icon className="h-4 w-4" />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-
-        <div className="flex justify-center">
-          <button
-            type="button"
-            onClick={() => setQuickAddOpen(true)}
-            aria-label="Add transaction"
-            className="-mt-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white shadow-lg shadow-indigo-600/35 transition active:scale-95"
-          >
-            <Plus className="h-5 w-5" />
-          </button>
+          <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-32 pt-2 sm:px-6 lg:px-8 lg:pb-12">
+            {children}
+          </main>
         </div>
 
-        {[
-          { href: "/cards", label: "Cards", icon: CardIcon },
-          { href: "/reports", label: "Reports", icon: BarChart3 },
-        ].map((item) => {
-          const active = pathname === item.href;
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-medium transition-colors",
-                active
-                  ? "text-indigo-600 dark:text-indigo-400"
-                  : "text-muted-foreground"
-              )}
-            >
-              <Icon className="h-4 w-4" />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
-
-      {quickAddOpen && (
-        <TransactionFormModal
-          open={quickAddOpen}
-          onClose={() => setQuickAddOpen(false)}
-          creditCards={creditCards}
-          debitAccounts={debitAccounts}
+        {/* Fade content out beneath the floating tab bar */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-28 bg-gradient-to-t from-background via-background/70 to-transparent lg:hidden"
         />
-      )}
-    </div>
+
+        {/* Mobile floating tab bar */}
+        <nav
+          aria-label="Mobile navigation"
+          className="fixed inset-x-5 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto grid max-w-md grid-cols-4 rounded-full border border-foreground/15 bg-card/95 p-1 shadow-[0_12px_40px_-8px_rgba(0,0,0,0.6)] backdrop-blur-2xl lg:hidden"
+        >
+          {BOTTOM_NAV.map((item) => {
+            const active = pathname === item.href;
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex h-[52px] flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold transition-colors",
+                  active
+                    ? "bg-foreground/10 text-foreground"
+                    : "text-muted-foreground"
+                )}
+              >
+                <Icon className={cn("h-5 w-5", active && "text-brand-500")} />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        {quickAdd && (
+          <TransactionFormModal
+            open
+            initialType={quickAdd}
+            onClose={() => setQuickAdd(null)}
+            creditCards={creditCards}
+            debitAccounts={debitAccounts}
+          />
+        )}
+      </div>
+    </ShellContext.Provider>
   );
 }

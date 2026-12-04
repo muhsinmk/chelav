@@ -21,23 +21,26 @@ import { BankLogo } from "./ui/bank-logo";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/primitives";
 
 const DONUT_COLORS = [
-  "#6366f1",
-  "#10b981",
-  "#f59e0b",
-  "#ec4899",
-  "#06b6d4",
-  "#8b5cf6",
-  "#64748b",
+  "#f4414f",
+  "#ff8a1f",
+  "#ffc247",
+  "#2fd072",
+  "#ff9aa5",
+  "#9f1239",
+  "#8b8587",
 ];
 
 export function DashboardCharts({
   transactions,
   creditCards,
   rewards,
+  stacked = false,
 }: {
   transactions: Transaction[];
   creditCards: CreditCard[];
   rewards: RewardCashback[];
+  /** Keep one chart per row (used in the dashboard's side column) */
+  stacked?: boolean;
 }) {
   // 1. Monthly Cash Flow Trend (last 6 months)
   const monthlyMap = new Map<
@@ -102,7 +105,9 @@ export function DashboardCharts({
     .slice(-6);
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <div
+      className={`grid grid-cols-1 gap-4 ${stacked ? "" : "lg:grid-cols-2"}`}
+    >
       {/* Cash Flow Trend */}
       <Card>
         <CardHeader>
@@ -120,8 +125,8 @@ export function DashboardCharts({
                     <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="outGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#f4414f" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#f4414f" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} />
@@ -134,7 +139,8 @@ export function DashboardCharts({
                 <Tooltip
                   formatter={(value) => formatCurrency(Number(value ?? 0))}
                   contentStyle={{
-                    borderRadius: "10px",
+                    borderRadius: "14px",
+                    color: "hsl(var(--foreground))",
                     border: "1px solid hsl(var(--border))",
                     backgroundColor: "hsl(var(--card))",
                     fontSize: "12px",
@@ -153,7 +159,7 @@ export function DashboardCharts({
                   type="monotone"
                   dataKey="outflow"
                   name="Outflow"
-                  stroke="#6366f1"
+                  stroke="#f4414f"
                   fill="url(#outGrad)"
                   strokeWidth={2}
                 />
@@ -178,6 +184,7 @@ export function DashboardCharts({
                   data={categoryData}
                   dataKey="value"
                   nameKey="name"
+                  stroke="none"
                   innerRadius={58}
                   outerRadius={88}
                   paddingAngle={3}
@@ -192,7 +199,8 @@ export function DashboardCharts({
                 <Tooltip
                   formatter={(value) => formatCurrency(Number(value ?? 0))}
                   contentStyle={{
-                    borderRadius: "10px",
+                    borderRadius: "14px",
+                    color: "hsl(var(--foreground))",
                     border: "1px solid hsl(var(--border))",
                     backgroundColor: "hsl(var(--card))",
                     fontSize: "12px",
@@ -283,7 +291,8 @@ export function DashboardCharts({
                 <Tooltip
                   formatter={(value) => formatCurrency(Number(value ?? 0))}
                   contentStyle={{
-                    borderRadius: "10px",
+                    borderRadius: "14px",
+                    color: "hsl(var(--foreground))",
                     border: "1px solid hsl(var(--border))",
                     backgroundColor: "hsl(var(--card))",
                     fontSize: "12px",
@@ -293,7 +302,7 @@ export function DashboardCharts({
                 <Bar
                   dataKey="fees"
                   name="Rent & Bank Fees"
-                  fill="#f43f5e"
+                  fill="#f4414f"
                   radius={[6, 6, 0, 0]}
                 />
                 <Bar

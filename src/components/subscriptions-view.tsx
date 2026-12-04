@@ -38,6 +38,7 @@ import {
   Input,
   Select,
 } from "./ui/primitives";
+import { PageHero, useCommonActions } from "./ui/page-hero";
 
 export function SubscriptionsView({
   subscriptions,
@@ -69,6 +70,8 @@ export function SubscriptionsView({
       if (s.billing_cycle === "QUARTERLY") return sum + s.amount / 3;
       return sum + s.amount;
     }, 0);
+
+  const common = useCommonActions();
 
   const resetForm = () => {
     setShowForm(false);
@@ -124,30 +127,26 @@ export function SubscriptionsView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold">Recurring Subscriptions</h2>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            Normalized monthly run-rate:{" "}
-            <span className="font-semibold text-foreground">
-              {formatCurrency(monthlyRunRate)}/mo
-            </span>
-          </p>
-        </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            if (showForm && !editingId) {
+      <PageHero
+        label="Monthly run-rate"
+        value={monthlyRunRate}
+        note={`${subscriptions.filter((s) => s.status === "ACTIVE").length} active subscription(s)`}
+        actions={[
+          {
+            label: "Add new",
+            icon: Plus,
+            primary: true,
+            onClick: () => {
+              const opening = !(showForm && !editingId);
               resetForm();
-            } else {
-              resetForm();
-              setShowForm(true);
-            }
-          }}
-        >
-          <Plus className="h-3.5 w-3.5" /> Add Subscription
-        </Button>
-      </div>
+              if (opening) setShowForm(true);
+            },
+          },
+          common.expense,
+          common.transfer,
+          common.more,
+        ]}
+      />
 
       {showForm && (
         <Card>
@@ -329,7 +328,7 @@ export function SubscriptionsView({
                         size="md"
                       />
                     ) : (
-                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-500">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-foreground/[0.07] text-brand-400">
                         <Repeat className="h-4 w-4" />
                       </div>
                     )}

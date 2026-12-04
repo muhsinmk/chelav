@@ -1,4 +1,4 @@
-const CACHE_NAME = "finledger-static-v3";
+const CACHE_NAME = "chelav-static-v1";
 const STATIC_ASSETS = [
   "/offline.html",
   "/icon.svg",

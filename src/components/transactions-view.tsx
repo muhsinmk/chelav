@@ -1,7 +1,15 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Download, Pencil, Search, Trash2, Upload, X } from "lucide-react";
+import {
+  Download,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import {
   deleteRecordAction,
   importTransactionsAction,
@@ -13,6 +21,7 @@ import {
 } from "@/lib/finance-logic";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import type { CreditCard, DebitAccount, Transaction } from "@/types/finance";
+import { TransactionRowContent } from "./home/recent-transactions";
 import { TransactionFormModal } from "./quick-add-modal";
 import { BankLogo } from "./ui/bank-logo";
 import {
@@ -23,6 +32,7 @@ import {
   Input,
   Select,
 } from "./ui/primitives";
+import { PageHero, useCommonActions } from "./ui/page-hero";
 
 export function TransactionsView({
   transactions,
@@ -74,6 +84,9 @@ export function TransactionsView({
       />
     );
   };
+
+  const common = useCommonActions();
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -135,196 +148,156 @@ export function TransactionsView({
     });
   };
 
+  const last4ById = new Map(
+    [...creditCards, ...debitAccounts].map((a) => [a.id, a.last4])
+  );
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-2.5">
-          <div className="relative w-full sm:flex-1 sm:min-w-[180px] sm:max-w-xs">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-            <Input
-              className="pl-9"
-              placeholder="Search category, tags, notes..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-          <Select
-            className="flex-1 min-w-[130px] sm:flex-none sm:w-36"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-          >
-            <option value="ALL">All Types</option>
-            <option value="EXPENSE">Expense</option>
-            <option value="INCOME">Income</option>
-            <option value="RENT">Rent (CC)</option>
-            <option value="TRANSFER">Transfer</option>
-          </Select>
-          <Select
-            className="flex-1 min-w-[140px] sm:flex-none sm:w-44"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-          >
-            <option value="ALL">All Categories</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </Select>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="flex-1 sm:flex-none"
-            onClick={() => {
+      <PageHero
+        label="Net flow"
+        value={totals.inflow - totals.outflow}
+        note={`${filtered.length} transaction(s) shown`}
+        stats={[
+          { label: "Inflow", value: totals.inflow, tone: "positive" },
+          { label: "Outflow", value: totals.outflow, tone: "negative" },
+        ]}
+        actions={[
+          { ...common.expense, label: "Add new", icon: Plus, primary: true },
+          {
+            label: "Import",
+            icon: Upload,
+            onClick: () => {
               setCsvPreview(null);
               setImportError(null);
               setShowImport(true);
-            }}
-          >
-            <Upload className="h-3.5 w-3.5" />
-            Import CSV
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="flex-1 sm:flex-none"
-            onClick={() => exportTransactionsToCSV(filtered)}
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
-          </Button>
+            },
+          },
+          {
+            label: "Export",
+            icon: Download,
+            onClick: () => exportTransactionsToCSV(filtered),
+          },
+          common.more,
+        ]}
+      />
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative w-full sm:flex-1 sm:min-w-[180px] sm:max-w-xs">
+          <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+          <Input
+            className="pl-9"
+            placeholder="Search category, tags, notes..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
         </div>
+        <Select
+          className="flex-1 min-w-[130px] sm:flex-none sm:w-36"
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+        >
+          <option value="ALL">All Types</option>
+          <option value="EXPENSE">Expense</option>
+          <option value="INCOME">Income</option>
+          <option value="RENT">Rent (CC)</option>
+          <option value="TRANSFER">Transfer</option>
+        </Select>
+        <Select
+          className="flex-1 min-w-[140px] sm:flex-none sm:w-44"
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+        >
+          <option value="ALL">All Categories</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </Select>
       </div>
 
-      <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card/60 px-4 py-2.5 text-xs">
-        <span className="text-muted-foreground">
-          Showing <strong className="text-foreground">{filtered.length}</strong>{" "}
-          transaction(s)
-        </span>
-        <span className="text-muted-foreground tabular-nums">
-          Inflow:{" "}
-          <strong className="text-emerald-500">
-            +{formatCurrency(totals.inflow)}
-          </strong>
-        </span>
-        <span className="text-muted-foreground tabular-nums">
-          Outflow:{" "}
-          <strong className="text-rose-500">
-            -{formatCurrency(totals.outflow)}
-          </strong>
-        </span>
-      </div>
-
-      {/* Mobile Card List */}
-      <div className="space-y-3 md:hidden">
+      {/* Mobile list */}
+      <Card className="rounded-[22px] px-4 py-3 md:hidden">
+        <h2 className="text-[15px] font-semibold">Transactions</h2>
         {filtered.length === 0 ? (
-          <Card>
-            <CardContent className="py-10 text-center text-xs text-muted-foreground">
-              No matching transactions found.
-            </CardContent>
-          </Card>
+          <p className="py-8 text-center text-xs text-muted-foreground">
+            No matching transactions found.
+          </p>
         ) : (
-          filtered.map((tx) => (
-            <Card key={tx.id}>
-              <CardContent className="p-4 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-sm">
-                      {tx.category}
-                    </p>
-                    <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-                      <span>{formatDate(tx.date)} ·</span>
-                      {renderTxBankLogo(tx)}
-                      <span className="truncate">
-                        {tx.account_name || tx.payment_mode}
-                      </span>
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p
-                      className={`text-sm font-bold tabular-nums ${
-                        tx.type === "INCOME" ? "text-emerald-500" : ""
-                      }`}
-                    >
-                      {tx.type === "INCOME"
-                        ? "+"
-                        : tx.type === "TRANSFER"
-                          ? ""
-                          : "-"}
-                      {formatCurrency(tx.amount)}
-                    </p>
-                    <Badge
-                      className="mt-1"
-                      tone={
-                        tx.type === "INCOME"
-                          ? "success"
-                          : tx.type === "RENT"
-                            ? "info"
-                            : tx.type === "TRANSFER"
-                              ? "warning"
-                              : "neutral"
-                      }
-                    >
-                      {tx.type}
-                    </Badge>
-                  </div>
-                </div>
-                {tx.type === "RENT" && (
-                  <p className="text-[11px] text-indigo-500">
-                    Base: {formatCurrency(tx.base_rent_amount)} · Platform:{" "}
-                    {formatCurrency(tx.platform_fee)} · Bank/GST:{" "}
-                    {formatCurrency(tx.bank_fee_gst)}
-                  </p>
-                )}
-                {tx.notes && (
-                  <p className="text-xs text-muted-foreground">{tx.notes}</p>
-                )}
-                {tx.tags && (
-                  <div className="flex flex-wrap gap-1">
-                    {tx.tags
-                      .split(",")
-                      .map((t) => t.trim())
-                      .filter(Boolean)
-                      .map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-md bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-400"
-                        >
-                          #{tag}
+          <ul className="mt-1">
+            {filtered.map((tx) => {
+              const expanded = openId === tx.id;
+              return (
+                <li key={tx.id}>
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    onClick={() => setOpenId(expanded ? null : tx.id)}
+                    className="flex h-[56px] w-full items-center gap-2.5"
+                  >
+                    <TransactionRowContent
+                      tx={tx}
+                      last4={last4ById.get(tx.account_id)}
+                    />
+                  </button>
+                  {expanded && (
+                    <div className="mb-2 space-y-2 rounded-2xl bg-foreground/[0.05] p-3">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        {renderTxBankLogo(tx)}
+                        <span>
+                          {tx.category} · {tx.account_name || tx.payment_mode} ·{" "}
+                          {formatDate(tx.date)}
                         </span>
-                      ))}
-                  </div>
-                )}
-                <div className="flex justify-end gap-2 border-t border-border/70 pt-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={isPending}
-                    onClick={() => setEditingTx(tx)}
-                  >
-                    <Pencil className="h-3.5 w-3.5" /> Edit
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={isPending}
-                    onClick={() =>
-                      startTransition(async () => {
-                        await deleteRecordAction("Transactions", tx.id);
-                      })
-                    }
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-destructive" /> Delete
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))
+                      </div>
+                      {tx.type === "RENT" && (
+                        <p className="text-[11px] text-brand-400">
+                          Base: {formatCurrency(tx.base_rent_amount)} ·
+                          Platform: {formatCurrency(tx.platform_fee)} ·
+                          Bank/GST: {formatCurrency(tx.bank_fee_gst)}
+                        </p>
+                      )}
+                      {tx.tags && (
+                        <p className="text-[11px] text-brand-400">
+                          {tx.tags
+                            .split(",")
+                            .map((tag) => tag.trim())
+                            .filter(Boolean)
+                            .map((tag) => `#${tag}`)
+                            .join("  ")}
+                        </p>
+                      )}
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={isPending}
+                          onClick={() => setEditingTx(tx)}
+                        >
+                          <Pencil className="h-3.5 w-3.5" /> Edit
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={isPending}
+                          onClick={() =>
+                            startTransition(async () => {
+                              await deleteRecordAction("Transactions", tx.id);
+                            })
+                          }
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-destructive" />{" "}
+                          Delete
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
-      </div>
+      </Card>
 
       {/* Desktop Table */}
       <Card className="hidden md:block">
@@ -359,7 +332,7 @@ export function TransactionsView({
                     <td className="px-4 py-3">
                       <div className="font-medium">{tx.category}</div>
                       {tx.type === "RENT" && (
-                        <div className="text-[11px] text-indigo-500">
+                        <div className="text-[11px] text-brand-500">
                           Base: {formatCurrency(tx.base_rent_amount)} ·
                           Platform: {formatCurrency(tx.platform_fee)} ·
                           Bank/GST: {formatCurrency(tx.bank_fee_gst)}
@@ -379,7 +352,7 @@ export function TransactionsView({
                             .map((tag) => (
                               <span
                                 key={tag}
-                                className="rounded-md bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-400"
+                                className="rounded-md bg-brand-500/10 px-1.5 py-0.5 text-[10px] font-medium text-brand-600 dark:text-brand-400"
                               >
                                 #{tag}
                               </span>
@@ -465,14 +438,14 @@ export function TransactionsView({
 
       {showImport && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="app-scroll max-h-[92dvh] w-full max-w-2xl space-y-4 overflow-y-auto overscroll-contain rounded-t-2xl border border-border bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-6 sm:pb-6">
+          <div className="app-scroll max-h-[92dvh] w-full max-w-2xl space-y-4 overflow-y-auto overscroll-contain sheet rounded-t-[28px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-[28px] sm:p-6 sm:pb-6">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold">
                   Import Transactions from CSV
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Supports FinLedger CSV exports or bank CSVs with Date, Amount,
+                  Supports Chelav CSV exports or bank CSVs with Date, Amount,
                   Type, Category, Payment Mode, and Notes columns.
                 </p>
               </div>

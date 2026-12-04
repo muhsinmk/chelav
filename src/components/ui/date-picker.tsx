@@ -270,13 +270,13 @@ export function DatePicker({
         onClick={openPicker}
         data-required={required || undefined}
         className={cn(
-          "flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-input bg-background/80 px-3 text-left text-sm shadow-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex h-10 w-full items-center justify-between gap-2 rounded-2xl border border-input bg-background/50 px-3 text-left text-sm shadow-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           open && "ring-2 ring-ring",
           !value && "text-muted-foreground"
         )}
       >
         <span className="flex items-center gap-2 min-w-0">
-          <CalendarIcon className="h-4 w-4 shrink-0 text-indigo-500" />
+          <CalendarIcon className="h-4 w-4 shrink-0 text-brand-500" />
           <span className="truncate">
             {value ? formatDate(value) : placeholder}
           </span>
@@ -386,7 +386,7 @@ export function DatePicker({
                     }
                     className={cn(
                       "rounded-lg px-2.5 py-1 text-xs font-semibold transition hover:bg-accent",
-                      mode === "months" && "bg-indigo-500/15 text-indigo-500"
+                      mode === "months" && "bg-brand-500/15 text-brand-500"
                     )}
                   >
                     {MONTHS[viewMonth]}
@@ -398,7 +398,7 @@ export function DatePicker({
                     }
                     className={cn(
                       "rounded-lg px-2.5 py-1 text-xs font-semibold tabular-nums transition hover:bg-accent",
-                      mode === "years" && "bg-indigo-500/15 text-indigo-500"
+                      mode === "years" && "bg-brand-500/15 text-brand-500"
                     )}
                   >
                     {viewYear}
@@ -428,7 +428,7 @@ export function DatePicker({
                       className={cn(
                         "rounded-xl py-2.5 text-xs font-medium transition-colors",
                         idx === viewMonth
-                          ? "bg-indigo-600 text-white shadow-sm"
+                          ? "bg-brand-600 text-white shadow-sm"
                           : "hover:bg-accent text-foreground"
                       )}
                     >
@@ -451,7 +451,7 @@ export function DatePicker({
                       className={cn(
                         "rounded-xl py-2.5 text-xs font-medium tabular-nums transition-colors",
                         y === viewYear
-                          ? "bg-indigo-600 text-white shadow-sm"
+                          ? "bg-brand-600 text-white shadow-sm"
                           : "hover:bg-accent text-foreground"
                       )}
                     >
@@ -487,9 +487,9 @@ export function DatePicker({
                               "text-foreground hover:bg-accent",
                             isToday &&
                               !isSelected &&
-                              "ring-1 ring-indigo-500/60 text-indigo-600 dark:text-indigo-400",
+                              "ring-1 ring-brand-500/60 text-brand-600 dark:text-brand-400",
                             isSelected &&
-                              "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30 hover:bg-indigo-500"
+                              "bg-brand-600 text-white shadow-sm shadow-brand-600/30 hover:bg-brand-500"
                           )}
                         >
                           {cell.day}
@@ -509,8 +509,8 @@ export function DatePicker({
                     className={cn(
                       "rounded-lg px-2.5 py-1.5 text-xs font-medium transition",
                       value === today
-                        ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400"
-                        : "text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-400"
+                        ? "bg-brand-500/15 text-brand-600 dark:text-brand-400"
+                        : "text-brand-600 hover:bg-brand-500/10 dark:text-brand-400"
                     )}
                   >
                     Today
@@ -521,7 +521,7 @@ export function DatePicker({
                     className={cn(
                       "rounded-lg px-2.5 py-1.5 text-xs font-medium transition",
                       value === yesterday
-                        ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400"
+                        ? "bg-brand-500/15 text-brand-600 dark:text-brand-400"
                         : "text-muted-foreground hover:bg-accent hover:text-foreground"
                     )}
                   >

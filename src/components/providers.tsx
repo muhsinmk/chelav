@@ -7,7 +7,12 @@ import type { ReactNode } from "react";
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <SessionProvider>
-      <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
+      <ThemeProvider
+        attribute="class"
+        defaultTheme="dark"
+        storageKey="chelav-theme"
+        enableSystem
+      >
         {children}
       </ThemeProvider>
     </SessionProvider>

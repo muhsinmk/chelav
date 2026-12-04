@@ -1,4 +1,4 @@
-# FinLedger — Personal Finance OS (Google Sheets DB)
+# Chelav — Personal Finance OS (Google Sheets DB)
 
 A zero-database personal finance web application built with **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS**, **Recharts**, **NextAuth.js (Google OAuth)**, and **Google Sheets API v4**.
 

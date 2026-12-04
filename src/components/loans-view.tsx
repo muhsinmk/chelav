@@ -24,6 +24,7 @@ import {
   Input,
   Select,
 } from "./ui/primitives";
+import { PageHero, useCommonActions } from "./ui/page-hero";
 
 export function LoansView({
   loans,
@@ -50,6 +51,8 @@ export function LoansView({
   const [monthlyEmi, setMonthlyEmi] = useState("");
   const [paid, setPaid] = useState("0");
   const [nextDate, setNextDate] = useState(todayISO());
+
+  const common = useCommonActions();
 
   const resetForm = () => {
     setShowForm(false);
@@ -108,28 +111,45 @@ export function LoansView({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-semibold">Loans & Credit Card EMIs</h2>
-          <p className="text-xs text-muted-foreground">
-            Track principal, interest rates, paid vs. remaining installments,
-            and next EMI dates
-          </p>
-        </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            if (showForm && !editingId) {
+      <PageHero
+        label="Monthly EMI"
+        value={loans
+          .filter((l) => l.status === "ACTIVE")
+          .reduce((s, l) => s + l.monthly_emi, 0)}
+        stats={[
+          {
+            label: "Left to pay",
+            value: loans
+              .filter((l) => l.status === "ACTIVE")
+              .reduce(
+                (s, l) => s + l.monthly_emi * l.remaining_installments,
+                0
+              ),
+            tone: "negative",
+          },
+          {
+            label: "Principal",
+            value: loans
+              .filter((l) => l.status === "ACTIVE")
+              .reduce((s, l) => s + l.principal_amount, 0),
+          },
+        ]}
+        actions={[
+          {
+            label: "Add loan",
+            icon: Plus,
+            primary: true,
+            onClick: () => {
+              const opening = !(showForm && !editingId);
               resetForm();
-            } else {
-              resetForm();
-              setShowForm(true);
-            }
-          }}
-        >
-          <Plus className="h-3.5 w-3.5" /> Add Loan / EMI
-        </Button>
-      </div>
+              if (opening) setShowForm(true);
+            },
+          },
+          common.expense,
+          common.transfer,
+          common.more,
+        ]}
+      />
 
       {showForm && (
         <Card>
@@ -345,7 +365,7 @@ export function LoansView({
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
                       <div
-                        className="h-full rounded-full bg-indigo-500"
+                        className="h-full rounded-full bg-brand-500"
                         style={{ width: `${Math.min(100, pct)}%` }}
                       />
                     </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertCircle, RefreshCw } from "lucide-react";
+import { LogoMark } from "@/components/ui/logo";
 import { Button, Card, CardContent } from "@/components/ui/primitives";
 
 export default function GlobalError({
@@ -14,6 +15,7 @@ export default function GlobalError({
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
       <Card className="w-full max-w-lg border-rose-500/30">
         <CardContent className="p-6 space-y-4">
+          <LogoMark className="h-11 w-11" />
           <div className="flex items-center gap-3 text-rose-500">
             <AlertCircle className="h-5 w-5 shrink-0" />
             <h2 className="text-base font-semibold">

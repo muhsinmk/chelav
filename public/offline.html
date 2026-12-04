@@ -6,8 +6,8 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#4f46e5" />
-    <title>FinLedger — Offline</title>
+    <meta name="theme-color" content="#df1f37" />
+    <title>Chelav — Offline</title>
     <style>
       body {
         margin: 0;
@@ -21,23 +21,23 @@
           -apple-system,
           Segoe UI,
           sans-serif;
-        background: #090d16;
-        color: #f1f5f9;
+        background: #060304;
+        color: #fafafa;
       }
       .card {
         max-width: 380px;
         width: 100%;
         padding: 28px;
         border-radius: 20px;
-        border: 1px solid #1e293b;
-        background: #0f1624;
+        border: 1px solid #2e2427;
+        background: #161012;
         text-align: center;
       }
       .logo {
         width: 48px;
         height: 48px;
         border-radius: 14px;
-        background: linear-gradient(135deg, #6366f1, #4338ca);
+        background: url(/icons/icon-192.png) center / cover;
         color: #fff;
         font-weight: 700;
         font-size: 18px;
@@ -54,14 +54,14 @@
         margin: 0 0 20px;
         font-size: 13px;
         line-height: 1.5;
-        color: #94a3b8;
+        color: #a39a9c;
       }
       button {
         height: 40px;
         padding: 0 20px;
-        border-radius: 10px;
+        border-radius: 999px;
         border: 0;
-        background: #4f46e5;
+        background: #df1f37;
         color: #fff;
         font-size: 14px;
         font-weight: 600;
@@ -71,10 +71,10 @@
   </head>
   <body>
     <div class="card">
-      <div class="logo">FL</div>
+      <div class="logo" role="img" aria-label="Chelav"></div>
       <h1>You&rsquo;re Offline</h1>
       <p>
-        FinLedger syncs live with your Google Sheet and requires an internet
+        Chelav syncs live with your Google Sheet and requires an internet
         connection to load or save ledger data.
       </p>
       <button onclick="window.location.reload()">Retry Connection</button>

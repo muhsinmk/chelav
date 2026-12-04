@@ -8,10 +8,7 @@ export function Card({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn(
-        "rounded-2xl border border-border/80 bg-card text-card-foreground shadow-sm transition-shadow duration-200 hover:shadow-md",
-        className
-      )}
+      className={cn("glass rounded-[22px] text-card-foreground", className)}
       {...props}
     />
   );
@@ -59,27 +56,25 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "default", size = "md", ...props }, ref) => {
     const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
-      default:
-        "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm shadow-indigo-500/20",
+      default: "btn-red hover:brightness-110",
       secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-      outline:
-        "border border-border bg-card/60 hover:bg-accent text-foreground",
+      outline: "orb hover:bg-accent text-foreground",
       ghost: "hover:bg-accent text-foreground",
       destructive:
         "bg-destructive text-destructive-foreground hover:bg-destructive/90",
     };
     const sizes: Record<NonNullable<ButtonProps["size"]>, string> = {
-      sm: "h-9 px-3 text-xs rounded-xl",
-      md: "h-10 px-4 text-sm rounded-xl",
-      lg: "h-11 px-5 text-sm rounded-xl",
-      icon: "h-9 w-9 rounded-xl",
+      sm: "h-9 px-3.5 text-xs rounded-full",
+      md: "h-10 px-5 text-sm rounded-full",
+      lg: "h-11 px-6 text-sm rounded-full",
+      icon: "h-9 w-9 rounded-full",
     };
 
     return (
       <button
         ref={ref}
         className={cn(
-          "inline-flex items-center justify-center gap-2 font-medium transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+          "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap font-medium transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
           variants[variant],
           sizes[size],
           className
@@ -106,7 +101,7 @@ export function Badge({
       "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25",
     danger:
       "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25",
-    info: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/25",
+    info: "bg-brand-500/10 text-brand-600 dark:text-brand-400 border-brand-500/25",
   };
   return (
     <span
@@ -127,7 +122,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      "flex h-10 w-full rounded-xl border border-input bg-background/80 px-3 py-1.5 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+      "flex h-10 w-full rounded-2xl border border-input bg-background/50 px-3 py-1.5 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
       className
     )}
     {...props}
@@ -166,9 +161,9 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <Card className="border-dashed">
+    <Card>
       <CardContent className="flex flex-col items-center justify-center py-12 px-6 text-center space-y-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-500">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-foreground/[0.07] text-brand-400">
           {icon}
         </div>
         <div className="space-y-1 max-w-sm">

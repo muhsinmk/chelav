@@ -1,13 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  Building2,
-  Calculator,
-  CreditCard as CardIcon,
-  Plus,
-  X,
-} from "lucide-react";
+import { Building2, Calculator, CreditCard as CardIcon, X } from "lucide-react";
 import {
   addTransactionAction,
   updateTransactionAction,
@@ -29,6 +23,7 @@ import type {
 import { DatePicker } from "./ui/date-picker";
 import { Button, Input, Select } from "./ui/primitives";
 import { TagMultiSelect } from "./ui/tag-multi-select";
+import { TransactionSuccess, type SavedSummary } from "./transaction-success";
 
 function getInitialAccountId(
   type: TransactionType,
@@ -47,23 +42,38 @@ export function TransactionFormModal({
   creditCards,
   debitAccounts,
   initialTx,
+  initialType,
 }: {
   open: boolean;
   onClose: () => void;
   creditCards: CreditCard[];
   debitAccounts: DebitAccount[];
   initialTx?: Transaction | null;
+  initialType?: TransactionType;
 }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const defaultType: TransactionType = initialTx?.type ?? "EXPENSE";
-  const defaultMode: PaymentMode = initialTx?.payment_mode ?? "CREDIT_CARD";
+  const defaultType: TransactionType =
+    initialTx?.type ?? initialType ?? "EXPENSE";
+  const defaultMode: PaymentMode =
+    initialTx?.payment_mode ??
+    (defaultType === "INCOME" || defaultType === "TRANSFER"
+      ? "BANK_TRANSFER"
+      : "CREDIT_CARD");
+  const [saved, setSaved] = useState<SavedSummary | null>(null);
 
   const [type, setType] = useState<TransactionType>(defaultType);
   const [date, setDate] = useState(initialTx?.date || todayISO());
   const [category, setCategory] = useState(
-    initialTx?.category || "Food & Dining"
+    initialTx?.category ||
+      (defaultType === "INCOME"
+        ? INCOME_CATEGORIES[0]
+        : defaultType === "TRANSFER"
+          ? TRANSFER_CATEGORIES[0]
+          : defaultType === "RENT"
+            ? "Rent"
+            : "Food & Dining")
   );
   const [amount, setAmount] = useState(
     initialTx ? String(initialTx.amount) : ""
@@ -90,6 +100,17 @@ export function TransactionFormModal({
   const [notes, setNotes] = useState(initialTx?.notes || "");
 
   if (!open) return null;
+  if (saved) {
+    return (
+      <TransactionSuccess
+        summary={saved}
+        onClose={() => {
+          setSaved(null);
+          onClose();
+        }}
+      />
+    );
+  }
 
   const rentCalc = calculateRentBreakdown(
     Number(baseRent) || 0,
@@ -160,14 +181,15 @@ export function TransactionFormModal({
         } else {
           await addTransactionAction(payload);
         }
-        onClose();
-        if (!initialTx) {
-          setAmount("");
-          setBaseRent("");
-          setPlatformFee("");
-          setBankFeeGst("");
-          setNotes("");
-          setTags("");
+        if (initialTx) {
+          onClose();
+        } else {
+          setSaved({
+            type: payload.type,
+            amount: payload.amount,
+            category: payload.category,
+            date: payload.date,
+          });
         }
       } catch (err) {
         setError(
@@ -179,7 +201,7 @@ export function TransactionFormModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="app-scroll max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-2xl border border-border bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-6 sm:pb-6">
+      <div className="app-scroll max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain sheet rounded-t-[28px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-[28px] sm:p-6 sm:pb-6">
         <div className="mb-4 flex items-start justify-between gap-3 border-b border-border/70 pb-3.5">
           <div>
             <h2 className="text-base font-semibold tracking-tight">
@@ -202,17 +224,16 @@ export function TransactionFormModal({
         <div
           role="tablist"
           aria-label="Transaction type"
-          className="mb-5 grid grid-cols-4 gap-1 rounded-xl border border-border/80 bg-muted/60 p-1"
+          className="glass mb-5 grid grid-cols-4 gap-1 rounded-full p-1"
         >
           {(["EXPENSE", "INCOME", "RENT", "TRANSFER"] as const).map((t) => {
             const activeColors: Record<TransactionType, string> = {
-              EXPENSE:
-                "border-rose-500/35 bg-rose-500/15 text-rose-600 shadow-sm dark:bg-rose-500/20 dark:text-rose-300",
+              EXPENSE: "btn-red border-transparent",
               INCOME:
                 "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 shadow-sm dark:bg-emerald-500/20 dark:text-emerald-300",
-              RENT: "border-indigo-500/35 bg-indigo-500/15 text-indigo-700 shadow-sm dark:bg-indigo-500/20 dark:text-indigo-300",
+              RENT: "border-orange-500/35 bg-orange-500/15 text-orange-700 shadow-sm dark:bg-orange-500/20 dark:text-orange-300",
               TRANSFER:
-                "border-amber-500/35 bg-amber-500/15 text-amber-700 shadow-sm dark:bg-amber-500/20 dark:text-amber-300",
+                "border-foreground/20 bg-foreground/10 text-foreground shadow-sm",
             };
             const selected = type === t;
             return (
@@ -222,7 +243,7 @@ export function TransactionFormModal({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => handleTypeChange(t)}
-                className={`rounded-lg border px-2 py-2 text-xs font-semibold transition-all ${
+                className={`rounded-full border px-2 py-2 text-xs font-semibold transition-all ${
                   selected
                     ? activeColors[t]
                     : "border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground"
@@ -285,8 +306,8 @@ export function TransactionFormModal({
           </div>
 
           {type === "RENT" ? (
-            <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3.5 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-indigo-500">
+            <div className="rounded-xl border border-brand-500/20 bg-brand-500/5 p-3.5 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-brand-500">
                 <Calculator className="h-3.5 w-3.5" />
                 Rent Fee Breakdown (Tracked Separately for Analytics)
               </div>
@@ -316,7 +337,7 @@ export function TransactionFormModal({
                   />
                 </div>
               </div>
-              <div className="flex items-center justify-between border-t border-indigo-500/15 pt-2 text-xs">
+              <div className="flex items-center justify-between border-t border-brand-500/15 pt-2 text-xs">
                 <span className="text-muted-foreground">
                   Total Fees: {formatCurrency(rentCalc.totalFees)} (
                   {rentCalc.surchargePct.toFixed(2)}%)
@@ -331,7 +352,7 @@ export function TransactionFormModal({
               <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
                 Amount
               </label>
-              <div className="flex h-11 w-full items-center rounded-xl border border-input bg-background/80 px-3 shadow-sm transition-colors focus-within:outline-none focus-within:ring-2 focus-within:ring-ring">
+              <div className="flex h-11 w-full items-center rounded-2xl border border-input bg-background/50 px-3 shadow-sm transition-colors focus-within:outline-none focus-within:ring-2 focus-within:ring-ring">
                 <span className="select-none pr-2 text-sm font-medium text-muted-foreground">
                   ₹
                 </span>
@@ -519,36 +540,5 @@ export function TransactionFormModal({
         </form>
       </div>
     </div>
-  );
-}
-
-export function QuickAddTransactionModal({
-  creditCards,
-  debitAccounts,
-}: {
-  creditCards: CreditCard[];
-  debitAccounts: DebitAccount[];
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <button
-        onClick={() => setOpen(true)}
-        className="fixed bottom-6 right-6 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-indigo-600 px-5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/30 transition hover:bg-indigo-500 active:scale-95"
-      >
-        <Plus className="h-4 w-4" />
-        <span>Add Transaction</span>
-      </button>
-
-      {open && (
-        <TransactionFormModal
-          open={open}
-          onClose={() => setOpen(false)}
-          creditCards={creditCards}
-          debitAccounts={debitAccounts}
-        />
-      )}
-    </>
   );
 }

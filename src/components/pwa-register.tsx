@@ -87,10 +87,10 @@ export function InstallAppButton({ compact = false }: { compact?: boolean }) {
       variant="outline"
       size={compact ? "icon" : "sm"}
       onClick={handleInstall}
-      title="Install FinLedger App"
+      title="Install Chelav App"
       className={compact ? "" : "w-full justify-center"}
     >
-      <Download className="h-3.5 w-3.5 text-indigo-500" />
+      <Download className="h-3.5 w-3.5 text-brand-500" />
       {!compact && <span>Install App</span>}
     </Button>
   );

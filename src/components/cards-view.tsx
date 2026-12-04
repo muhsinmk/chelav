@@ -30,6 +30,7 @@ import {
   Input,
   Select,
 } from "./ui/primitives";
+import { PageHero, useCommonActions } from "./ui/page-hero";
 
 export function CardsView({
   creditCards,
@@ -60,6 +61,8 @@ export function CardsView({
 
   const reminders = getCreditCardDueReminders(creditCards);
   const reminderById = new Map(reminders.map((r) => [r.cardId, r]));
+
+  const common = useCommonActions();
 
   const resetForm = () => {
     setShowForm(false);
@@ -118,27 +121,36 @@ export function CardsView({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-semibold">Credit Cards & Due Dates</h2>
-          <p className="text-xs text-muted-foreground">
-            Track utilization, statement cycles, and upcoming payment deadlines
-          </p>
-        </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            if (showForm && !editingId) {
+      <PageHero
+        label="Available credit"
+        value={creditCards.reduce((s, c) => s + c.available_balance, 0)}
+        stats={[
+          {
+            label: "Used",
+            value: creditCards.reduce((s, c) => s + c.used_amount, 0),
+            tone: "negative",
+          },
+          {
+            label: "Total limit",
+            value: creditCards.reduce((s, c) => s + c.credit_limit, 0),
+          },
+        ]}
+        actions={[
+          {
+            label: "Add card",
+            icon: Plus,
+            primary: true,
+            onClick: () => {
+              const opening = !(showForm && !editingId);
               resetForm();
-            } else {
-              resetForm();
-              setShowForm(true);
-            }
-          }}
-        >
-          <Plus className="h-3.5 w-3.5" /> Add Credit Card
-        </Button>
-      </div>
+              if (opening) setShowForm(true);
+            },
+          },
+          common.expense,
+          common.transfer,
+          common.more,
+        ]}
+      />
 
       {showForm && (
         <Card>
@@ -300,7 +312,10 @@ export function CardsView({
             const rem = reminderById.get(card.id);
 
             return (
-              <Card key={card.id} className="flex flex-col justify-between">
+              <Card
+                key={card.id}
+                className="glass-wine flex flex-col justify-between"
+              >
                 <CardHeader className="flex flex-row items-start justify-between space-y-0">
                   <div className="flex items-center gap-2.5">
                     <BankLogo

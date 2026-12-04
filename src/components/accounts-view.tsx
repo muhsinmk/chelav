@@ -22,6 +22,7 @@ import {
   Input,
   Select,
 } from "./ui/primitives";
+import { PageHero, useCommonActions } from "./ui/page-hero";
 
 export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
   const [showForm, setShowForm] = useState(false);
@@ -35,6 +36,8 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
   const [last4, setLast4] = useState("");
   const [balance, setBalance] = useState("");
   const [logoKey, setLogoKey] = useState("");
+
+  const common = useCommonActions();
 
   const resetForm = () => {
     setShowForm(false);
@@ -81,29 +84,37 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-semibold">
-            Debit Cards & Bank Accounts
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Track liquid balances, cumulative inflows, and outflows
-          </p>
-        </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            if (showForm && !editingId) {
+      <PageHero
+        label="Total balance"
+        value={accounts.reduce((s, a) => s + a.current_balance, 0)}
+        stats={[
+          {
+            label: "Inflow",
+            value: accounts.reduce((s, a) => s + a.total_inflow, 0),
+            tone: "positive",
+          },
+          {
+            label: "Outflow",
+            value: accounts.reduce((s, a) => s + a.total_outflow, 0),
+            tone: "negative",
+          },
+        ]}
+        actions={[
+          {
+            label: "Add account",
+            icon: Plus,
+            primary: true,
+            onClick: () => {
+              const opening = !(showForm && !editingId);
               resetForm();
-            } else {
-              resetForm();
-              setShowForm(true);
-            }
-          }}
-        >
-          <Plus className="h-3.5 w-3.5" /> Add Account
-        </Button>
-      </div>
+              if (opening) setShowForm(true);
+            },
+          },
+          common.deposit,
+          common.transfer,
+          common.more,
+        ]}
+      />
 
       {showForm && (
         <Card>
