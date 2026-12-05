@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
@@ -20,7 +21,6 @@ import {
   Handshake,
   House,
   ReceiptText,
-  User,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -332,12 +332,52 @@ function DueBell({ creditCards }: { creditCards: CreditCard[] }) {
   );
 }
 
+function ProfileAvatar({
+  image,
+  name,
+  initial,
+  className,
+}: {
+  image?: string | null;
+  name?: string | null;
+  initial: string;
+  className?: string;
+}) {
+  const [imgError, setImgError] = useState(false);
+
+  return (
+    <span
+      className={cn(
+        "btn-red flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold",
+        className
+      )}
+    >
+      {image && !imgError ? (
+        <Image
+          src={image}
+          alt={name || "Profile"}
+          width={40}
+          height={40}
+          unoptimized
+          referrerPolicy="no-referrer"
+          onError={() => setImgError(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        initial
+      )}
+    </span>
+  );
+}
+
 function SidebarUserFooter({
+  image,
   name,
   email,
   initial,
   mobile = false,
 }: {
+  image?: string | null;
   name?: string | null;
   email: string;
   initial: string;
@@ -351,9 +391,12 @@ function SidebarUserFooter({
       )}
     >
       <div className="glass flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-2">
-        <div className="btn-red flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
-          {initial}
-        </div>
+        <ProfileAvatar
+          image={image}
+          name={name}
+          initial={initial}
+          className="h-8 w-8 text-xs"
+        />
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-medium text-foreground">
             {name || "Owner"}
@@ -461,6 +504,7 @@ export function AppShell({
           />
 
           <SidebarUserFooter
+            image={session?.user?.image}
             name={session?.user?.name}
             email={userEmail}
             initial={userInitial}
@@ -510,6 +554,7 @@ export function AppShell({
               />
 
               <SidebarUserFooter
+                image={session?.user?.image}
                 name={session?.user?.name}
                 email={userEmail}
                 initial={userInitial}
@@ -529,9 +574,14 @@ export function AppShell({
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open menu and profile"
-              className="orb flex h-11 w-11 justify-self-start items-center justify-center rounded-full backdrop-blur-xl"
+              className="orb flex h-11 w-11 justify-self-start items-center justify-center rounded-full p-1 backdrop-blur-xl"
             >
-              <User className="h-5 w-5" />
+              <ProfileAvatar
+                image={session?.user?.image}
+                name={session?.user?.name}
+                initial={userInitial}
+                className="h-9 w-9 text-sm"
+              />
             </button>
             <h1
               className={cn(
