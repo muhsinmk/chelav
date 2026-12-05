@@ -136,6 +136,17 @@
     scroll-behavior: smooth;
   }
 
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+
   body {
     @apply bg-background text-foreground antialiased selection:bg-brand-500/30;
   }
@@ -154,10 +165,12 @@
 
   html {
     background-color: hsl(var(--background));
+    min-height: 100%;
   }
 
   body {
     background-color: transparent;
+    min-height: 100dvh;
   }
 }
 

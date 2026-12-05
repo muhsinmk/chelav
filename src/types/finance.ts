@@ -1,6 +1,8 @@
 export type TransactionType = "EXPENSE" | "INCOME" | "RENT" | "TRANSFER";
 export type PaymentMode =
   "CREDIT_CARD" | "DEBIT_CARD" | "UPI" | "CASH" | "BANK_TRANSFER";
+export type CardNetwork =
+  "VISA" | "MASTERCARD" | "RUPAY" | "AMEX" | "DINERS" | "OTHER";
 
 export interface Transaction {
   id: string;
@@ -35,6 +37,8 @@ export interface CreditCard {
   status: "ACTIVE" | "FROZEN";
   updated_at: string;
   logo_key?: string;
+  is_primary?: boolean;
+  card_network?: CardNetwork;
 }
 
 export interface DebitAccount {
@@ -48,6 +52,7 @@ export interface DebitAccount {
   total_outflow: number;
   updated_at: string;
   logo_key?: string;
+  is_primary?: boolean;
 }
 
 export interface LoanEmi {

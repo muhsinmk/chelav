@@ -72,9 +72,11 @@ export function HeroLabel({ children }: { children: React.ReactNode }) {
 export function HeroAmount({
   value,
   suffix,
+  className,
 }: {
   value: number;
   suffix?: React.ReactNode;
+  className?: string;
 }) {
   const [hidden] = useHiddenBalance();
   const formatted = new Intl.NumberFormat(LOCALE, {
@@ -83,11 +85,18 @@ export function HeroAmount({
   }).format(Math.abs(value));
 
   return (
-    <div className="mt-0.5 flex flex-wrap items-baseline justify-center gap-x-2.5">
+    <div
+      className={cn(
+        "mt-0.5 flex flex-wrap items-baseline justify-center gap-x-2.5",
+        className
+      )}
+    >
       <p
         className={cn(
           "font-bold tracking-tight tabular-nums",
-          formatted.length > 11 ? "text-[32px]" : "text-[39px] leading-tight"
+          formatted.length > 11
+            ? "text-[28px] sm:text-[32px]"
+            : "text-[32px] leading-tight sm:text-[39px]"
         )}
       >
         {hidden ? (
@@ -138,15 +147,18 @@ export function ActionPanel({
         >
           <span
             className={cn(
-              "flex h-[51px] w-[51px] items-center justify-center rounded-full transition group-active:scale-95",
+              "flex h-11 w-11 items-center justify-center rounded-full transition group-active:scale-95 sm:h-[51px] sm:w-[51px]",
               primary ? "btn-red" : "bg-foreground/10"
             )}
           >
-            <Icon className="h-[22px] w-[22px]" strokeWidth={1.75} />
+            <Icon
+              className="h-5 w-5 sm:h-[22px] sm:w-[22px]"
+              strokeWidth={1.75}
+            />
           </span>
           <span
             className={cn(
-              "text-[11px] font-medium",
+              "text-[10px] font-medium sm:text-[11px]",
               primary ? "text-foreground" : "text-muted-foreground"
             )}
           >
@@ -203,33 +215,38 @@ export function PageHero({
   const [hidden] = useHiddenBalance();
 
   return (
-    <section className="mx-auto w-full max-w-md space-y-4">
-      <div className="pt-1 text-center">
-        <HeroLabel>{label}</HeroLabel>
-        <HeroAmount value={value} />
-        {note && <p className="text-xs text-muted-foreground">{note}</p>}
+    <section className="w-full max-w-none space-y-4 lg:glass lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-center lg:gap-6 lg:space-y-0 lg:rounded-[26px] lg:p-6">
+      <div className="min-w-0 space-y-4">
+        <div className="pt-1 text-center lg:pt-0 lg:text-left">
+          <HeroLabel>{label}</HeroLabel>
+          <HeroAmount value={value} className="lg:justify-start" />
+          {note && <p className="text-xs text-muted-foreground">{note}</p>}
+        </div>
+
+        {stats && (
+          <div className="grid grid-cols-2 gap-3 lg:max-w-lg">
+            {stats.map((s) => (
+              <div
+                key={s.label}
+                className="glass rounded-[18px] px-3.5 py-2.5 sm:px-4"
+              >
+                <p className="text-[11px] text-muted-foreground">{s.label}</p>
+                <p
+                  className={cn(
+                    "truncate text-sm font-semibold tabular-nums sm:text-[15px]",
+                    s.tone === "positive" && "text-emerald-500",
+                    s.tone === "negative" && "text-brand-400"
+                  )}
+                >
+                  {hidden ? MASK : formatCurrency(s.value)}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
-      {stats && (
-        <div className="grid grid-cols-2 gap-3">
-          {stats.map((s) => (
-            <div key={s.label} className="glass rounded-[18px] px-4 py-2.5">
-              <p className="text-[11px] text-muted-foreground">{s.label}</p>
-              <p
-                className={cn(
-                  "truncate text-[15px] font-semibold tabular-nums",
-                  s.tone === "positive" && "text-emerald-500",
-                  s.tone === "negative" && "text-brand-400"
-                )}
-              >
-                {hidden ? MASK : formatCurrency(s.value)}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <ActionPanel actions={actions} />
+      <ActionPanel actions={actions} className="lg:w-full" />
     </section>
   );
 }

@@ -6,20 +6,30 @@ import {
   Pencil,
   Plus,
   Snowflake,
+  Star,
   Trash2,
+  Wifi,
 } from "lucide-react";
 import {
   addCreditCardAction,
   deleteRecordAction,
   recordCardBillPaymentAction,
+  setPrimaryCreditCardAction,
   updateCreditCardAction,
 } from "@/app/actions/finance";
-import { getCreditCardDueReminders } from "@/lib/finance-logic";
-import { formatCurrency } from "@/lib/utils";
-import type { CreditCard, DebitAccount } from "@/types/finance";
+import {
+  getCreditCardDueReminders,
+  getPrimaryDebitAccount,
+} from "@/lib/finance-logic";
+import { cn, formatCurrency } from "@/lib/utils";
+import type { CardNetwork, CreditCard, DebitAccount } from "@/types/finance";
 import { BankLogo, BankLogoPicker } from "./ui/bank-logo";
 import {
-  Badge,
+  CARD_NETWORK_OPTIONS,
+  CardNetworkLogo,
+  resolveCardNetwork,
+} from "./ui/card-network-logo";
+import {
   Button,
   Card,
   CardContent,
@@ -43,9 +53,8 @@ export function CardsView({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [payingCardId, setPayingCardId] = useState<string | null>(null);
   const [payAmount, setPayAmount] = useState("");
-  const [paySourceAccountId, setPaySourceAccountId] = useState(
-    debitAccounts[0]?.id || ""
-  );
+  const primaryDebitId = getPrimaryDebitAccount(debitAccounts)?.id || "";
+  const [paySourceAccountId, setPaySourceAccountId] = useState(primaryDebitId);
   const [isPending, startTransition] = useTransition();
 
   const [cardName, setCardName] = useState("");
@@ -58,6 +67,8 @@ export function CardsView({
   const [rewardRate, setRewardRate] = useState("2");
   const [status, setStatus] = useState<CreditCard["status"]>("ACTIVE");
   const [logoKey, setLogoKey] = useState("");
+  const [cardNetwork, setCardNetwork] = useState<CardNetwork>("VISA");
+  const [isPrimary, setIsPrimary] = useState(false);
 
   const reminders = getCreditCardDueReminders(creditCards);
   const reminderById = new Map(reminders.map((r) => [r.cardId, r]));
@@ -77,6 +88,8 @@ export function CardsView({
     setRewardRate("2");
     setStatus("ACTIVE");
     setLogoKey("");
+    setCardNetwork("VISA");
+    setIsPrimary(false);
   };
 
   const startEdit = (card: CreditCard) => {
@@ -91,6 +104,11 @@ export function CardsView({
     setRewardRate(String(card.reward_rate_pct));
     setStatus(card.status);
     setLogoKey(card.logo_key || "");
+    setCardNetwork(
+      resolveCardNetwork(card.card_network, card.card_name, card.issuer) ||
+        "OTHER"
+    );
+    setIsPrimary(Boolean(card.is_primary));
     setShowForm(true);
   };
 
@@ -107,6 +125,8 @@ export function CardsView({
       reward_rate_pct: Number(rewardRate) || 0,
       status,
       logo_key: logoKey,
+      card_network: cardNetwork,
+      is_primary: isPrimary,
     };
 
     startTransition(async () => {
@@ -172,6 +192,9 @@ export function CardsView({
                   bankHint={`${issuer} ${cardName}`}
                   onChange={(nextKey, bankLabel) => {
                     setLogoKey(nextKey);
+                    if (nextKey === "amex") {
+                      setCardNetwork("AMEX");
+                    }
                     if (bankLabel && !issuer.trim()) {
                       setIssuer(bankLabel);
                     }
@@ -274,6 +297,70 @@ export function CardsView({
                   </Select>
                 </div>
               )}
+              <div className="sm:col-span-2 lg:col-span-4">
+                <FieldLabel>
+                  Card Network (Visa, RuPay, Mastercard...)
+                </FieldLabel>
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                  {CARD_NETWORK_OPTIONS.map((net) => {
+                    const selected = cardNetwork === net.id;
+                    return (
+                      <button
+                        key={net.id}
+                        type="button"
+                        onClick={() => setCardNetwork(net.id)}
+                        className={cn(
+                          "flex h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-medium transition-all active:scale-95",
+                          selected
+                            ? "border-brand-500/50 bg-brand-500/15 text-foreground ring-1 ring-brand-500/30"
+                            : "border-border/70 bg-background/45 text-muted-foreground hover:border-foreground/20 hover:bg-accent/60 hover:text-foreground"
+                        )}
+                      >
+                        {net.id === "OTHER" ? (
+                          <span>{net.label}</span>
+                        ) : (
+                          <>
+                            <CardNetworkLogo network={net.id} size="sm" />
+                            <span className="sr-only">{net.label}</span>
+                          </>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="sm:col-span-2 lg:col-span-4">
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/70 bg-background/40 px-3.5 py-2.5 transition-colors hover:border-brand-500/40">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                        isPrimary
+                          ? "bg-brand-500/20 text-brand-400"
+                          : "bg-secondary text-muted-foreground"
+                      }`}
+                    >
+                      <Star
+                        className={`h-4 w-4 ${isPrimary ? "fill-current" : ""}`}
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium">
+                        Set as primary credit card
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        Auto-selected by default when logging card expenses,
+                        rent, and subscriptions
+                      </span>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={isPrimary}
+                    onChange={(e) => setIsPrimary(e.target.checked)}
+                    className="h-4 w-4 shrink-0 accent-brand-500"
+                  />
+                </label>
+              </div>
               <div className="sm:col-span-2 lg:col-span-4 flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={resetForm}>
                   Cancel
@@ -310,92 +397,154 @@ export function CardsView({
                 ? Math.min(100, (card.used_amount / card.credit_limit) * 100)
                 : 0;
             const rem = reminderById.get(card.id);
+            const isFrozen = card.status === "FROZEN";
+            const displayNetwork = resolveCardNetwork(
+              card.card_network,
+              card.card_name,
+              card.issuer
+            );
 
             return (
               <Card
                 key={card.id}
-                className="glass-wine flex flex-col justify-between"
+                className={cn(
+                  "relative flex flex-col justify-between overflow-hidden rounded-[22px] border p-4 text-white transition-all duration-200",
+                  card.is_primary
+                    ? "border-brand-400/55 ring-1 ring-brand-500/25"
+                    : isFrozen
+                      ? "border-sky-300/20"
+                      : "border-white/10 hover:border-white/20"
+                )}
+                style={{
+                  background: isFrozen
+                    ? "radial-gradient(90% 130% at 15% 0%, rgba(125,211,252,0.18) 0%, transparent 65%), linear-gradient(145deg, #1b2432 0%, #111722 70%, #0b0f17 100%)"
+                    : "radial-gradient(95% 135% at 18% 0%, rgba(212,62,82,0.42) 0%, transparent 62%), radial-gradient(80% 100% at 95% 100%, rgba(153,27,45,0.34) 0%, transparent 60%), linear-gradient(145deg, #3c1219 0%, #1d090d 62%, #110608 100%)",
+                }}
               >
-                <CardHeader className="flex flex-row items-start justify-between space-y-0">
-                  <div className="flex items-center gap-2.5">
+                {/* Row 1: Bank App Icon + Name + Digits + Status Pills */}
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <BankLogo
                       logoKey={card.logo_key}
                       hint={`${card.issuer} ${card.card_name}`}
                       kind="card"
-                      size="md"
+                      size="sm"
+                      className="rounded-xl shadow-md"
                     />
-                    <div>
-                      <CardTitle>{card.card_name}</CardTitle>
-                      <p className="text-xs text-muted-foreground">
-                        {card.issuer} · ••{card.last4}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="truncate text-sm font-semibold tracking-tight text-white">
+                          {card.card_name}
+                        </h3>
+                        <Wifi
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 shrink-0 rotate-90 text-white/45"
+                        />
+                      </div>
+                      <p className="truncate text-[11px] text-white/65 tabular-nums">
+                        {card.issuer} · •••• {card.last4}
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    {card.status === "FROZEN" ? (
-                      <Badge tone="neutral">Frozen</Badge>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    {card.is_primary && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-500/35 px-2 py-0.5 text-[10px] font-semibold text-white ring-1 ring-white/25">
+                        <Star className="h-2.5 w-2.5 fill-current" />
+                        Primary
+                      </span>
+                    )}
+                    {isFrozen ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-400/20 px-2 py-0.5 text-[10px] font-semibold text-sky-100 ring-1 ring-sky-300/30">
+                        <Snowflake className="h-2.5 w-2.5" />
+                        Frozen
+                      </span>
                     ) : rem ? (
-                      <Badge
-                        tone={
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1",
                           rem.urgency === "CRITICAL" ||
-                          rem.urgency === "OVERDUE"
-                            ? "danger"
+                            rem.urgency === "OVERDUE"
+                            ? "bg-rose-500/35 text-rose-100 ring-rose-300/30"
                             : rem.urgency === "SOON"
-                              ? "warning"
-                              : "info"
-                        }
+                              ? "bg-amber-500/30 text-amber-100 ring-amber-300/30"
+                              : "bg-sky-500/25 text-sky-100 ring-sky-300/30"
+                        )}
                       >
                         {rem.daysLeft === 0
                           ? "Due Today"
                           : `Due in ${rem.daysLeft}d`}
-                      </Badge>
+                      </span>
                     ) : (
-                      <Badge tone="success">No Dues</Badge>
+                      <span className="rounded-full bg-emerald-500/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 ring-1 ring-emerald-300/25">
+                        Active
+                      </span>
                     )}
                   </div>
-                </CardHeader>
+                </div>
 
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div>
-                      <span className="text-muted-foreground">Used Amount</span>
-                      <p className="text-base font-bold tabular-nums">
+                {/* Row 2: Used / Available Balance + Chip & Card Network Logo */}
+                <div className="mt-4 flex items-end justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-xl font-bold tracking-tight text-white tabular-nums">
                         {formatCurrency(card.used_amount)}
-                      </p>
+                      </span>
+                      <span className="text-[11px] font-medium text-white/55">
+                        used
+                      </span>
                     </div>
-                    <div>
-                      <span className="text-muted-foreground">Available</span>
-                      <p className="text-base font-semibold tabular-nums text-emerald-500">
+                    <p className="mt-0.5 text-[11px] text-white/70 tabular-nums">
+                      Avail{" "}
+                      <span className="font-semibold text-emerald-300">
                         {formatCurrency(card.available_balance)}
-                      </p>
-                    </div>
+                      </span>{" "}
+                      <span className="text-white/40">/</span> Limit{" "}
+                      <span className="text-white/85">
+                        {formatCurrency(card.credit_limit)}
+                      </span>
+                    </p>
                   </div>
 
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] text-muted-foreground">
-                      <span>Utilization: {pct.toFixed(1)}%</span>
-                      <span>Limit: {formatCurrency(card.credit_limit)}</span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-                      <div
-                        className={`h-full rounded-full ${
-                          pct >= 70
-                            ? "bg-rose-500"
-                            : pct >= 30
-                              ? "bg-amber-500"
-                              : "bg-emerald-500"
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <div
+                      aria-hidden="true"
+                      className="h-5 w-7 rounded-[4px] border border-amber-200/45 bg-gradient-to-br from-amber-200/80 via-amber-300/55 to-amber-500/65 shadow-inner"
+                    />
+                    {displayNetwork && displayNetwork !== "OTHER" && (
+                      <CardNetworkLogo network={displayNetwork} size="sm" />
+                    )}
                   </div>
+                </div>
 
-                  <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
-                    <span>Bill Day: {card.statement_date}</span>
-                    <span>Due Day: {card.due_date}</span>
-                    <span>Reward: {card.reward_rate_pct}%</span>
+                {/* Row 3: Slim Utilization Bar + Compact Billing Info */}
+                <div className="mt-3 space-y-1.5">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-all duration-300",
+                        pct >= 70
+                          ? "bg-rose-400"
+                          : pct >= 30
+                            ? "bg-amber-400"
+                            : "bg-emerald-400"
+                      )}
+                      style={{ width: `${pct}%` }}
+                    />
                   </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-white/60 tabular-nums">
+                    <span>{pct.toFixed(1)}% utilized</span>
+                    <span>
+                      Bill {card.statement_date} · Due {card.due_date} ·{" "}
+                      <span className="text-white/85">
+                        {card.reward_rate_pct}%
+                      </span>
+                    </span>
+                  </div>
+                </div>
 
+                {/* Row 4: Slim Controls */}
+                <div className="mt-3 border-t border-white/10 pt-2.5">
                   {payingCardId === card.id ? (
                     <div className="space-y-2">
                       <div className="flex gap-2">
@@ -405,6 +554,7 @@ export function CardsView({
                           placeholder="Payment amount"
                           value={payAmount}
                           onChange={(e) => setPayAmount(e.target.value)}
+                          className="h-9 bg-black/30 text-white placeholder:text-white/45"
                         />
                         <Button
                           size="sm"
@@ -426,6 +576,7 @@ export function CardsView({
                         <Button
                           size="sm"
                           variant="ghost"
+                          className="text-white/75 hover:bg-white/10 hover:text-white"
                           onClick={() => setPayingCardId(null)}
                         >
                           Cancel
@@ -434,6 +585,7 @@ export function CardsView({
                       <Select
                         value={paySourceAccountId}
                         onChange={(e) => setPaySourceAccountId(e.target.value)}
+                        className="h-9 bg-black/30 text-white"
                       >
                         <option value="">
                           Balance adjustment only (no bank debit)
@@ -447,28 +599,62 @@ export function CardsView({
                             data-bank-kind="bank"
                           >
                             Debit {a.account_name} (••{a.last4})
+                            {a.is_primary ? " · Primary" : ""}
                           </option>
                         ))}
                       </Select>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
                         disabled={card.used_amount <= 0}
                         onClick={() => {
                           setPayingCardId(card.id);
                           setPayAmount(String(card.used_amount));
-                          setPaySourceAccountId(debitAccounts[0]?.id || "");
+                          setPaySourceAccountId(primaryDebitId);
                         }}
+                        className="h-8 flex-1 rounded-full border border-white/15 bg-white/10 px-3 text-xs font-medium text-white transition hover:bg-white/15 disabled:pointer-events-none disabled:opacity-40"
                       >
-                        Record Bill Payment
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
+                        Pay Bill
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() =>
+                          startTransition(async () => {
+                            await setPrimaryCreditCardAction(
+                              card.id,
+                              !card.is_primary
+                            );
+                          })
+                        }
+                        title={
+                          card.is_primary
+                            ? "Primary card (click to unset)"
+                            : "Set as primary card"
+                        }
+                        aria-label={
+                          card.is_primary
+                            ? "Primary card"
+                            : `Set ${card.card_name} as primary card`
+                        }
+                        className={cn(
+                          "inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors disabled:opacity-50",
+                          card.is_primary
+                            ? "border-brand-400/50 bg-brand-500/25 text-brand-200 hover:bg-brand-500/35"
+                            : "border-white/15 bg-white/5 text-white/65 hover:bg-white/15 hover:text-white"
+                        )}
+                      >
+                        <Star
+                          className={cn(
+                            "h-3.5 w-3.5",
+                            card.is_primary && "fill-current"
+                          )}
+                        />
+                      </button>
+                      <button
+                        type="button"
                         disabled={isPending}
                         onClick={() =>
                           startTransition(async () => {
@@ -485,21 +671,32 @@ export function CardsView({
                             ? "Freeze card"
                             : "Unfreeze card"
                         }
+                        aria-label={
+                          card.status === "ACTIVE"
+                            ? `Freeze ${card.card_name}`
+                            : `Unfreeze ${card.card_name}`
+                        }
+                        className={cn(
+                          "inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors disabled:opacity-50",
+                          isFrozen
+                            ? "border-sky-400/50 bg-sky-400/20 text-sky-200 hover:bg-sky-400/30"
+                            : "border-white/15 bg-white/5 text-white/65 hover:bg-white/15 hover:text-white"
+                        )}
                       >
                         <Snowflake className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
+                      </button>
+                      <button
+                        type="button"
                         disabled={isPending}
                         onClick={() => startEdit(card)}
                         title="Edit card"
+                        aria-label={`Edit ${card.card_name}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/65 transition-colors hover:bg-white/15 hover:text-white disabled:opacity-50"
                       >
                         <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
+                      </button>
+                      <button
+                        type="button"
                         disabled={isPending}
                         onClick={() =>
                           startTransition(async () => {
@@ -507,12 +704,14 @@ export function CardsView({
                           })
                         }
                         title="Delete card"
+                        aria-label={`Delete ${card.card_name}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/65 transition-colors hover:border-rose-400/50 hover:bg-rose-500/25 hover:text-rose-200 disabled:opacity-50"
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                      </Button>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   )}
-                </CardContent>
+                </div>
               </Card>
             );
           })}

@@ -1,6 +1,7 @@
 import type {
   Budget,
   CreditCard,
+  DebitAccount,
   FinanceSnapshot,
   PaymentMode,
   ReportPeriod,
@@ -43,6 +44,31 @@ export interface PeriodReportSummary {
   netEffectiveOutflow: number;
   topCategories: { category: string; amount: number; sharePct: number }[];
   transactions: Transaction[];
+}
+
+export function getPrimaryCreditCard(
+  creditCards: CreditCard[]
+): CreditCard | undefined {
+  return (
+    creditCards.find((c) => Boolean(c.is_primary) && c.status !== "FROZEN") ??
+    creditCards.find((c) => Boolean(c.is_primary)) ??
+    creditCards.find((c) => c.status !== "FROZEN") ??
+    creditCards[0]
+  );
+}
+
+export function getPrimaryDebitAccount(
+  debitAccounts: DebitAccount[]
+): DebitAccount | undefined {
+  return debitAccounts.find((a) => Boolean(a.is_primary)) ?? debitAccounts[0];
+}
+
+export function getSecondaryDebitAccount(
+  debitAccounts: DebitAccount[],
+  excludeId?: string
+): DebitAccount | undefined {
+  const excluded = excludeId ?? getPrimaryDebitAccount(debitAccounts)?.id;
+  return debitAccounts.find((a) => a.id !== excluded);
 }
 
 export function getNextDueDate(dueDay: number, refDate = new Date()): Date {

@@ -5,7 +5,7 @@ import { Card, CardContent } from "@/components/ui/primitives";
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-6">
+    <div className="flex min-h-[100dvh] items-center justify-center bg-background pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-[max(1.5rem,env(safe-area-inset-top))]">
       <Card className="w-full max-w-md text-center">
         <CardContent className="p-8 space-y-4">
           <LogoMark className="mx-auto h-12 w-12" />

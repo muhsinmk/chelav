@@ -8,6 +8,7 @@ import {
   payLoanInstallmentAction,
   updateLoanEmiAction,
 } from "@/app/actions/finance";
+import { getPrimaryDebitAccount } from "@/lib/finance-logic";
 import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
 import type { CreditCard, DebitAccount, LoanEmi } from "@/types/finance";
 import { BankLogo } from "./ui/bank-logo";
@@ -38,7 +39,8 @@ export function LoansView({
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [payingLoanId, setPayingLoanId] = useState<string | null>(null);
-  const [paySourceId, setPaySourceId] = useState(debitAccounts[0]?.id || "");
+  const primaryDebitId = getPrimaryDebitAccount(debitAccounts)?.id || "";
+  const [paySourceId, setPaySourceId] = useState(primaryDebitId);
   const [isPending, startTransition] = useTransition();
 
   const [loanName, setLoanName] = useState("");
@@ -308,8 +310,8 @@ export function LoansView({
                 : 0;
             return (
               <Card key={loan.id}>
-                <CardHeader className="flex flex-row items-start justify-between space-y-0">
-                  <div className="flex items-center gap-2.5">
+                <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <BankLogo
                       logoKey={linkedCard?.logo_key}
                       hint={
@@ -320,21 +322,24 @@ export function LoansView({
                       kind={linkedCard ? "card" : "bank"}
                       size="md"
                     />
-                    <div>
-                      <CardTitle>{loan.loan_name}</CardTitle>
-                      <p className="text-xs text-muted-foreground">
+                    <div className="min-w-0">
+                      <CardTitle className="truncate">
+                        {loan.loan_name}
+                      </CardTitle>
+                      <p className="truncate text-xs text-muted-foreground">
                         {loan.lender} · {loan.interest_rate_pct}% p.a.
                       </p>
                     </div>
                   </div>
                   <Badge
+                    className="shrink-0"
                     tone={loan.status === "CLOSED" ? "success" : "warning"}
                   >
                     {loan.status}
                   </Badge>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="grid grid-cols-3 gap-2 text-xs">
+                  <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3">
                     <div>
                       <span className="text-muted-foreground">Monthly EMI</span>
                       <p className="text-base font-bold tabular-nums">
@@ -440,7 +445,7 @@ export function LoansView({
                           onClick={() => {
                             setPayingLoanId(loan.id);
                             setPaySourceId(
-                              loan.linked_card_id || debitAccounts[0]?.id || ""
+                              loan.linked_card_id || primaryDebitId
                             );
                           }}
                         >

@@ -17,6 +17,10 @@ import {
   updateSubscriptionAction,
 } from "@/app/actions/finance";
 import { diffDaysFromToday } from "@/lib/finance-logic";
+import {
+  getPrimaryCreditCard,
+  getPrimaryDebitAccount,
+} from "@/lib/finance-logic";
 import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
 import type {
   CreditCard,
@@ -57,8 +61,19 @@ export function SubscriptionsView({
   const [category, setCategory] = useState("Software / Cloud");
   const [amount, setAmount] = useState("");
   const [cycle, setCycle] = useState<Subscription["billing_cycle"]>("MONTHLY");
-  const [mode, setMode] = useState<PaymentMode>("CREDIT_CARD");
-  const [accountId, setAccountId] = useState(creditCards[0]?.id || "");
+  const primaryCardId = getPrimaryCreditCard(creditCards)?.id || "";
+  const primaryDebitId = getPrimaryDebitAccount(debitAccounts)?.id || "";
+  const defaultSubMode: PaymentMode =
+    creditCards.length > 0
+      ? "CREDIT_CARD"
+      : debitAccounts.length > 0
+        ? "UPI"
+        : "CREDIT_CARD";
+  const defaultSubAccountId =
+    defaultSubMode === "CREDIT_CARD" ? primaryCardId : primaryDebitId;
+
+  const [mode, setMode] = useState<PaymentMode>(defaultSubMode);
+  const [accountId, setAccountId] = useState(defaultSubAccountId);
   const [renewalDate, setRenewalDate] = useState(todayISO());
   const [autoDebit, setAutoDebit] = useState(true);
   const [status, setStatus] = useState<Subscription["status"]>("ACTIVE");
@@ -80,8 +95,8 @@ export function SubscriptionsView({
     setCategory("Software / Cloud");
     setAmount("");
     setCycle("MONTHLY");
-    setMode("CREDIT_CARD");
-    setAccountId(creditCards[0]?.id || "");
+    setMode(defaultSubMode);
+    setAccountId(defaultSubAccountId);
     setRenewalDate(todayISO());
     setAutoDebit(true);
     setStatus("ACTIVE");
@@ -206,7 +221,17 @@ export function SubscriptionsView({
                 <FieldLabel>Payment Mode</FieldLabel>
                 <Select
                   value={mode}
-                  onChange={(e) => setMode(e.target.value as PaymentMode)}
+                  onChange={(e) => {
+                    const nextMode = e.target.value as PaymentMode;
+                    setMode(nextMode);
+                    if (!editingId) {
+                      setAccountId(
+                        nextMode === "CREDIT_CARD"
+                          ? primaryCardId
+                          : primaryDebitId
+                      );
+                    }
+                  }}
                 >
                   <option value="CREDIT_CARD">Credit Card</option>
                   <option value="DEBIT_CARD">Debit Card</option>
@@ -314,8 +339,8 @@ export function SubscriptionsView({
             );
             return (
               <Card key={sub.id}>
-                <CardHeader className="flex flex-row items-start justify-between space-y-0">
-                  <div className="flex items-center gap-2.5">
+                <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     {linkedCard || linkedAcc ? (
                       <BankLogo
                         logoKey={linkedCard?.logo_key ?? linkedAcc?.logo_key}
@@ -328,13 +353,15 @@ export function SubscriptionsView({
                         size="md"
                       />
                     ) : (
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-foreground/[0.07] text-brand-400">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.07] text-brand-400">
                         <Repeat className="h-4 w-4" />
                       </div>
                     )}
-                    <div>
-                      <CardTitle>{sub.service_name}</CardTitle>
-                      <p className="text-xs text-muted-foreground">
+                    <div className="min-w-0">
+                      <CardTitle className="truncate">
+                        {sub.service_name}
+                      </CardTitle>
+                      <p className="truncate text-xs text-muted-foreground">
                         {sub.category} · {sub.billing_cycle}
                         {linkedCard
                           ? ` · ${linkedCard.card_name} (••${linkedCard.last4})`
@@ -345,9 +372,12 @@ export function SubscriptionsView({
                     </div>
                   </div>
                   {sub.status === "ACTIVE" && daysLeft >= 0 && daysLeft <= 7 ? (
-                    <Badge tone="warning">Renews in {daysLeft}d</Badge>
+                    <Badge className="shrink-0" tone="warning">
+                      Renews in {daysLeft}d
+                    </Badge>
                   ) : (
                     <Badge
+                      className="shrink-0"
                       tone={
                         sub.status === "ACTIVE"
                           ? "success"

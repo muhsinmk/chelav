@@ -11,7 +11,13 @@ import {
   INCOME_CATEGORIES,
   TRANSFER_CATEGORIES,
 } from "@/lib/constants";
-import { calculateRentBreakdown } from "@/lib/finance-logic";
+import {
+  calculateRentBreakdown,
+  getPrimaryCreditCard,
+  getPrimaryDebitAccount,
+  getSecondaryDebitAccount,
+} from "@/lib/finance-logic";
+import { evaluateAmountExpression } from "@/lib/math-eval";
 import { formatCurrency, todayISO } from "@/lib/utils";
 import type {
   CreditCard,
@@ -20,6 +26,7 @@ import type {
   Transaction,
   TransactionType,
 } from "@/types/finance";
+import { AmountInputWithCalculator } from "./ui/amount-calculator";
 import { DatePicker } from "./ui/date-picker";
 import { Button, Input, Select } from "./ui/primitives";
 import { TagMultiSelect } from "./ui/tag-multi-select";
@@ -31,9 +38,12 @@ function getInitialAccountId(
   creditCards: CreditCard[],
   debitAccounts: DebitAccount[]
 ) {
-  if (type === "TRANSFER") return debitAccounts[0]?.id || "";
-  if (paymentMode === "CREDIT_CARD") return creditCards[0]?.id || "";
-  return debitAccounts[0]?.id || "";
+  const primaryDebitId = getPrimaryDebitAccount(debitAccounts)?.id || "";
+  const primaryCardId = getPrimaryCreditCard(creditCards)?.id || "";
+  if (type === "TRANSFER") return primaryDebitId;
+  if (paymentMode === "CREDIT_CARD") return primaryCardId;
+  if (paymentMode === "CASH") return "";
+  return primaryDebitId;
 }
 
 export function TransactionFormModal({
@@ -60,7 +70,17 @@ export function TransactionFormModal({
     initialTx?.payment_mode ??
     (defaultType === "INCOME" || defaultType === "TRANSFER"
       ? "BANK_TRANSFER"
-      : "CREDIT_CARD");
+      : defaultType === "RENT"
+        ? "CREDIT_CARD"
+        : creditCards.length > 0
+          ? "CREDIT_CARD"
+          : debitAccounts.length > 0
+            ? "UPI"
+            : "CASH");
+  const primaryDebitId = getPrimaryDebitAccount(debitAccounts)?.id || "";
+  const primaryCardId = getPrimaryCreditCard(creditCards)?.id || "";
+  const secondaryDebitId =
+    getSecondaryDebitAccount(debitAccounts, primaryDebitId)?.id || "";
   const [saved, setSaved] = useState<SavedSummary | null>(null);
 
   const [type, setType] = useState<TransactionType>(defaultType);
@@ -93,8 +113,7 @@ export function TransactionFormModal({
       getInitialAccountId(defaultType, defaultMode, creditCards, debitAccounts)
   );
   const [toAccountId, setToAccountId] = useState(
-    initialTx?.to_account_id ??
-      (debitAccounts[1]?.id || creditCards[0]?.id || "")
+    initialTx?.to_account_id ?? (secondaryDebitId || primaryCardId || "")
   );
   const [tags, setTags] = useState(initialTx?.tags || "");
   const [notes, setNotes] = useState(initialTx?.notes || "");
@@ -123,21 +142,28 @@ export function TransactionFormModal({
     if (nextType === "INCOME") {
       setCategory(INCOME_CATEGORIES[0]);
       setPaymentMode("BANK_TRANSFER");
-      setAccountId(debitAccounts[0]?.id || "");
+      setAccountId(primaryDebitId);
     } else if (nextType === "RENT") {
       setCategory("Rent");
       setPaymentMode("CREDIT_CARD");
-      setAccountId(creditCards[0]?.id || "");
+      setAccountId(primaryCardId);
     } else if (nextType === "TRANSFER") {
       setCategory(TRANSFER_CATEGORIES[0]);
       setPaymentMode("BANK_TRANSFER");
-      setAccountId(debitAccounts[0]?.id || "");
-      setToAccountId(debitAccounts[1]?.id || creditCards[0]?.id || "");
+      setAccountId(primaryDebitId);
+      setToAccountId(secondaryDebitId || primaryCardId || "");
     } else {
       setCategory(EXPENSE_CATEGORIES[0]);
-      if (paymentMode === "CREDIT_CARD") {
-        setAccountId(creditCards[0]?.id || "");
-      }
+      const nextMode: PaymentMode =
+        creditCards.length > 0
+          ? "CREDIT_CARD"
+          : debitAccounts.length > 0
+            ? "UPI"
+            : "CASH";
+      setPaymentMode(nextMode);
+      setAccountId(
+        getInitialAccountId("EXPENSE", nextMode, creditCards, debitAccounts)
+      );
     }
   };
 
@@ -157,11 +183,21 @@ export function TransactionFormModal({
       return;
     }
 
+    let resolvedAmount = rentCalc.totalCost;
+    if (type !== "RENT") {
+      const evaluated = evaluateAmountExpression(amount);
+      if (evaluated === null || evaluated < 0) {
+        setError("Please enter a valid amount or complete calculation.");
+        return;
+      }
+      resolvedAmount = evaluated;
+    }
+
     const payload = {
       date,
       type,
       category: type === "RENT" ? "Rent" : category,
-      amount: type === "RENT" ? rentCalc.totalCost : Number(amount) || 0,
+      amount: resolvedAmount,
       base_rent_amount: type === "RENT" ? Number(baseRent) || 0 : 0,
       platform_fee: type === "RENT" ? Number(platformFee) || 0 : 0,
       bank_fee_gst: type === "RENT" ? Number(bankFeeGst) || 0 : 0,
@@ -200,8 +236,8 @@ export function TransactionFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="app-scroll max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain sheet rounded-t-[28px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-[28px] sm:p-6 sm:pb-6">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 pt-[env(safe-area-inset-top)] backdrop-blur-sm sm:items-center sm:p-4">
+      <div className="app-scroll max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] w-full overflow-y-auto overscroll-contain sheet rounded-t-[28px] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-5 sm:max-h-[90dvh] sm:max-w-lg sm:rounded-[28px] sm:p-6 sm:pb-6">
         <div className="mb-4 flex items-start justify-between gap-3 border-b border-border/70 pb-3.5">
           <div>
             <h2 className="text-base font-semibold tracking-tight">
@@ -243,7 +279,7 @@ export function TransactionFormModal({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => handleTypeChange(t)}
-                className={`rounded-full border px-2 py-2 text-xs font-semibold transition-all ${
+                className={`whitespace-nowrap rounded-full border px-1 py-2 text-[11px] font-semibold transition-all sm:px-2 sm:text-xs ${
                   selected
                     ? activeColors[t]
                     : "border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground"
@@ -352,20 +388,11 @@ export function TransactionFormModal({
               <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
                 Amount
               </label>
-              <div className="flex h-11 w-full items-center rounded-2xl border border-input bg-background/50 px-3 shadow-sm transition-colors focus-within:outline-none focus-within:ring-2 focus-within:ring-ring">
-                <span className="select-none pr-2 text-sm font-medium text-muted-foreground">
-                  ₹
-                </span>
-                <input
-                  type="number"
-                  step="0.01"
-                  placeholder="0.00"
-                  className="h-full w-full bg-transparent text-base font-semibold tabular-nums text-foreground placeholder:text-muted-foreground focus:outline-none"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  required
-                />
-              </div>
+              <AmountInputWithCalculator
+                value={amount}
+                onChange={setAmount}
+                required
+              />
             </div>
           )}
 
@@ -390,6 +417,7 @@ export function TransactionFormModal({
                       data-bank-kind="bank"
                     >
                       {a.account_name} (••{a.last4})
+                      {a.is_primary ? " · Primary" : ""}
                     </option>
                   ))}
                 </Select>
@@ -413,6 +441,7 @@ export function TransactionFormModal({
                       data-bank-kind="bank"
                     >
                       {a.account_name} (••{a.last4})
+                      {a.is_primary ? " · Primary" : ""}
                     </option>
                   ))}
                   {creditCards.map((c) => (
@@ -424,6 +453,7 @@ export function TransactionFormModal({
                       data-bank-kind="card"
                     >
                       Card: {c.card_name} (••{c.last4})
+                      {c.is_primary ? " · Primary" : ""}
                     </option>
                   ))}
                 </Select>
@@ -440,11 +470,14 @@ export function TransactionFormModal({
                   onChange={(e) => {
                     const mode = e.target.value as PaymentMode;
                     setPaymentMode(mode);
-                    if (mode === "CREDIT_CARD") {
-                      setAccountId(creditCards[0]?.id || "");
-                    } else {
-                      setAccountId(debitAccounts[0]?.id || "");
-                    }
+                    setAccountId(
+                      getInitialAccountId(
+                        type,
+                        mode,
+                        creditCards,
+                        debitAccounts
+                      )
+                    );
                   }}
                 >
                   <option value="CREDIT_CARD">Credit Card</option>
@@ -482,6 +515,7 @@ export function TransactionFormModal({
                           data-bank-kind="card"
                         >
                           {c.card_name} (••{c.last4})
+                          {c.is_primary ? " · Primary" : ""}
                         </option>
                       ))
                     : debitAccounts.map((a) => (
@@ -493,6 +527,7 @@ export function TransactionFormModal({
                           data-bank-kind="bank"
                         >
                           {a.account_name} (••{a.last4})
+                          {a.is_primary ? " · Primary" : ""}
                         </option>
                       ))}
                 </Select>

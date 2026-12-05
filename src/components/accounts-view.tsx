@@ -1,13 +1,22 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Building2, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Building2,
+  Pencil,
+  Plus,
+  Star,
+  Trash2,
+} from "lucide-react";
 import {
   addDebitAccountAction,
   deleteRecordAction,
+  setPrimaryDebitAccountAction,
   updateDebitAccountAction,
 } from "@/app/actions/finance";
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import type { DebitAccount } from "@/types/finance";
 import { BankLogo, BankLogoPicker } from "./ui/bank-logo";
 import {
@@ -24,6 +33,12 @@ import {
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
 
+const ACCOUNT_TYPE_LABELS: Record<DebitAccount["account_type"], string> = {
+  SAVINGS: "Savings",
+  CHECKING: "Checking",
+  WALLET: "UPI Wallet",
+};
+
 export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -36,6 +51,7 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
   const [last4, setLast4] = useState("");
   const [balance, setBalance] = useState("");
   const [logoKey, setLogoKey] = useState("");
+  const [isPrimary, setIsPrimary] = useState(false);
 
   const common = useCommonActions();
 
@@ -48,6 +64,7 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
     setLast4("");
     setBalance("");
     setLogoKey("");
+    setIsPrimary(false);
   };
 
   const startEdit = (acc: DebitAccount) => {
@@ -58,6 +75,7 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
     setLast4(acc.last4);
     setBalance(String(acc.current_balance));
     setLogoKey(acc.logo_key || "");
+    setIsPrimary(Boolean(acc.is_primary));
     setShowForm(true);
   };
 
@@ -70,6 +88,7 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
       last4,
       current_balance: Number(balance) || 0,
       logo_key: logoKey,
+      is_primary: isPrimary,
     };
 
     startTransition(async () => {
@@ -200,6 +219,38 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
                   required
                 />
               </div>
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/70 bg-background/40 px-3.5 py-2.5 transition-colors hover:border-brand-500/40">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                        isPrimary
+                          ? "bg-brand-500/20 text-brand-400"
+                          : "bg-secondary text-muted-foreground"
+                      }`}
+                    >
+                      <Star
+                        className={`h-4 w-4 ${isPrimary ? "fill-current" : ""}`}
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium">
+                        Set as primary bank account
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        Auto-selected by default when logging income, UPI /
+                        debit expenses, and transfers
+                      </span>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={isPrimary}
+                    onChange={(e) => setIsPrimary(e.target.checked)}
+                    className="h-4 w-4 shrink-0 accent-brand-500"
+                  />
+                </label>
+              </div>
               <div className="sm:col-span-2 lg:col-span-3 flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={resetForm}>
                   Cancel
@@ -230,73 +281,163 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {accounts.map((acc) => (
-            <Card key={acc.id}>
-              <CardHeader className="flex flex-row items-start justify-between space-y-0">
-                <div className="flex items-center gap-2.5">
-                  <BankLogo
-                    logoKey={acc.logo_key}
-                    hint={`${acc.bank_name} ${acc.account_name}`}
-                    kind="bank"
-                    size="md"
-                  />
+          {accounts.map((acc) => {
+            const isNegative = acc.current_balance < 0;
+            return (
+              <Card
+                key={acc.id}
+                className={cn(
+                  "group relative flex flex-col justify-between overflow-hidden rounded-[22px] p-4 transition-all duration-200 hover:border-foreground/20",
+                  acc.is_primary
+                    ? "glass-wine border-brand-500/45 ring-1 ring-brand-500/20"
+                    : "glass"
+                )}
+              >
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    "pointer-events-none absolute -right-12 -top-12 h-28 w-28 rounded-full blur-2xl transition-opacity duration-300",
+                    acc.is_primary
+                      ? "bg-brand-500/20 opacity-100"
+                      : "bg-foreground/5 opacity-60 group-hover:opacity-100"
+                  )}
+                />
+
+                <div className="relative space-y-3.5">
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <BankLogo
+                        logoKey={acc.logo_key}
+                        hint={`${acc.bank_name} ${acc.account_name}`}
+                        kind="bank"
+                        size="sm"
+                        className="rounded-xl shadow-md"
+                      />
+                      <div className="min-w-0">
+                        <h3 className="truncate text-sm font-semibold tracking-tight text-foreground">
+                          {acc.account_name}
+                        </h3>
+                        <p className="truncate text-[11px] text-muted-foreground tabular-nums">
+                          {acc.bank_name} · •••• {acc.last4}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      {acc.is_primary && (
+                        <Badge
+                          tone="info"
+                          className="gap-1 px-2 py-0.5 text-[10px]"
+                        >
+                          <Star className="h-2.5 w-2.5 fill-current" />
+                          Primary
+                        </Badge>
+                      )}
+                      <Badge className="rounded-full border border-border/70 bg-background/50 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        {ACCOUNT_TYPE_LABELS[acc.account_type]}
+                      </Badge>
+                    </div>
+                  </div>
+
                   <div>
-                    <CardTitle>{acc.account_name}</CardTitle>
-                    <p className="text-xs text-muted-foreground">
-                      {acc.bank_name} · ••{acc.last4}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        Balance
+                      </span>
+                      {isNegative && (
+                        <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-400">
+                          Overdrawn
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className={cn(
+                        "mt-0.5 text-2xl font-bold tracking-tight tabular-nums",
+                        isNegative ? "text-rose-400" : "text-foreground"
+                      )}
+                    >
+                      {formatCurrency(acc.current_balance)}
                     </p>
                   </div>
-                </div>
-                <Badge>{acc.account_type}</Badge>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div>
-                  <span className="text-xs text-muted-foreground">
-                    Current Balance
-                  </span>
-                  <p className="text-2xl font-bold tabular-nums">
-                    {formatCurrency(acc.current_balance)}
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-3 border-t border-border pt-3 text-xs">
-                  <div>
-                    <span className="text-muted-foreground">Total Inflow</span>
-                    <p className="font-semibold tabular-nums text-emerald-500">
-                      +{formatCurrency(acc.total_inflow)}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Total Outflow</span>
-                    <p className="font-semibold tabular-nums text-rose-500">
-                      -{formatCurrency(acc.total_outflow)}
-                    </p>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/45 px-2.5 py-2">
+                      <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                        <ArrowDownLeft className="h-3 w-3 text-emerald-400" />
+                        In
+                      </span>
+                      <span className="text-xs font-semibold tabular-nums text-emerald-400">
+                        +{formatCurrency(acc.total_inflow)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/45 px-2.5 py-2">
+                      <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                        <ArrowUpRight className="h-3 w-3 text-rose-400" />
+                        Out
+                      </span>
+                      <span className="text-xs font-semibold tabular-nums text-rose-400">
+                        -{formatCurrency(acc.total_outflow)}
+                      </span>
+                    </div>
                   </div>
                 </div>
-                <div className="flex justify-end gap-1 border-t border-border pt-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={isPending}
-                    onClick={() => startEdit(acc)}
-                  >
-                    <Pencil className="h-3.5 w-3.5" /> Edit
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
+
+                <div className="relative mt-3 flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                  <button
+                    type="button"
                     disabled={isPending}
                     onClick={() =>
                       startTransition(async () => {
-                        await deleteRecordAction("Debit_Accounts", acc.id);
+                        await setPrimaryDebitAccountAction(
+                          acc.id,
+                          !acc.is_primary
+                        );
                       })
                     }
+                    className={cn(
+                      "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors disabled:opacity-50",
+                      acc.is_primary
+                        ? "border-brand-500/40 bg-brand-500/15 text-brand-400 hover:bg-brand-500/20"
+                        : "border-border/70 bg-background/40 text-muted-foreground hover:border-foreground/20 hover:text-foreground"
+                    )}
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                  </Button>
+                    <Star
+                      className={cn(
+                        "h-3.5 w-3.5",
+                        acc.is_primary && "fill-current"
+                      )}
+                    />
+                    {acc.is_primary ? "Primary" : "Set Primary"}
+                  </button>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => startEdit(acc)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border/70 bg-background/40 px-3 text-xs font-medium text-foreground/85 transition-colors hover:border-foreground/20 hover:bg-accent hover:text-foreground disabled:opacity-50"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      aria-label={`Delete ${acc.account_name}`}
+                      onClick={() =>
+                        startTransition(async () => {
+                          await deleteRecordAction("Debit_Accounts", acc.id);
+                        })
+                      }
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border/70 bg-background/40 text-muted-foreground transition-colors hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-400 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
-              </CardContent>
-            </Card>
-          ))}
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>

@@ -437,8 +437,8 @@ export function TransactionsView({
       )}
 
       {showImport && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="app-scroll max-h-[92dvh] w-full max-w-2xl space-y-4 overflow-y-auto overscroll-contain sheet rounded-t-[28px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-[28px] sm:p-6 sm:pb-6">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 pt-[env(safe-area-inset-top)] backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="app-scroll max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] w-full space-y-4 overflow-y-auto overscroll-contain sheet rounded-t-[28px] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-5 sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-[28px] sm:p-6 sm:pb-6">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold">

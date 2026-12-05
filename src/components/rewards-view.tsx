@@ -8,6 +8,7 @@ import {
   redeemGiftCardAction,
   updateRewardAction,
 } from "@/app/actions/finance";
+import { getPrimaryCreditCard } from "@/lib/finance-logic";
 import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
 import type { CreditCard, RewardCashback, Transaction } from "@/types/finance";
 import { BankLogo } from "./ui/bank-logo";
@@ -46,7 +47,8 @@ export function RewardsView({
     useState<RewardCashback["reward_type"]>("CASHBACK");
   const [brand, setBrand] = useState("");
   const [txId, setTxId] = useState("");
-  const [cardId, setCardId] = useState(creditCards[0]?.id || "");
+  const primaryCardId = getPrimaryCreditCard(creditCards)?.id || "";
+  const [cardId, setCardId] = useState(primaryCardId);
   const [grossSpend, setGrossSpend] = useState("");
   const [rewardValue, setRewardValue] = useState("");
   const [gcBalance, setGcBalance] = useState("");
@@ -68,7 +70,7 @@ export function RewardsView({
     setRewardType("CASHBACK");
     setBrand("");
     setTxId("");
-    setCardId(creditCards[0]?.id || "");
+    setCardId(primaryCardId);
     setGrossSpend("");
     setRewardValue("");
     setGcBalance("");
@@ -340,8 +342,8 @@ export function RewardsView({
             const linkedCard = creditCards.find((c) => c.id === r.card_id);
             return (
               <Card key={r.id}>
-                <CardHeader className="flex flex-row items-start justify-between space-y-0">
-                  <div className="flex items-center gap-2.5">
+                <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     {linkedCard ? (
                       <BankLogo
                         logoKey={linkedCard.logo_key}
@@ -350,13 +352,15 @@ export function RewardsView({
                         size="md"
                       />
                     ) : (
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-foreground/[0.07] text-emerald-400">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.07] text-emerald-400">
                         <Gift className="h-4 w-4" />
                       </div>
                     )}
-                    <div>
-                      <CardTitle>{r.source_brand}</CardTitle>
-                      <p className="text-xs text-muted-foreground">
+                    <div className="min-w-0">
+                      <CardTitle className="truncate">
+                        {r.source_brand}
+                      </CardTitle>
+                      <p className="truncate text-xs text-muted-foreground">
                         {formatDate(r.date)} · {r.reward_type.replace("_", " ")}
                         {linkedCard
                           ? ` · ${linkedCard.card_name} (••${linkedCard.last4})`
@@ -364,7 +368,7 @@ export function RewardsView({
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     {r.status !== "ACTIVE" && (
                       <Badge tone="neutral">{r.status}</Badge>
                     )}

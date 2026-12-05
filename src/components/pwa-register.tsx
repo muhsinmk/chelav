@@ -50,7 +50,7 @@ export function OfflineBanner() {
   if (online) return null;
 
   return (
-    <div className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs font-medium text-amber-600 dark:text-amber-400">
+    <div className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/10 pb-2 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] text-xs font-medium text-amber-600 dark:text-amber-400">
       <WifiOff className="h-3.5 w-3.5 shrink-0" />
       <span>
         You are offline. Reconnect to sync changes with your Google Sheet.

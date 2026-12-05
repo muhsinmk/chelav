@@ -8,6 +8,7 @@ import {
   settleDebtAction,
   updateDebtAction,
 } from "@/app/actions/finance";
+import { getPrimaryDebitAccount } from "@/lib/finance-logic";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import type { DebitAccount, DebtRecord } from "@/types/finance";
 import { DatePicker } from "./ui/date-picker";
@@ -36,9 +37,8 @@ export function DebtsView({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const [settleAmt, setSettleAmt] = useState("");
-  const [settleAccountId, setSettleAccountId] = useState(
-    debitAccounts[0]?.id || ""
-  );
+  const primaryDebitId = getPrimaryDebitAccount(debitAccounts)?.id || "";
+  const [settleAccountId, setSettleAccountId] = useState(primaryDebitId);
   const [isPending, startTransition] = useTransition();
 
   const [person, setPerson] = useState("");
@@ -219,19 +219,22 @@ export function DebtsView({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {debts.map((debt) => (
             <Card key={debt.id}>
-              <CardHeader className="flex flex-row items-start justify-between space-y-0">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-foreground/[0.07] text-brand-400">
+              <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.07] text-brand-400">
                     <Handshake className="h-4 w-4" />
                   </div>
-                  <div>
-                    <CardTitle>{debt.person_name}</CardTitle>
-                    <p className="text-xs text-muted-foreground">
+                  <div className="min-w-0">
+                    <CardTitle className="truncate">
+                      {debt.person_name}
+                    </CardTitle>
+                    <p className="truncate text-xs text-muted-foreground">
                       {debt.direction === "LENT" ? "Owes you" : "You owe"}
                     </p>
                   </div>
                 </div>
                 <Badge
+                  className="shrink-0"
                   tone={
                     debt.status === "SETTLED"
                       ? "success"
@@ -318,7 +321,7 @@ export function DebtsView({
                         onClick={() => {
                           setSettlingId(debt.id);
                           setSettleAmt(String(debt.remaining_amount));
-                          setSettleAccountId(debitAccounts[0]?.id || "");
+                          setSettleAccountId(primaryDebitId);
                         }}
                       >
                         Record Settlement

@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/auth";
 import { sanitizeFormulaCell } from "@/lib/auth-utils";
 import type {
   Budget,
+  CardNetwork,
   CreditCard,
   DebitAccount,
   DebtRecord,
@@ -60,6 +61,8 @@ export const SHEET_HEADERS: Record<string, string[]> = {
     "status",
     "updated_at",
     "logo_key",
+    "is_primary",
+    "card_network",
   ],
   [SHEET_TABS.DEBIT_ACCOUNTS]: [
     "id",
@@ -72,6 +75,7 @@ export const SHEET_HEADERS: Record<string, string[]> = {
     "total_outflow",
     "updated_at",
     "logo_key",
+    "is_primary",
   ],
   [SHEET_TABS.LOANS_EMIS]: [
     "id",
@@ -390,6 +394,8 @@ export async function getFinanceSnapshot(
       status: str(r[10], "ACTIVE") as CreditCard["status"],
       updated_at: str(r[11]),
       logo_key: str(r[12]) || undefined,
+      is_primary: str(r[13]).toUpperCase() === "TRUE",
+      card_network: (str(r[14]) || undefined) as CardNetwork | undefined,
     })),
     debitAccounts: rowsToObjects<DebitAccount>(getRows(2), (r) => ({
       id: str(r[0]),
@@ -402,6 +408,7 @@ export async function getFinanceSnapshot(
       total_outflow: num(r[7]),
       updated_at: str(r[8]),
       logo_key: str(r[9]) || undefined,
+      is_primary: str(r[10]).toUpperCase() === "TRUE",
     })),
     loans: rowsToObjects<LoanEmi>(getRows(3), (r) => ({
       id: str(r[0]),

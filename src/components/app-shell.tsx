@@ -40,12 +40,7 @@ import type {
   DebitAccount,
   TransactionType,
 } from "@/types/finance";
-import {
-  InstallAppButton,
-  OfflineBanner,
-  PwaRegistrar,
-  useOnlineStatus,
-} from "./pwa-register";
+import { InstallAppButton, OfflineBanner, PwaRegistrar } from "./pwa-register";
 import { TransactionFormModal } from "./quick-add-modal";
 import { ShellContext } from "./shell-context";
 import { LogoMark } from "./ui/logo";
@@ -295,7 +290,7 @@ function DueBell({ creditCards }: { creditCards: CreditCard[] }) {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="sheet absolute right-0 top-12 z-50 w-72 rounded-3xl p-4">
+          <div className="sheet absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-3xl p-4">
             <p className="text-sm font-semibold">Due in the next 7 days</p>
             {dues.length === 0 ? (
               <p className="py-4 text-xs text-muted-foreground">
@@ -403,7 +398,6 @@ export function AppShell({
     () => false
   );
   const isDark = mounted && resolvedTheme === "dark";
-  const online = useOnlineStatus();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickAdd, setQuickAdd] = useState<TransactionType | null>(null);
   const [isRefreshing, startRefresh] = useTransition();
@@ -439,37 +433,26 @@ export function AppShell({
     <ShellContext.Provider
       value={{ openQuickAdd, openMenu: () => setMobileOpen(true) }}
     >
-      <div className="flex min-h-screen">
+      <div className="flex min-h-[100dvh]">
         <PwaRegistrar />
 
         {/* Desktop Sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border bg-card/55 backdrop-blur-xl lg:flex">
-          <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-border/80 px-5">
-            <LogoMark />
-            <div className="min-w-0">
-              <span className="block text-sm font-semibold tracking-tight">
-                Chelav
-              </span>
-              <span className="block text-[10px] text-muted-foreground">
-                Smart expense tracker
-              </span>
-            </div>
-            <span
-              className={cn(
-                "ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium",
-                online
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-              )}
+        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border/70 bg-card/55 backdrop-blur-xl lg:flex">
+          <div className="flex h-20 shrink-0 items-center border-b border-border/60 px-5">
+            <Link
+              href="/"
+              className="group flex min-w-0 items-center gap-3 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  online ? "bg-emerald-500" : "bg-amber-500"
-                )}
-              />
-              {online ? "Live" : "Offline"}
-            </span>
+              <LogoMark className="h-10 w-10 shadow-md shadow-brand-600/20 transition-transform duration-200 group-hover:scale-[1.04]" />
+              <div className="min-w-0">
+                <span className="block truncate text-base font-bold tracking-tight text-foreground">
+                  Chelav
+                </span>
+                <span className="block truncate text-[11px] font-medium text-muted-foreground/85">
+                  Smart expense tracker
+                </span>
+              </div>
+            </Link>
           </div>
 
           <SidebarNavScroll
@@ -491,17 +474,23 @@ export function AppShell({
               className="fixed inset-0 bg-black/60 backdrop-blur-sm"
               onClick={() => setMobileOpen(false)}
             />
-            <aside className="sheet relative z-10 flex h-full w-72 max-w-[85vw] flex-col rounded-r-[28px]">
-              <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
-                <div className="flex items-center gap-2.5">
-                  <LogoMark />
-                  <div>
-                    <span className="block text-sm font-semibold">Chelav</span>
-                    <span className="block text-[10px] text-muted-foreground">
-                      {online ? "Sheets Synced" : "Offline Mode"}
+            <aside className="sheet relative z-10 flex h-full w-72 max-w-[85vw] flex-col rounded-r-[28px] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)]">
+              <div className="flex h-16 shrink-0 items-center justify-between border-b border-border/70 px-4">
+                <Link
+                  href="/"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex min-w-0 items-center gap-2.5"
+                >
+                  <LogoMark className="h-9 w-9 shadow-sm shadow-brand-600/20" />
+                  <div className="min-w-0">
+                    <span className="block truncate text-sm font-bold tracking-tight">
+                      Chelav
+                    </span>
+                    <span className="block truncate text-[10px] text-muted-foreground">
+                      Smart expense tracker
                     </span>
                   </div>
-                </div>
+                </Link>
                 <div className="flex items-center gap-1.5">
                   <InstallAppButton compact />
                   {themeButton}
@@ -531,22 +520,22 @@ export function AppShell({
         )}
 
         {/* Main Content */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
           <OfflineBanner />
 
           {/* Mobile header */}
-          <header className="sticky top-0 z-30 grid grid-cols-[5.5rem_1fr_5.5rem] items-center bg-gradient-to-b from-background via-background/80 to-transparent px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:hidden">
+          <header className="sticky top-0 z-30 grid grid-cols-[1fr_auto_1fr] items-center gap-2 bg-gradient-to-b from-background via-background/85 to-transparent pb-3 pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] pt-[max(0.75rem,calc(env(safe-area-inset-top)+0.25rem))] lg:hidden">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open menu and profile"
-              className="orb flex h-11 w-11 items-center justify-center rounded-full backdrop-blur-xl"
+              className="orb flex h-11 w-11 justify-self-start items-center justify-center rounded-full backdrop-blur-xl"
             >
               <User className="h-5 w-5" />
             </button>
             <h1
               className={cn(
-                "truncate text-center font-bold tracking-tight",
+                "min-w-0 max-w-full truncate text-center font-bold tracking-tight",
                 isHome ? "text-xl" : "text-base"
               )}
             >
@@ -614,7 +603,7 @@ export function AppShell({
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-32 pt-2 sm:px-6 lg:px-8 lg:pb-12">
+          <main className="mx-auto w-full max-w-[1440px] flex-1 pb-[calc(6.75rem+env(safe-area-inset-bottom))] pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] pt-2 sm:px-6 lg:px-8 lg:pb-12">
             {children}
           </main>
         </div>
@@ -628,7 +617,7 @@ export function AppShell({
         {/* Mobile floating tab bar */}
         <nav
           aria-label="Mobile navigation"
-          className="fixed inset-x-5 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto grid max-w-md grid-cols-4 rounded-full border border-foreground/15 bg-card/95 p-1 shadow-[0_12px_40px_-8px_rgba(0,0,0,0.6)] backdrop-blur-2xl lg:hidden"
+          className="fixed bottom-[max(0.625rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] z-40 mx-auto grid max-w-lg grid-cols-4 rounded-full border border-foreground/15 bg-card/95 p-1 shadow-[0_12px_40px_-8px_rgba(0,0,0,0.6)] backdrop-blur-2xl sm:inset-x-5 lg:hidden"
         >
           {BOTTOM_NAV.map((item) => {
             const active = pathname === item.href;

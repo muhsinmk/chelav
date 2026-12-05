@@ -6,6 +6,9 @@ import {
   computeMonthlyBudgetProgress,
   getCreditCardDueReminders,
   getNextDueDate,
+  getPrimaryCreditCard,
+  getPrimaryDebitAccount,
+  getSecondaryDebitAccount,
   getUpcomingBillsNext7Days,
   parseTransactionsCsv,
 } from "@/lib/finance-logic";
@@ -237,5 +240,65 @@ describe("finance-logic", () => {
     expect(parsed.errors).toHaveLength(1);
     expect(parsed.rows[0].amount).toBe(450.5);
     expect(parsed.rows[0].notes).toBe('Lunch, "team"');
+  });
+
+  it("picks primary credit cards and debit accounts with sensible fallbacks", () => {
+    const cards = [
+      { ...baseSnapshot.creditCards[0], id: "CC_OLD", is_primary: false },
+      {
+        ...baseSnapshot.creditCards[0],
+        id: "CC_PRI",
+        card_name: "Imperio",
+        is_primary: true,
+      },
+    ];
+    expect(getPrimaryCreditCard(cards)?.id).toBe("CC_PRI");
+
+    const frozenPrimary = [
+      {
+        ...baseSnapshot.creditCards[0],
+        id: "CC_FRZ",
+        status: "FROZEN" as const,
+        is_primary: true,
+      },
+      {
+        ...baseSnapshot.creditCards[0],
+        id: "CC_ACT",
+        status: "ACTIVE" as const,
+        is_primary: false,
+      },
+    ];
+    expect(getPrimaryCreditCard(frozenPrimary)?.id).toBe("CC_FRZ");
+
+    const debits = [
+      {
+        id: "ACC1",
+        account_name: "Savings 1",
+        bank_name: "SBI",
+        account_type: "SAVINGS" as const,
+        last4: "1111",
+        current_balance: 5000,
+        total_inflow: 5000,
+        total_outflow: 0,
+        updated_at: "2026-04-01T00:00:00Z",
+        is_primary: false,
+      },
+      {
+        id: "ACC2",
+        account_name: "Salary",
+        bank_name: "Federal",
+        account_type: "SAVINGS" as const,
+        last4: "2222",
+        current_balance: 25000,
+        total_inflow: 25000,
+        total_outflow: 0,
+        updated_at: "2026-04-01T00:00:00Z",
+        is_primary: true,
+      },
+    ];
+    expect(getPrimaryDebitAccount(debits)?.id).toBe("ACC2");
+    expect(getSecondaryDebitAccount(debits)?.id).toBe("ACC1");
+    expect(getPrimaryDebitAccount([{ ...debits[0] }])?.id).toBe("ACC1");
+    expect(getSecondaryDebitAccount([{ ...debits[0] }])).toBeUndefined();
   });
 });

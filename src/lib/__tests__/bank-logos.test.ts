@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BANK_PRESETS, resolveBankPreset } from "@/lib/bank-logos";
+import { resolveCardNetwork } from "@/components/ui/card-network-logo";
 
 describe("Kerala & Indian bank logo resolution", () => {
   it("prioritizes explicit logo_key over text hints", () => {
@@ -24,5 +25,15 @@ describe("Kerala & Indian bank logo resolution", () => {
   it("keeps unique preset IDs with valid metadata", () => {
     const ids = new Set(BANK_PRESETS.map((b) => b.id));
     expect(ids.size).toBe(BANK_PRESETS.length);
+  });
+
+  it("resolves explicit and hint-based card networks", () => {
+    expect(resolveCardNetwork("RUPAY", "HDFC Visa")).toBe("RUPAY");
+    expect(resolveCardNetwork("visa", "")).toBe("VISA");
+    expect(resolveCardNetwork("", "Federal Bank RuPay Platinum")).toBe("RUPAY");
+    expect(resolveCardNetwork(undefined, "HDFC Millennia Mastercard")).toBe(
+      "MASTERCARD"
+    );
+    expect(resolveCardNetwork(undefined, "Amex MRCC")).toBe("AMEX");
   });
 });

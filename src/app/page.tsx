@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/primitives";
 import { requirePageAuth } from "@/lib/auth";
 import {
   computeMonthlyBudgetProgress,
+  getPrimaryCreditCard,
   getUpcomingBillsNext7Days,
 } from "@/lib/finance-logic";
 import { getFinanceSnapshot } from "@/lib/sheets";
@@ -66,9 +67,7 @@ export default async function DashboardPage() {
     )
     .slice(0, 4);
 
-  const primaryCard =
-    snapshot.creditCards.find((c) => c.status === "ACTIVE") ??
-    snapshot.creditCards[0];
+  const primaryCard = getPrimaryCreditCard(snapshot.creditCards);
   const bestRewardCard = [...snapshot.creditCards].sort(
     (a, b) => b.reward_rate_pct - a.reward_rate_pct
   )[0];
@@ -172,7 +171,7 @@ export default async function DashboardPage() {
       creditCards={snapshot.creditCards}
       debitAccounts={snapshot.debitAccounts}
     >
-      <div className="mx-auto grid max-w-md grid-cols-1 gap-[22px] lg:max-w-none lg:grid-cols-[400px_minmax(0,1fr)] lg:items-start">
+      <div className="mx-auto grid w-full max-w-none grid-cols-1 gap-[22px] lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)] lg:items-start">
         <div className="min-w-0 space-y-[22px]">
           <BalanceHero
             spendable={totalLiquidBalance}
@@ -189,16 +188,16 @@ export default async function DashboardPage() {
         </div>
 
         <InsightsPanel>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             {stats.map(({ label, value, hint, icon: Icon }) => (
-              <Card key={label} className="min-w-0 p-4">
+              <Card key={label} className="min-w-0 p-3 sm:p-4">
                 <div className="flex items-center justify-between gap-2">
                   <p className="truncate text-xs text-muted-foreground">
                     {label}
                   </p>
                   <Icon className="h-4 w-4 shrink-0 text-brand-400" />
                 </div>
-                <p className="mt-2 break-words text-xl font-bold tracking-tight tabular-nums">
+                <p className="mt-2 break-words text-base font-bold tracking-tight tabular-nums sm:text-xl">
                   {value}
                 </p>
                 <p className="mt-1 text-[11px] leading-snug text-muted-foreground tabular-nums">

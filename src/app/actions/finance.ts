@@ -97,6 +97,8 @@ function serializeCardRow(
     card.status,
     updatedAt,
     card.logo_key ?? "",
+    Boolean(card.is_primary),
+    card.card_network ?? "",
   ];
 }
 
@@ -118,6 +120,7 @@ function serializeDebitAccountRow(
     Math.max(0, totalOutflow),
     updatedAt,
     acc.logo_key ?? "",
+    Boolean(acc.is_primary),
   ];
 }
 
@@ -427,13 +430,43 @@ const cardSchema = z.object({
   reward_rate_pct: z.coerce.number().finite().nonnegative().default(1),
   status: z.enum(["ACTIVE", "FROZEN"]).default("ACTIVE"),
   logo_key: logoKeySchema,
+  is_primary: z.boolean().optional().default(false),
+  card_network: z
+    .enum(["VISA", "MASTERCARD", "RUPAY", "AMEX", "DINERS", "OTHER"])
+    .or(z.literal(""))
+    .optional()
+    .default(""),
 });
+
+async function clearOtherPrimaryCards(
+  creditCards: CreditCard[],
+  excludeId?: string
+): Promise<void> {
+  for (const card of creditCards) {
+    if (card.id !== excludeId && card.is_primary) {
+      await updateSheetRowById(
+        SHEET_TABS.CREDIT_CARDS,
+        card.id,
+        serializeCardRow(
+          { ...card, is_primary: false },
+          card.used_amount,
+          card.updated_at || new Date().toISOString()
+        )
+      );
+    }
+  }
+}
 
 export async function addCreditCardAction(input: z.input<typeof cardSchema>) {
   await requireAuth();
   const p = cardSchema.parse(input);
   const id = generateId("CC");
   const avail = Math.max(0, p.credit_limit - p.used_amount);
+
+  if (p.is_primary) {
+    const snapshot = await getFinanceSnapshot();
+    await clearOtherPrimaryCards(snapshot.creditCards);
+  }
 
   await appendSheetRow(SHEET_TABS.CREDIT_CARDS, [
     id,
@@ -449,6 +482,8 @@ export async function addCreditCardAction(input: z.input<typeof cardSchema>) {
     p.status,
     new Date().toISOString(),
     p.logo_key,
+    p.is_primary,
+    p.card_network,
   ]);
   revalidateAll();
   return { ok: true, id };
@@ -467,6 +502,10 @@ export async function updateCreditCardAction(
   }
   const avail = Math.max(0, p.credit_limit - p.used_amount);
 
+  if (p.is_primary) {
+    await clearOtherPrimaryCards(snapshot.creditCards, validId);
+  }
+
   await updateSheetRowById(SHEET_TABS.CREDIT_CARDS, validId, [
     validId,
     p.card_name,
@@ -481,7 +520,30 @@ export async function updateCreditCardAction(
     p.status,
     new Date().toISOString(),
     p.logo_key,
+    p.is_primary,
+    p.card_network,
   ]);
+  revalidateAll();
+  return { ok: true };
+}
+
+export async function setPrimaryCreditCardAction(id: string, isPrimary = true) {
+  await requireAuth();
+  const validId = idSchema.parse(id);
+  const nextPrimary = z.boolean().parse(isPrimary);
+  const snapshot = await getFinanceSnapshot();
+  const target = snapshot.creditCards.find((c) => c.id === validId);
+  if (!target) throw new Error("Credit card not found");
+
+  if (nextPrimary) {
+    await clearOtherPrimaryCards(snapshot.creditCards, validId);
+  }
+
+  await updateSheetRowById(
+    SHEET_TABS.CREDIT_CARDS,
+    validId,
+    serializeCardRow({ ...target, is_primary: nextPrimary }, target.used_amount)
+  );
   revalidateAll();
   return { ok: true };
 }
@@ -541,7 +603,29 @@ const debitAccountSchema = z.object({
     .regex(/^\d{1,4}$/, "Last 4 must be 1-4 digits"),
   current_balance: z.coerce.number().finite().default(0),
   logo_key: logoKeySchema,
+  is_primary: z.boolean().optional().default(false),
 });
+
+async function clearOtherPrimaryAccounts(
+  debitAccounts: DebitAccount[],
+  excludeId?: string
+): Promise<void> {
+  for (const acc of debitAccounts) {
+    if (acc.id !== excludeId && acc.is_primary) {
+      await updateSheetRowById(
+        SHEET_TABS.DEBIT_ACCOUNTS,
+        acc.id,
+        serializeDebitAccountRow(
+          { ...acc, is_primary: false },
+          acc.current_balance,
+          acc.total_inflow,
+          acc.total_outflow,
+          acc.updated_at || new Date().toISOString()
+        )
+      );
+    }
+  }
+}
 
 export async function addDebitAccountAction(
   input: z.input<typeof debitAccountSchema>
@@ -549,6 +633,11 @@ export async function addDebitAccountAction(
   await requireAuth();
   const p = debitAccountSchema.parse(input);
   const id = generateId("ACC");
+
+  if (p.is_primary) {
+    const snapshot = await getFinanceSnapshot();
+    await clearOtherPrimaryAccounts(snapshot.debitAccounts);
+  }
 
   await appendSheetRow(SHEET_TABS.DEBIT_ACCOUNTS, [
     id,
@@ -561,6 +650,7 @@ export async function addDebitAccountAction(
     0,
     new Date().toISOString(),
     p.logo_key,
+    p.is_primary,
   ]);
   revalidateAll();
   return { ok: true, id };
@@ -577,6 +667,10 @@ export async function updateDebitAccountAction(
   const existing = snapshot.debitAccounts.find((a) => a.id === validId);
   if (!existing) throw new Error("Debit account not found");
 
+  if (p.is_primary) {
+    await clearOtherPrimaryAccounts(snapshot.debitAccounts, validId);
+  }
+
   await updateSheetRowById(
     SHEET_TABS.DEBIT_ACCOUNTS,
     validId,
@@ -588,10 +682,40 @@ export async function updateDebitAccountAction(
         account_type: p.account_type,
         last4: p.last4,
         logo_key: p.logo_key,
+        is_primary: p.is_primary,
       },
       p.current_balance,
       existing.total_inflow,
       existing.total_outflow
+    )
+  );
+  revalidateAll();
+  return { ok: true };
+}
+
+export async function setPrimaryDebitAccountAction(
+  id: string,
+  isPrimary = true
+) {
+  await requireAuth();
+  const validId = idSchema.parse(id);
+  const nextPrimary = z.boolean().parse(isPrimary);
+  const snapshot = await getFinanceSnapshot();
+  const target = snapshot.debitAccounts.find((a) => a.id === validId);
+  if (!target) throw new Error("Debit account not found");
+
+  if (nextPrimary) {
+    await clearOtherPrimaryAccounts(snapshot.debitAccounts, validId);
+  }
+
+  await updateSheetRowById(
+    SHEET_TABS.DEBIT_ACCOUNTS,
+    validId,
+    serializeDebitAccountRow(
+      { ...target, is_primary: nextPrimary },
+      target.current_balance,
+      target.total_inflow,
+      target.total_outflow
     )
   );
   revalidateAll();

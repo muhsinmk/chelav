@@ -16,6 +16,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { CreditCard } from "@/types/finance";
 import { BankLogo } from "../ui/bank-logo";
+import { CardNetworkLogo, resolveCardNetwork } from "../ui/card-network-logo";
 import {
   ActionPanel,
   HeroAmount,
@@ -67,7 +68,7 @@ export function BalanceHero({
                   className="fixed inset-0 z-20"
                   onClick={() => setMenuOpen(false)}
                 />
-                <div className="sheet absolute right-0 top-9 z-30 w-48 rounded-2xl p-1.5 text-left">
+                <div className="sheet absolute right-0 top-9 z-30 w-48 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5 text-left">
                   {views.map((v) => (
                     <button
                       key={v.key}
@@ -109,19 +110,29 @@ export function CardActions({ card }: { card?: CreditCard }) {
         }}
       >
         <span className="flex min-w-0 items-center gap-1">
-          {card ? "My card" : "Add card"}
-          <ChevronRight className="h-4 w-4 opacity-60" />
+          <span className="truncate">{card ? "My card" : "Add card"}</span>
+          <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
         </span>
-        <span className="tracking-wide tabular-nums">
+        <span className="shrink-0 whitespace-nowrap tracking-wide tabular-nums">
           •••• {card?.last4 ?? "0000"}
         </span>
         {card ? (
-          <BankLogo
-            logoKey={card.logo_key}
-            hint={`${card.issuer} ${card.card_name}`}
-            kind="card"
-            size="xs"
-          />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <CardNetworkLogo
+              network={resolveCardNetwork(
+                card.card_network,
+                card.card_name,
+                card.issuer
+              )}
+              size="sm"
+            />
+            <BankLogo
+              logoKey={card.logo_key}
+              hint={`${card.issuer} ${card.card_name}`}
+              kind="card"
+              size="xs"
+            />
+          </div>
         ) : (
           <Plus className="h-5 w-5 opacity-70" />
         )}

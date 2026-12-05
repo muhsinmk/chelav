@@ -164,7 +164,7 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
         ]}
       />
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Card>
           <CardHeader className="pb-1">
             <CardTitle className="text-xs text-muted-foreground">
@@ -236,10 +236,10 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
           <CardContent className="space-y-4">
             <form
               onSubmit={handleSaveBudget}
-              className="flex flex-wrap items-center gap-2"
+              className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center"
             >
               <Select
-                className="flex-1 min-w-[150px]"
+                className="w-full sm:flex-1 sm:min-w-[150px]"
                 value={budgetCat}
                 onChange={(e) => setBudgetCat(e.target.value)}
               >
@@ -253,12 +253,17 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
                 type="number"
                 step="0.01"
                 placeholder="Monthly Limit"
-                className="w-36"
+                className="w-full sm:w-36"
                 value={budgetLimit}
                 onChange={(e) => setBudgetLimit(e.target.value)}
                 required
               />
-              <Button type="submit" size="sm" disabled={isPending}>
+              <Button
+                type="submit"
+                size="sm"
+                className="w-full sm:w-auto"
+                disabled={isPending}
+              >
                 <Plus className="h-3.5 w-3.5" /> Set
               </Button>
             </form>
