@@ -1,8 +1,16 @@
 "use client";
 
 import { useOptimistic, useState, useTransition } from "react";
-import { Building2, Calculator, CreditCard as CardIcon, X } from "lucide-react";
 import {
+  Check,
+  Building2,
+  Calculator,
+  CreditCard as CardIcon,
+  Plus,
+  X,
+} from "lucide-react";
+import {
+  addCategoryAction,
   addTransactionAction,
   updateTransactionAction,
 } from "@/app/actions/finance";
@@ -20,16 +28,20 @@ import {
 import { evaluateAmountExpression } from "@/lib/math-eval";
 import { formatCurrency, todayISO } from "@/lib/utils";
 import type {
+  CategoryItem,
+  CategoryMasterType,
   CreditCard,
   DebitAccount,
   PaymentMode,
   Transaction,
   TransactionType,
 } from "@/types/finance";
+import { useShell } from "./shell-context";
 import { AmountInputWithCalculator } from "./ui/amount-calculator";
 import { DatePicker } from "./ui/date-picker";
-import { Button, Input, Select } from "./ui/primitives";
+import { Button, Input, Select, Skeleton } from "./ui/primitives";
 import { TagMultiSelect } from "./ui/tag-multi-select";
+import { useOptionSwitchSkeleton } from "./ui/use-option-skeleton";
 import { TransactionSuccess, type SavedSummary } from "./transaction-success";
 
 function getInitialAccountId(
@@ -62,7 +74,28 @@ export function TransactionFormModal({
   initialType?: TransactionType;
 }) {
   const [isPending, startTransition] = useTransition();
+  const [isSavingCategory, startCategoryTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const { isSwitching, triggerSwitch } = useOptionSwitchSkeleton(140);
+  const { categories: shellCategories } = useShell();
+  const [localAddedCategories, setLocalAddedCategories] = useState<
+    CategoryItem[]
+  >([]);
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+
+  const getMasterList = (group: CategoryMasterType) => {
+    const combined = [...shellCategories, ...localAddedCategories];
+    const fromMaster = combined
+      .filter((c) => c.type === group)
+      .map((c) => c.name);
+    const unique = Array.from(new Set(fromMaster));
+    if (unique.length > 0) return unique;
+    if (group === "INCOME") return [...INCOME_CATEGORIES];
+    if (group === "TRANSFER") return [...TRANSFER_CATEGORIES];
+    return [...EXPENSE_CATEGORIES];
+  };
 
   const defaultType: TransactionType =
     initialTx?.type ?? initialType ?? "EXPENSE";
@@ -89,16 +122,17 @@ export function TransactionFormModal({
 
   const [type, setType] = useState<TransactionType>(defaultType);
   const [date, setDate] = useState(initialTx?.date || todayISO());
-  const [category, setCategory] = useState(
-    initialTx?.category ||
-      (defaultType === "INCOME"
-        ? INCOME_CATEGORIES[0]
+  const [category, setCategory] = useState(() => {
+    if (initialTx?.category) return initialTx.category;
+    if (defaultType === "RENT") return "Rent";
+    const group: CategoryMasterType =
+      defaultType === "INCOME"
+        ? "INCOME"
         : defaultType === "TRANSFER"
-          ? TRANSFER_CATEGORIES[0]
-          : defaultType === "RENT"
-            ? "Rent"
-            : "Food & Dining")
-  );
+          ? "TRANSFER"
+          : "EXPENSE";
+    return getMasterList(group)[0] ?? "Other";
+  });
   const [amount, setAmount] = useState(
     initialTx ? String(initialTx.amount) : ""
   );
@@ -143,8 +177,10 @@ export function TransactionFormModal({
 
   const handleTypeChange = (nextType: TransactionType) => {
     setType(nextType);
+    setAddingCategory(false);
+    setCategoryError(null);
     if (nextType === "INCOME") {
-      setCategory(INCOME_CATEGORIES[0]);
+      setCategory(getMasterList("INCOME")[0] ?? INCOME_CATEGORIES[0]);
       setPaymentMode("BANK_TRANSFER");
       setAccountId(primaryDebitId);
     } else if (nextType === "RENT") {
@@ -152,12 +188,12 @@ export function TransactionFormModal({
       setPaymentMode("CREDIT_CARD");
       setAccountId(primaryCardId);
     } else if (nextType === "TRANSFER") {
-      setCategory(TRANSFER_CATEGORIES[0]);
+      setCategory(getMasterList("TRANSFER")[0] ?? TRANSFER_CATEGORIES[0]);
       setPaymentMode("BANK_TRANSFER");
       setAccountId(primaryDebitId);
       setToAccountId(secondaryDebitId || primaryCardId || "");
     } else {
-      setCategory(EXPENSE_CATEGORIES[0]);
+      setCategory(getMasterList("EXPENSE")[0] ?? EXPENSE_CATEGORIES[0]);
       const nextMode: PaymentMode =
         creditCards.length > 0
           ? "CREDIT_CARD"
@@ -171,12 +207,31 @@ export function TransactionFormModal({
     }
   };
 
-  const categoriesForType =
-    type === "INCOME"
-      ? INCOME_CATEGORIES
-      : type === "TRANSFER"
-        ? TRANSFER_CATEGORIES
-        : EXPENSE_CATEGORIES;
+  const activeCategoryGroup: CategoryMasterType =
+    type === "INCOME" ? "INCOME" : type === "TRANSFER" ? "TRANSFER" : "EXPENSE";
+  const categoriesForType = getMasterList(activeCategoryGroup);
+
+  const handleCreateCategory = () => {
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) return;
+    setCategoryError(null);
+    startCategoryTransition(async () => {
+      try {
+        const res = await addCategoryAction({
+          type: activeCategoryGroup,
+          name: trimmed,
+        });
+        setLocalAddedCategories((prev) => [...prev, res.category]);
+        setCategory(res.category.name);
+        setNewCategoryName("");
+        setAddingCategory(false);
+      } catch (err) {
+        setCategoryError(
+          err instanceof Error ? err.message : "Could not add category."
+        );
+      }
+    });
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -281,7 +336,11 @@ export function TransactionFormModal({
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => handleTypeChange(t)}
+                onClick={() => {
+                  if (t !== type) {
+                    triggerSwitch(() => handleTypeChange(t));
+                  }
+                }}
                 className={`whitespace-nowrap rounded-full border px-1 py-2 text-[11px] font-semibold transition-all sm:px-2 sm:text-xs ${
                   selected
                     ? activeColors[t]
@@ -300,282 +359,350 @@ export function TransactionFormModal({
           })}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Date
-              </label>
-              <DatePicker value={date} onChange={setDate} required />
+        {isSwitching ? (
+          <div aria-busy="true" className="space-y-4 py-1">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <Skeleton className="h-10 w-full rounded-xl" />
+              <Skeleton className="h-10 w-full rounded-xl" />
             </div>
-            {type !== "RENT" ? (
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <Skeleton className="h-10 w-full rounded-xl" />
+              <Skeleton className="h-10 w-full rounded-xl" />
+            </div>
+            <Skeleton className="h-10 w-full rounded-xl" />
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <Skeleton className="h-10 w-full rounded-xl" />
+              <Skeleton className="h-10 w-full rounded-xl" />
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  Category
+                  Date
                 </label>
-                <Select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                >
-                  {!categoriesForType.includes(category as never) && (
-                    <option value={category}>{category}</option>
+                <DatePicker value={date} onChange={setDate} required />
+              </div>
+              {type !== "RENT" ? (
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Category
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingCategory((v) => !v);
+                        setCategoryError(null);
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-400 hover:text-brand-300"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>{addingCategory ? "Close" : "Add extra"}</span>
+                    </button>
+                  </div>
+                  {addingCategory ? (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          placeholder="New category name"
+                          value={newCategoryName}
+                          onChange={(e) => setNewCategoryName(e.target.value)}
+                          maxLength={60}
+                          autoFocus
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleCreateCategory();
+                            } else if (e.key === "Escape") {
+                              setAddingCategory(false);
+                              setCategoryError(null);
+                            }
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          size="icon"
+                          disabled={isSavingCategory || !newCategoryName.trim()}
+                          onClick={handleCreateCategory}
+                          title="Save category"
+                        >
+                          <Check className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      {categoryError && (
+                        <p className="text-[11px] text-destructive">
+                          {categoryError}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <Select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                    >
+                      {category && !categoriesForType.includes(category) && (
+                        <option value={category}>{category}</option>
+                      )}
+                      {categoriesForType.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </Select>
                   )}
-                  {categoriesForType.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </Select>
+                </div>
+              ) : (
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                    Base Rent Amount
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    placeholder="25000"
+                    value={baseRent}
+                    onChange={(e) => setBaseRent(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
+            </div>
+
+            {type === "RENT" ? (
+              <div className="rounded-xl border border-brand-500/20 bg-brand-500/5 p-3.5 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-brand-500">
+                  <Calculator className="h-3.5 w-3.5" />
+                  Rent Fee Breakdown (Tracked Separately for Analytics)
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                      Platform Fee (CRED/NoBroker)
+                    </label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      placeholder="350"
+                      value={platformFee}
+                      onChange={(e) => setPlatformFee(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                      Bank Processing Fee + GST
+                    </label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      placeholder="295"
+                      value={bankFeeGst}
+                      onChange={(e) => setBankFeeGst(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between border-t border-brand-500/15 pt-2 text-xs">
+                  <span className="text-muted-foreground">
+                    Total Fees: {formatCurrency(rentCalc.totalFees)} (
+                    {rentCalc.surchargePct.toFixed(2)}%)
+                  </span>
+                  <span className="font-semibold tabular-nums text-foreground">
+                    True Total: {formatCurrency(rentCalc.totalCost)}
+                  </span>
+                </div>
               </div>
             ) : (
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  Base Rent Amount
+                  Amount
                 </label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  placeholder="25000"
-                  value={baseRent}
-                  onChange={(e) => setBaseRent(e.target.value)}
+                <AmountInputWithCalculator
+                  value={amount}
+                  onChange={setAmount}
                   required
                 />
               </div>
             )}
-          </div>
 
-          {type === "RENT" ? (
-            <div className="rounded-xl border border-brand-500/20 bg-brand-500/5 p-3.5 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-brand-500">
-                <Calculator className="h-3.5 w-3.5" />
-                Rent Fee Breakdown (Tracked Separately for Analytics)
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {type === "TRANSFER" ? (
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                    Platform Fee (CRED/NoBroker)
+                    From Account
                   </label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    placeholder="350"
-                    value={platformFee}
-                    onChange={(e) => setPlatformFee(e.target.value)}
-                  />
+                  <Select
+                    value={accountId}
+                    onChange={(e) => setAccountId(e.target.value)}
+                    required
+                  >
+                    <option value="">Select source</option>
+                    {debitAccounts.map((a) => (
+                      <option
+                        key={a.id}
+                        value={a.id}
+                        data-bank-logo={a.logo_key || ""}
+                        data-bank-hint={`${a.bank_name} ${a.account_name}`}
+                        data-bank-kind="bank"
+                      >
+                        {a.account_name} (••{a.last4})
+                        {a.is_primary ? " · Primary" : ""}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                    Bank Processing Fee + GST
+                    To Account / Card
                   </label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    placeholder="295"
-                    value={bankFeeGst}
-                    onChange={(e) => setBankFeeGst(e.target.value)}
-                  />
+                  <Select
+                    value={toAccountId}
+                    onChange={(e) => setToAccountId(e.target.value)}
+                    required
+                  >
+                    <option value="">Select destination</option>
+                    {debitAccounts.map((a) => (
+                      <option
+                        key={a.id}
+                        value={a.id}
+                        data-bank-logo={a.logo_key || ""}
+                        data-bank-hint={`${a.bank_name} ${a.account_name}`}
+                        data-bank-kind="bank"
+                      >
+                        {a.account_name} (••{a.last4})
+                        {a.is_primary ? " · Primary" : ""}
+                      </option>
+                    ))}
+                    {creditCards.map((c) => (
+                      <option
+                        key={c.id}
+                        value={c.id}
+                        data-bank-logo={c.logo_key || ""}
+                        data-bank-hint={`${c.issuer} ${c.card_name}`}
+                        data-bank-kind="card"
+                      >
+                        Card: {c.card_name} (••{c.last4})
+                        {c.is_primary ? " · Primary" : ""}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
               </div>
-              <div className="flex items-center justify-between border-t border-brand-500/15 pt-2 text-xs">
-                <span className="text-muted-foreground">
-                  Total Fees: {formatCurrency(rentCalc.totalFees)} (
-                  {rentCalc.surchargePct.toFixed(2)}%)
-                </span>
-                <span className="font-semibold tabular-nums text-foreground">
-                  True Total: {formatCurrency(rentCalc.totalCost)}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Amount
-              </label>
-              <AmountInputWithCalculator
-                value={amount}
-                onChange={setAmount}
-                required
-              />
-            </div>
-          )}
+            ) : (
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                    Payment Mode
+                  </label>
+                  <Select
+                    value={paymentMode}
+                    onChange={(e) => {
+                      const mode = e.target.value as PaymentMode;
+                      setPaymentMode(mode);
+                      setAccountId(
+                        getInitialAccountId(
+                          type,
+                          mode,
+                          creditCards,
+                          debitAccounts
+                        )
+                      );
+                    }}
+                  >
+                    <option value="CREDIT_CARD">Credit Card</option>
+                    <option value="DEBIT_CARD">Debit Card</option>
+                    <option value="UPI">UPI</option>
+                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                    <option value="CASH">Cash</option>
+                  </Select>
+                </div>
 
-          {type === "TRANSFER" ? (
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                    {paymentMode === "CREDIT_CARD" ? (
+                      <span className="inline-flex items-center gap-1">
+                        <CardIcon className="h-3 w-3" /> Credit Card
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        <Building2 className="h-3 w-3" /> Bank / Wallet
+                      </span>
+                    )}
+                  </label>
+                  <Select
+                    value={accountId}
+                    onChange={(e) => setAccountId(e.target.value)}
+                  >
+                    <option value="">None / Cash</option>
+                    {paymentMode === "CREDIT_CARD"
+                      ? creditCards.map((c) => (
+                          <option
+                            key={c.id}
+                            value={c.id}
+                            data-bank-logo={c.logo_key || ""}
+                            data-bank-hint={`${c.issuer} ${c.card_name}`}
+                            data-bank-kind="card"
+                          >
+                            {c.card_name} (••{c.last4})
+                            {c.is_primary ? " · Primary" : ""}
+                          </option>
+                        ))
+                      : debitAccounts.map((a) => (
+                          <option
+                            key={a.id}
+                            value={a.id}
+                            data-bank-logo={a.logo_key || ""}
+                            data-bank-hint={`${a.bank_name} ${a.account_name}`}
+                            data-bank-kind="bank"
+                          >
+                            {a.account_name} (••{a.last4})
+                            {a.is_primary ? " · Primary" : ""}
+                          </option>
+                        ))}
+                  </Select>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  From Account
+                  Tags
                 </label>
-                <Select
-                  value={accountId}
-                  onChange={(e) => setAccountId(e.target.value)}
-                  required
-                >
-                  <option value="">Select source</option>
-                  {debitAccounts.map((a) => (
-                    <option
-                      key={a.id}
-                      value={a.id}
-                      data-bank-logo={a.logo_key || ""}
-                      data-bank-hint={`${a.bank_name} ${a.account_name}`}
-                      data-bank-kind="bank"
-                    >
-                      {a.account_name} (••{a.last4})
-                      {a.is_primary ? " · Primary" : ""}
-                    </option>
-                  ))}
-                </Select>
+                <TagMultiSelect value={tags} onChange={setTags} />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  To Account / Card
+                  Notes
                 </label>
-                <Select
-                  value={toAccountId}
-                  onChange={(e) => setToAccountId(e.target.value)}
-                  required
-                >
-                  <option value="">Select destination</option>
-                  {debitAccounts.map((a) => (
-                    <option
-                      key={a.id}
-                      value={a.id}
-                      data-bank-logo={a.logo_key || ""}
-                      data-bank-hint={`${a.bank_name} ${a.account_name}`}
-                      data-bank-kind="bank"
-                    >
-                      {a.account_name} (••{a.last4})
-                      {a.is_primary ? " · Primary" : ""}
-                    </option>
-                  ))}
-                  {creditCards.map((c) => (
-                    <option
-                      key={c.id}
-                      value={c.id}
-                      data-bank-logo={c.logo_key || ""}
-                      data-bank-hint={`${c.issuer} ${c.card_name}`}
-                      data-bank-kind="card"
-                    >
-                      Card: {c.card_name} (••{c.last4})
-                      {c.is_primary ? " · Primary" : ""}
-                    </option>
-                  ))}
-                </Select>
+                <Input
+                  placeholder="Optional memo"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
               </div>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  Payment Mode
-                </label>
-                <Select
-                  value={paymentMode}
-                  onChange={(e) => {
-                    const mode = e.target.value as PaymentMode;
-                    setPaymentMode(mode);
-                    setAccountId(
-                      getInitialAccountId(
-                        type,
-                        mode,
-                        creditCards,
-                        debitAccounts
-                      )
-                    );
-                  }}
-                >
-                  <option value="CREDIT_CARD">Credit Card</option>
-                  <option value="DEBIT_CARD">Debit Card</option>
-                  <option value="UPI">UPI</option>
-                  <option value="BANK_TRANSFER">Bank Transfer</option>
-                  <option value="CASH">Cash</option>
-                </Select>
-              </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  {paymentMode === "CREDIT_CARD" ? (
-                    <span className="inline-flex items-center gap-1">
-                      <CardIcon className="h-3 w-3" /> Credit Card
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1">
-                      <Building2 className="h-3 w-3" /> Bank / Wallet
-                    </span>
-                  )}
-                </label>
-                <Select
-                  value={accountId}
-                  onChange={(e) => setAccountId(e.target.value)}
-                >
-                  <option value="">None / Cash</option>
-                  {paymentMode === "CREDIT_CARD"
-                    ? creditCards.map((c) => (
-                        <option
-                          key={c.id}
-                          value={c.id}
-                          data-bank-logo={c.logo_key || ""}
-                          data-bank-hint={`${c.issuer} ${c.card_name}`}
-                          data-bank-kind="card"
-                        >
-                          {c.card_name} (••{c.last4})
-                          {c.is_primary ? " · Primary" : ""}
-                        </option>
-                      ))
-                    : debitAccounts.map((a) => (
-                        <option
-                          key={a.id}
-                          value={a.id}
-                          data-bank-logo={a.logo_key || ""}
-                          data-bank-hint={`${a.bank_name} ${a.account_name}`}
-                          data-bank-kind="bank"
-                        >
-                          {a.account_name} (••{a.last4})
-                          {a.is_primary ? " · Primary" : ""}
-                        </option>
-                      ))}
-                </Select>
-              </div>
+            {error && (
+              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {error}
+              </p>
+            )}
+
+            <div className="mt-2 flex items-center justify-end gap-2.5 border-t border-border/70 pt-4">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isPending}>
+                {isPending
+                  ? "Saving..."
+                  : initialTx
+                    ? "Update Transaction"
+                    : "Save Transaction"}
+              </Button>
             </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Tags
-              </label>
-              <TagMultiSelect value={tags} onChange={setTags} />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Notes
-              </label>
-              <Input
-                placeholder="Optional memo"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {error && (
-            <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {error}
-            </p>
-          )}
-
-          <div className="mt-2 flex items-center justify-end gap-2.5 border-t border-border/70 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isPending}>
-              {isPending
-                ? "Saving..."
-                : initialTx
-                  ? "Update Transaction"
-                  : "Save Transaction"}
-            </Button>
-          </div>
-        </form>
+          </form>
+        )}
       </div>
     </div>
   );

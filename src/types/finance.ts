@@ -120,6 +120,16 @@ export interface Budget {
   updated_at: string;
 }
 
+export type CategoryMasterType = "EXPENSE" | "INCOME" | "TRANSFER";
+
+export interface CategoryItem {
+  id: string;
+  type: CategoryMasterType;
+  name: string;
+  is_default: boolean;
+  created_at: string;
+}
+
 export interface FinanceSnapshot {
   transactions: Transaction[];
   creditCards: CreditCard[];

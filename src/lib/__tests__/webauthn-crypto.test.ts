@@ -44,6 +44,23 @@ describe("webauthn-crypto", () => {
     ]);
   });
 
+  it("uses localhost rpID in non-production and supports Vercel deployment origins", () => {
+    process.env.NEXTAUTH_URL = "https://chelav-app.vercel.app";
+    process.env.VERCEL_URL = "chelav-preview-123.vercel.app";
+
+    const localCfg = resolveWebAuthnRpConfig("http://localhost:3000");
+    expect(localCfg.rpID).toBe("localhost");
+    expect(localCfg.expectedOrigins).toContain("http://localhost:3000");
+
+    const previewCfg = resolveWebAuthnRpConfig(
+      "https://chelav-preview-123.vercel.app"
+    );
+    expect(previewCfg.rpID).toBe("chelav-preview-123.vercel.app");
+    expect(previewCfg.expectedOrigins).toContain(
+      "https://chelav-preview-123.vercel.app"
+    );
+  });
+
   it("seals and consumes single-use challenges with replay & user-scope protection", () => {
     const now = 1_700_000_000_000;
     const token = sealChallengeToken(

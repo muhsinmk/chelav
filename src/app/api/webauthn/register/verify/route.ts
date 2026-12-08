@@ -91,7 +91,7 @@ export async function POST(request: Request) {
     const transports =
       credential.transports && credential.transports.length > 0
         ? credential.transports
-        : (body.response.response?.transports ?? ["internal"]);
+        : (body.response.response?.transports ?? []);
 
     const id = generateId("cred");
     const createdAt = new Date().toISOString();

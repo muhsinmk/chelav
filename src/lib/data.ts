@@ -1,7 +1,10 @@
 import "server-only";
-import { and, desc, eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { cache } from "react";
+import { and, asc, desc, eq } from "drizzle-orm";
 import {
   budgets,
+  categories,
   creditCards,
   db,
   debitAccounts,
@@ -15,6 +18,11 @@ import {
 } from "@/db";
 import { requireUserEmail } from "@/lib/auth";
 import {
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+  TRANSFER_CATEGORIES,
+} from "@/lib/constants";
+import {
   decodePublicKeyHex,
   encodePublicKeyHex,
   normalizeIdleTimeoutMinutes,
@@ -23,6 +31,8 @@ import {
 import type {
   Budget,
   CardNetwork,
+  CategoryItem,
+  CategoryMasterType,
   CreditCard,
   DebitAccount,
   DebtRecord,
@@ -73,51 +83,55 @@ async function fetchTransactions(userEmail: string): Promise<Transaction[]> {
   }));
 }
 
-async function fetchCreditCards(userEmail: string): Promise<CreditCard[]> {
-  const rows = await db
-    .select()
-    .from(creditCards)
-    .where(eq(creditCards.userEmail, userEmail));
+const fetchCreditCards = cache(
+  async (userEmail: string): Promise<CreditCard[]> => {
+    const rows = await db
+      .select()
+      .from(creditCards)
+      .where(eq(creditCards.userEmail, userEmail));
 
-  return rows.map((r) => ({
-    id: r.id,
-    card_name: r.cardName,
-    issuer: r.issuer,
-    last4: r.last4,
-    credit_limit: r.creditLimit,
-    used_amount: Math.max(0, r.usedAmount),
-    available_balance: Math.max(0, r.availableBalance),
-    statement_date: r.statementDate,
-    due_date: r.dueDate,
-    reward_rate_pct: r.rewardRatePct,
-    status: r.status as CreditCard["status"],
-    updated_at: r.updatedAt,
-    logo_key: r.logoKey || undefined,
-    is_primary: r.isPrimary,
-    card_network: (r.cardNetwork || undefined) as CardNetwork | undefined,
-  }));
-}
+    return rows.map((r) => ({
+      id: r.id,
+      card_name: r.cardName,
+      issuer: r.issuer,
+      last4: r.last4,
+      credit_limit: r.creditLimit,
+      used_amount: Math.max(0, r.usedAmount),
+      available_balance: Math.max(0, r.availableBalance),
+      statement_date: r.statementDate,
+      due_date: r.dueDate,
+      reward_rate_pct: r.rewardRatePct,
+      status: r.status as CreditCard["status"],
+      updated_at: r.updatedAt,
+      logo_key: r.logoKey || undefined,
+      is_primary: r.isPrimary,
+      card_network: (r.cardNetwork || undefined) as CardNetwork | undefined,
+    }));
+  }
+);
 
-async function fetchDebitAccounts(userEmail: string): Promise<DebitAccount[]> {
-  const rows = await db
-    .select()
-    .from(debitAccounts)
-    .where(eq(debitAccounts.userEmail, userEmail));
+const fetchDebitAccounts = cache(
+  async (userEmail: string): Promise<DebitAccount[]> => {
+    const rows = await db
+      .select()
+      .from(debitAccounts)
+      .where(eq(debitAccounts.userEmail, userEmail));
 
-  return rows.map((r) => ({
-    id: r.id,
-    account_name: r.accountName,
-    bank_name: r.bankName,
-    account_type: r.accountType as DebitAccount["account_type"],
-    last4: r.last4,
-    current_balance: r.currentBalance,
-    total_inflow: Math.max(0, r.totalInflow),
-    total_outflow: Math.max(0, r.totalOutflow),
-    updated_at: r.updatedAt,
-    logo_key: r.logoKey || undefined,
-    is_primary: r.isPrimary,
-  }));
-}
+    return rows.map((r) => ({
+      id: r.id,
+      account_name: r.accountName,
+      bank_name: r.bankName,
+      account_type: r.accountType as DebitAccount["account_type"],
+      last4: r.last4,
+      current_balance: r.currentBalance,
+      total_inflow: Math.max(0, r.totalInflow),
+      total_outflow: Math.max(0, r.totalOutflow),
+      updated_at: r.updatedAt,
+      logo_key: r.logoKey || undefined,
+      is_primary: r.isPrimary,
+    }));
+  }
+);
 
 async function fetchLoans(userEmail: string): Promise<LoanEmi[]> {
   const rows = await db
@@ -206,6 +220,63 @@ async function fetchRewards(userEmail: string): Promise<RewardCashback[]> {
   }));
 }
 
+function buildDefaultCategoryRows(userEmail: string, createdAt: string) {
+  const groups: Array<{
+    type: CategoryMasterType;
+    names: readonly string[];
+  }> = [
+    { type: "EXPENSE", names: EXPENSE_CATEGORIES },
+    { type: "INCOME", names: INCOME_CATEGORIES },
+    { type: "TRANSFER", names: TRANSFER_CATEGORIES },
+  ];
+
+  return groups.flatMap((group) =>
+    group.names.map((name) => {
+      const hash = createHash("sha256")
+        .update(`${userEmail}:${group.type}:${name}`)
+        .digest("hex")
+        .slice(0, 24);
+      return {
+        id: `cat_${hash}`,
+        userEmail,
+        type: group.type,
+        name,
+        isDefault: true,
+        createdAt,
+      };
+    })
+  );
+}
+
+const fetchCategories = cache(
+  async (userEmail: string): Promise<CategoryItem[]> => {
+    let rows = await db
+      .select()
+      .from(categories)
+      .where(eq(categories.userEmail, userEmail))
+      .orderBy(asc(categories.createdAt), asc(categories.name));
+
+    if (rows.length === 0) {
+      const now = new Date().toISOString();
+      const seedRows = buildDefaultCategoryRows(userEmail, now);
+      await db.insert(categories).values(seedRows).onConflictDoNothing();
+      rows = await db
+        .select()
+        .from(categories)
+        .where(eq(categories.userEmail, userEmail))
+        .orderBy(asc(categories.createdAt), asc(categories.name));
+    }
+
+    return rows.map((r) => ({
+      id: r.id,
+      type: r.type as CategoryMasterType,
+      name: r.name,
+      is_default: r.isDefault,
+      created_at: r.createdAt,
+    }));
+  }
+);
+
 async function fetchBudgets(userEmail: string): Promise<Budget[]> {
   const rows = await db
     .select()
@@ -265,6 +336,29 @@ export async function getCardsAndAccountsData(): Promise<{
     fetchDebitAccounts(userEmail),
   ]);
   return { creditCards: cardList, debitAccounts: accountList };
+}
+
+export async function getAppShellData(): Promise<{
+  creditCards: CreditCard[];
+  debitAccounts: DebitAccount[];
+  categories: CategoryItem[];
+}> {
+  const userEmail = await requireUserEmail();
+  const [cardList, accountList, categoryList] = await Promise.all([
+    fetchCreditCards(userEmail),
+    fetchDebitAccounts(userEmail),
+    fetchCategories(userEmail),
+  ]);
+  return {
+    creditCards: cardList,
+    debitAccounts: accountList,
+    categories: categoryList,
+  };
+}
+
+export async function getCategoriesData(): Promise<CategoryItem[]> {
+  const userEmail = await requireUserEmail();
+  return fetchCategories(userEmail);
 }
 
 export async function getTransactionsPageData(): Promise<{

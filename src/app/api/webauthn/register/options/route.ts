@@ -15,6 +15,14 @@ export async function POST(request: Request) {
   if (!auth) return unauthorizedJson();
 
   try {
+    let allowCrossPlatform = false;
+    try {
+      const body = (await request.json()) as { allowCrossPlatform?: boolean };
+      allowCrossPlatform = Boolean(body?.allowCrossPlatform);
+    } catch {
+      // Empty body defaults to platform authenticator preference
+    }
+
     const rpConfig = getRpConfigForRequest(request);
     const state = await getWebAuthnStateForUser(auth.email);
 
@@ -26,10 +34,10 @@ export async function POST(request: Request) {
       attestationType: "none",
       excludeCredentials: state.credentials.map((cred) => ({
         id: cred.credential_id,
-        transports: cred.transports,
+        ...(cred.transports.length > 0 ? { transports: cred.transports } : {}),
       })),
       authenticatorSelection: {
-        authenticatorAttachment: "platform",
+        ...(allowCrossPlatform ? {} : { authenticatorAttachment: "platform" }),
         userVerification: "required",
         residentKey: "preferred",
       },

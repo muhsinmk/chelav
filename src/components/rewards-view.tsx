@@ -26,6 +26,7 @@ import {
   Select,
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
+import { ConfirmDialog } from "./ui/confirm-dialog";
 
 export function RewardsView({
   rewards,
@@ -40,6 +41,9 @@ export function RewardsView({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [redeemingId, setRedeemingId] = useState<string | null>(null);
   const [redeemAmount, setRedeemAmount] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<RewardCashback | null>(
+    null
+  );
   const [isPending, startTransition] = useTransition();
 
   const [date, setDate] = useState(todayISO());
@@ -148,7 +152,7 @@ export function RewardsView({
               if (opening) setShowForm(true);
             },
           },
-          common.deposit,
+          common.income,
           common.expense,
           common.more,
         ]}
@@ -468,14 +472,7 @@ export function RewardsView({
                           variant="ghost"
                           size="icon"
                           disabled={isPending}
-                          onClick={() =>
-                            startTransition(async () => {
-                              await deleteRecordAction(
-                                "Rewards_Cashback",
-                                r.id
-                              );
-                            })
-                          }
+                          onClick={() => setPendingDelete(r)}
                           title="Delete reward"
                         >
                           <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -488,6 +485,23 @@ export function RewardsView({
             );
           })}
         </div>
+      )}
+
+      {pendingDelete && (
+        <ConfirmDialog
+          open
+          title={`Delete reward "${pendingDelete.source_brand}"?`}
+          description="This reward or cashback entry will be permanently deleted."
+          isPending={isPending}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            const target = pendingDelete;
+            startTransition(async () => {
+              await deleteRecordAction("Rewards_Cashback", target.id);
+              setPendingDelete(null);
+            });
+          }}
+        />
       )}
     </div>
   );

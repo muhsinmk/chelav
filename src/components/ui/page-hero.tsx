@@ -174,8 +174,8 @@ export function ActionPanel({
 export function useCommonActions() {
   const { openQuickAdd, openMenu } = useShell();
   return {
-    deposit: {
-      label: "Deposit",
+    income: {
+      label: "Income",
       icon: ArrowDownToLine,
       onClick: () => openQuickAdd("INCOME"),
     },

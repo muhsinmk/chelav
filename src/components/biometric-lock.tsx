@@ -9,11 +9,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import { signOut, useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import {
   startAuthentication,
   startRegistration,
 } from "@simplewebauthn/browser";
 import {
+  AlertTriangle,
   Fingerprint,
   Lock,
   LogOut,
@@ -24,7 +26,9 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { clearAllUserDataAction } from "@/app/actions/finance";
 import { cn, formatDate } from "@/lib/utils";
+import { ConfirmDialog } from "./ui/confirm-dialog";
 import { LogoMark } from "./ui/logo";
 import { Badge, Button, Input } from "./ui/primitives";
 
@@ -188,6 +192,9 @@ export function BiometricLockGuard({
     () => false
   );
 
+  const [webAuthnSupported, setWebAuthnSupported] = useState<boolean | null>(
+    null
+  );
   const [platformAvailable, setPlatformAvailable] = useState<boolean | null>(
     null
   );
@@ -200,6 +207,7 @@ export function BiometricLockGuard({
 
   const hiddenAtRef = useRef<number | null>(null);
   const lastActiveRef = useRef<number>(0);
+  const promptActiveRef = useRef<boolean>(false);
   const appWrapperRef = useRef<HTMLDivElement>(null);
 
   const localHint = mounted && userEmail ? readHint(userEmail) : null;
@@ -210,14 +218,14 @@ export function BiometricLockGuard({
   const hintSuggestsLock = Boolean(
     mounted &&
     userEmail &&
-    platformAvailable !== false &&
+    webAuthnSupported !== false &&
     localHint?.enabled &&
     !sessionHasUnlock &&
     !status
   );
 
   const isLocked =
-    platformAvailable === false ? false : locked || hintSuggestsLock;
+    webAuthnSupported === false ? false : locked || hintSuggestsLock;
 
   const lockNow = (notifyServer = true) => {
     if (!userEmail) return;
@@ -232,13 +240,19 @@ export function BiometricLockGuard({
     }
   };
 
-  // Check platform authenticator support on mount
+  // Check WebAuthn & platform authenticator support on mount
   useEffect(() => {
     let active = true;
     async function checkSupport() {
+      const supported = Boolean(
+        typeof window !== "undefined" &&
+        window.isSecureContext &&
+        typeof window.PublicKeyCredential !== "undefined"
+      );
+      if (active) setWebAuthnSupported(supported);
+
       if (
-        typeof window === "undefined" ||
-        typeof window.PublicKeyCredential === "undefined" ||
+        !supported ||
         typeof window.PublicKeyCredential
           .isUserVerifyingPlatformAuthenticatorAvailable !== "function"
       ) {
@@ -305,11 +319,9 @@ export function BiometricLockGuard({
 
         const idleExpired =
           storedLastActive > 0 && now - storedLastActive >= timeoutMs;
-        if (
-          data.unlocked &&
-          !idleExpired &&
-          (hasSessionUnlock || storedLastActive > 0)
-        ) {
+        // Require sessionStorage unlock (`hasSessionUnlock`) so closing & reopening
+        // the browser tab or PWA always requires fresh biometric unlock.
+        if (data.unlocked && !idleExpired && hasSessionUnlock) {
           writeSessionUnlocked(userEmail, true);
           lastActiveRef.current = now;
           writeLastActive(userEmail, now);
@@ -350,7 +362,7 @@ export function BiometricLockGuard({
     const enabled = Boolean(
       status?.enabled && (status?.credentials.length ?? 0) > 0
     );
-    if (!userEmail || !enabled || platformAvailable !== true || isLocked) {
+    if (!userEmail || !enabled || webAuthnSupported !== true || isLocked) {
       return;
     }
 
@@ -391,6 +403,7 @@ export function BiometricLockGuard({
     };
 
     const onVisibilityChange = () => {
+      if (promptActiveRef.current) return;
       if (document.visibilityState === "hidden") {
         hiddenAtRef.current = Date.now();
         if (timeoutMinutes === 0) {
@@ -438,7 +451,7 @@ export function BiometricLockGuard({
     status?.enabled,
     status?.credentials.length,
     status?.idleTimeoutMinutes,
-    platformAvailable,
+    webAuthnSupported,
     isLocked,
   ]);
 
@@ -591,7 +604,11 @@ export function BiometricLockGuard({
         <BiometricSecurityModal
           onClose={() => setModalOpen(false)}
           userEmail={userEmail}
+          webAuthnSupported={webAuthnSupported}
           platformAvailable={platformAvailable}
+          onPromptActiveChange={(active) => {
+            promptActiveRef.current = active;
+          }}
           status={status}
           onStatusUpdated={(next) => {
             setStatus(next);
@@ -622,7 +639,9 @@ export function BiometricLockGuard({
 function BiometricSecurityModal({
   onClose,
   userEmail,
+  webAuthnSupported,
   platformAvailable,
+  onPromptActiveChange,
   status,
   onStatusUpdated,
   onRefresh,
@@ -630,14 +649,22 @@ function BiometricSecurityModal({
 }: {
   onClose: () => void;
   userEmail: string;
+  webAuthnSupported: boolean | null;
   platformAvailable: boolean | null;
+  onPromptActiveChange: (active: boolean) => void;
   status: BiometricStatusResponse | null;
   onStatusUpdated: (next: BiometricStatusResponse) => void;
   onRefresh: () => void;
   onLockNow: () => void;
 }) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [pendingCredDelete, setPendingCredDelete] =
+    useState<RegisteredDevice | null>(null);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [clearingData, setClearingData] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
   const [deviceLabel, setDeviceLabel] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -647,13 +674,18 @@ function BiometricSecurityModal({
   const idleTimeoutMinutes = status?.idleTimeoutMinutes ?? 5;
 
   const registerDevice = async (enableLock: boolean) => {
-    if (busy || platformAvailable !== true) return;
+    if (busy || webAuthnSupported !== true) return;
     setBusy(true);
     setError(null);
     setNotice(null);
+    onPromptActiveChange(true);
     try {
       const optRes = await fetch("/api/webauthn/register/options", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          allowCrossPlatform: platformAvailable !== true,
+        }),
       });
       const optJson = await optRes.json();
       if (!optRes.ok) {
@@ -699,6 +731,7 @@ function BiometricSecurityModal({
         )
       );
     } finally {
+      onPromptActiveChange(false);
       setBusy(false);
     }
   };
@@ -793,18 +826,18 @@ function BiometricSecurityModal({
                   id="biometric-security-title"
                   className="text-base font-bold tracking-tight"
                 >
-                  Biometric App-Lock
+                  Security &amp; Data
                 </h2>
                 <Badge
                   tone={
-                    platformAvailable === false
+                    webAuthnSupported === false
                       ? "warning"
                       : enabled
                         ? "success"
                         : "neutral"
                   }
                 >
-                  {platformAvailable === false
+                  {webAuthnSupported === false
                     ? "Unavailable"
                     : enabled
                       ? "Protected"
@@ -827,13 +860,24 @@ function BiometricSecurityModal({
         </div>
 
         <div className="mt-4 space-y-4">
-          {platformAvailable === false && (
+          {webAuthnSupported === false && (
             <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-600 dark:text-amber-400">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
               <p>
-                This device or browser does not report a platform biometric
-                authenticator (Face ID, Touch ID, or Windows Hello). Dashboard
-                access remains unblocked.
+                {typeof window !== "undefined" && !window.isSecureContext
+                  ? "Fingerprint & Face ID lock requires HTTPS or http://localhost. Browsers disable WebAuthn on non-HTTPS local IP URLs."
+                  : "This browser does not support WebAuthn passkeys. Dashboard access remains unblocked."}
+              </p>
+            </div>
+          )}
+
+          {webAuthnSupported === true && platformAvailable === false && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-600 dark:text-amber-400">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <p>
+                No built-in Fingerprint, Face ID, or Windows Hello sensor was
+                reported on this device, but you can still register a synced or
+                phone passkey below.
               </p>
             </div>
           )}
@@ -890,7 +934,7 @@ function BiometricSecurityModal({
               )}
             </div>
 
-            {credentials.length === 0 && platformAvailable !== false && (
+            {credentials.length === 0 && webAuthnSupported === true && (
               <div className="mt-3 space-y-2.5">
                 <Input
                   type="text"
@@ -903,7 +947,7 @@ function BiometricSecurityModal({
                 <Button
                   type="button"
                   className="w-full"
-                  disabled={busy || platformAvailable !== true}
+                  disabled={busy}
                   onClick={() => registerDevice(true)}
                 >
                   <Fingerprint className="h-4 w-4" />
@@ -997,7 +1041,7 @@ function BiometricSecurityModal({
                       variant="ghost"
                       size="icon"
                       disabled={removingId === cred.id}
-                      onClick={() => removeCredential(cred.id)}
+                      onClick={() => setPendingCredDelete(cred)}
                       aria-label={`Remove ${cred.deviceName}`}
                       className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
                     >
@@ -1008,7 +1052,7 @@ function BiometricSecurityModal({
               </ul>
             )}
 
-            {credentials.length > 0 && platformAvailable === true && (
+            {credentials.length > 0 && webAuthnSupported === true && (
               <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 sm:flex-row">
                 <Input
                   type="text"
@@ -1033,8 +1077,97 @@ function BiometricSecurityModal({
               </div>
             )}
           </div>
+
+          {/* Data Management / Danger Zone */}
+          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-sm font-semibold text-rose-500 dark:text-rose-400">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>Clear All Entered Data</span>
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Permanently delete all your transactions, credit cards, bank
+                  accounts, loans, debts, subscriptions, rewards, and budgets.
+                  Your Google login and passkeys stay intact.
+                </p>
+              </div>
+            </div>
+            <div className="mt-3 flex justify-end">
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={busy || clearingData}
+                onClick={() => {
+                  setClearError(null);
+                  setConfirmClearOpen(true);
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Clear All Data</span>
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
+
+      {pendingCredDelete && (
+        <ConfirmDialog
+          open
+          title="Remove Registered Device?"
+          description={`Remove "${pendingCredDelete.deviceName}" from your biometric passkeys?${
+            credentials.length === 1
+              ? " Since this is your only device, Biometric App-Lock will be turned off."
+              : ""
+          }`}
+          confirmLabel="Remove Device"
+          isPending={removingId === pendingCredDelete.id}
+          onCancel={() => setPendingCredDelete(null)}
+          onConfirm={async () => {
+            const targetId = pendingCredDelete.id;
+            await removeCredential(targetId);
+            setPendingCredDelete(null);
+          }}
+        />
+      )}
+
+      {confirmClearOpen && (
+        <ConfirmDialog
+          open
+          title="Clear All Entered Data?"
+          description={`This will permanently erase every financial record entered under ${userEmail} (transactions, cards, bank accounts, loans, debts, subscriptions, rewards, and budgets). This action cannot be undone.`}
+          confirmLabel="Clear All Data"
+          requireKeyword="DELETE"
+          isPending={clearingData}
+          error={clearError}
+          onCancel={() => {
+            if (!clearingData) {
+              setConfirmClearOpen(false);
+              setClearError(null);
+            }
+          }}
+          onConfirm={async () => {
+            if (clearingData) return;
+            setClearingData(true);
+            setClearError(null);
+            try {
+              await clearAllUserDataAction({ confirmText: "DELETE" });
+              setConfirmClearOpen(false);
+              setNotice("All entered financial data has been cleared.");
+              router.refresh();
+            } catch (err) {
+              setClearError(
+                err instanceof Error
+                  ? err.message
+                  : "Failed to clear user data."
+              );
+            } finally {
+              setClearingData(false);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

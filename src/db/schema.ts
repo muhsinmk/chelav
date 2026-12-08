@@ -199,3 +199,16 @@ export const securitySettings = pgTable(
   },
   (table) => [index("security_settings_user_email_idx").on(table.userEmail)]
 );
+
+export const categories = pgTable(
+  "categories",
+  {
+    id: text("id").primaryKey(),
+    userEmail: text("user_email").notNull(),
+    type: text("type").notNull(), // "EXPENSE" | "INCOME" | "TRANSFER"
+    name: text("name").notNull(),
+    isDefault: boolean("is_default").notNull().default(false),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("categories_user_email_idx").on(table.userEmail)]
+);

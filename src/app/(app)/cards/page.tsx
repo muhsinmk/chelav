@@ -1,4 +1,3 @@
-import { AppShell } from "@/components/app-shell";
 import { CardsView } from "@/components/cards-view";
 import { requirePageAuth } from "@/lib/auth";
 import { getCardsAndAccountsData } from "@/lib/data";
@@ -10,11 +9,9 @@ export default async function CardsPage() {
   const data = await getCardsAndAccountsData();
 
   return (
-    <AppShell creditCards={data.creditCards} debitAccounts={data.debitAccounts}>
-      <CardsView
-        creditCards={data.creditCards}
-        debitAccounts={data.debitAccounts}
-      />
-    </AppShell>
+    <CardsView
+      creditCards={data.creditCards}
+      debitAccounts={data.debitAccounts}
+    />
   );
 }

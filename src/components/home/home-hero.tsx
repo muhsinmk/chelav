@@ -23,6 +23,8 @@ import {
   HeroLabel,
   useCommonActions,
 } from "../ui/page-hero";
+import { Skeleton } from "../ui/primitives";
+import { useOptionSwitchSkeleton } from "../ui/use-option-skeleton";
 
 const CURRENCY = process.env.NEXT_PUBLIC_CURRENCY || "INR";
 
@@ -42,61 +44,70 @@ export function BalanceHero({
   ];
   const [viewKey, setViewKey] = useState("spendable");
   const [menuOpen, setMenuOpen] = useState(false);
+  const { isSwitching, triggerSwitch } = useOptionSwitchSkeleton(150);
   const view = views.find((v) => v.key === viewKey) ?? views[0];
 
   return (
     <section className="pt-3 text-center">
       <HeroLabel>{view.label}</HeroLabel>
 
-      <HeroAmount
-        value={view.value}
-        suffix={
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-expanded={menuOpen}
-              aria-label="Choose which balance to show"
-              className="inline-flex items-center gap-1 text-[15px] font-medium"
-            >
-              {CURRENCY}
-              <ChevronDown className="h-4 w-4" />
-            </button>
-            {menuOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-20"
-                  onClick={() => setMenuOpen(false)}
-                />
-                <div className="sheet absolute right-0 top-9 z-30 w-48 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5 text-left">
-                  {views.map((v) => (
-                    <button
-                      key={v.key}
-                      type="button"
-                      onClick={() => {
-                        setViewKey(v.key);
-                        setMenuOpen(false);
-                      }}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium hover:bg-accent"
-                    >
-                      {v.label}
-                      {v.key === view.key && (
-                        <Check className="h-3.5 w-3.5 text-brand-400" />
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        }
-      />
+      {isSwitching ? (
+        <div className="mt-1.5 flex justify-center">
+          <Skeleton className="h-11 w-48 rounded-2xl sm:h-12 sm:w-56" />
+        </div>
+      ) : (
+        <HeroAmount
+          value={view.value}
+          suffix={
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-expanded={menuOpen}
+                aria-label="Choose which balance to show"
+                className="inline-flex items-center gap-1 text-[15px] font-medium"
+              >
+                {CURRENCY}
+                <ChevronDown className="h-4 w-4" />
+              </button>
+              {menuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-20"
+                    onClick={() => setMenuOpen(false)}
+                  />
+                  <div className="sheet absolute right-0 top-9 z-30 w-48 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5 text-left">
+                    {views.map((v) => (
+                      <button
+                        key={v.key}
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          if (v.key !== viewKey) {
+                            triggerSwitch(() => setViewKey(v.key));
+                          }
+                        }}
+                        className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium hover:bg-accent"
+                      >
+                        {v.label}
+                        {v.key === view.key && (
+                          <Check className="h-3.5 w-3.5 text-brand-400" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          }
+        />
+      )}
     </section>
   );
 }
 
 export function CardActions({ card }: { card?: CreditCard }) {
-  const { deposit, expense, transfer, more } = useCommonActions();
+  const { income, expense, transfer, more } = useCommonActions();
 
   return (
     <section>
@@ -141,7 +152,7 @@ export function CardActions({ card }: { card?: CreditCard }) {
       <ActionPanel
         className="relative -mt-3 bg-card shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.6)] dark:bg-transparent"
         actions={[
-          { ...deposit, primary: true },
+          { ...income, primary: true },
           { ...expense, icon: Plus },
           transfer,
           more,

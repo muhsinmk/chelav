@@ -1,11 +1,12 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { TransactionType } from "@/types/finance";
+import type { CategoryItem, TransactionType } from "@/types/finance";
 
 export interface ShellActions {
   openQuickAdd: (type?: TransactionType) => void;
   openMenu: () => void;
+  categories: CategoryItem[];
 }
 
 export const ShellContext = createContext<ShellActions | null>(null);

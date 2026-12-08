@@ -24,6 +24,7 @@ import {
 import { cn, formatCurrency } from "@/lib/utils";
 import type { CardNetwork, CreditCard, DebitAccount } from "@/types/finance";
 import { BankLogo, BankLogoPicker } from "./ui/bank-logo";
+import { ConfirmDialog } from "./ui/confirm-dialog";
 import {
   CARD_NETWORK_OPTIONS,
   CardNetworkLogo,
@@ -55,6 +56,7 @@ export function CardsView({
   const [payAmount, setPayAmount] = useState("");
   const primaryDebitId = getPrimaryDebitAccount(debitAccounts)?.id || "";
   const [paySourceAccountId, setPaySourceAccountId] = useState(primaryDebitId);
+  const [pendingDelete, setPendingDelete] = useState<CreditCard | null>(null);
   const [isPending, startTransition] = useTransition();
   const [optimisticCards, applyOptimisticCard] = useOptimistic(
     creditCards,
@@ -727,15 +729,7 @@ export function CardsView({
                       <button
                         type="button"
                         disabled={isPending}
-                        onClick={() =>
-                          startTransition(async () => {
-                            applyOptimisticCard({
-                              type: "delete",
-                              cardId: card.id,
-                            });
-                            await deleteRecordAction("Credit_Cards", card.id);
-                          })
-                        }
+                        onClick={() => setPendingDelete(card)}
                         title="Delete card"
                         aria-label={`Delete ${card.card_name}`}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/65 transition-colors hover:border-rose-400/50 hover:bg-rose-500/25 hover:text-rose-200 disabled:opacity-50"
@@ -749,6 +743,27 @@ export function CardsView({
             );
           })}
         </div>
+      )}
+
+      {pendingDelete && (
+        <ConfirmDialog
+          open
+          title={`Delete "${pendingDelete.card_name}"?`}
+          description="This credit card will be permanently removed. Linked transactions will remain in your history."
+          isPending={isPending}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            const target = pendingDelete;
+            startTransition(async () => {
+              applyOptimisticCard({
+                type: "delete",
+                cardId: target.id,
+              });
+              await deleteRecordAction("Credit_Cards", target.id);
+              setPendingDelete(null);
+            });
+          }}
+        />
       )}
     </div>
   );

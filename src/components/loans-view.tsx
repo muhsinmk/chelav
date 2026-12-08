@@ -26,6 +26,7 @@ import {
   Select,
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
+import { ConfirmDialog } from "./ui/confirm-dialog";
 
 export function LoansView({
   loans,
@@ -41,6 +42,7 @@ export function LoansView({
   const [payingLoanId, setPayingLoanId] = useState<string | null>(null);
   const primaryDebitId = getPrimaryDebitAccount(debitAccounts)?.id || "";
   const [paySourceId, setPaySourceId] = useState(primaryDebitId);
+  const [pendingDelete, setPendingDelete] = useState<LoanEmi | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const [loanName, setLoanName] = useState("");
@@ -465,11 +467,7 @@ export function LoansView({
                           variant="ghost"
                           size="icon"
                           disabled={isPending}
-                          onClick={() =>
-                            startTransition(async () => {
-                              await deleteRecordAction("Loans_EMIs", loan.id);
-                            })
-                          }
+                          onClick={() => setPendingDelete(loan)}
                           title="Delete loan"
                         >
                           <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -491,11 +489,7 @@ export function LoansView({
                         variant="ghost"
                         size="sm"
                         disabled={isPending}
-                        onClick={() =>
-                          startTransition(async () => {
-                            await deleteRecordAction("Loans_EMIs", loan.id);
-                          })
-                        }
+                        onClick={() => setPendingDelete(loan)}
                       >
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />
                       </Button>
@@ -506,6 +500,23 @@ export function LoansView({
             );
           })}
         </div>
+      )}
+
+      {pendingDelete && (
+        <ConfirmDialog
+          open
+          title={`Delete "${pendingDelete.loan_name}"?`}
+          description="This loan or EMI schedule will be permanently deleted."
+          isPending={isPending}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            const target = pendingDelete;
+            startTransition(async () => {
+              await deleteRecordAction("Loans_EMIs", target.id);
+              setPendingDelete(null);
+            });
+          }}
+        />
       )}
     </div>
   );

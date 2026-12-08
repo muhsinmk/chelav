@@ -25,6 +25,7 @@ import {
   Select,
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
+import { ConfirmDialog } from "./ui/confirm-dialog";
 
 export function DebtsView({
   debts,
@@ -39,6 +40,7 @@ export function DebtsView({
   const [settleAmt, setSettleAmt] = useState("");
   const primaryDebitId = getPrimaryDebitAccount(debitAccounts)?.id || "";
   const [settleAccountId, setSettleAccountId] = useState(primaryDebitId);
+  const [pendingDelete, setPendingDelete] = useState<DebtRecord | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const [person, setPerson] = useState("");
@@ -120,7 +122,7 @@ export function DebtsView({
               if (opening) setShowForm(true);
             },
           },
-          common.deposit,
+          common.income,
           common.expense,
           common.more,
         ]}
@@ -340,11 +342,7 @@ export function DebtsView({
                       variant="ghost"
                       size="icon"
                       disabled={isPending}
-                      onClick={() =>
-                        startTransition(async () => {
-                          await deleteRecordAction("Debts", debt.id);
-                        })
-                      }
+                      onClick={() => setPendingDelete(debt)}
                       title="Delete debt"
                     >
                       <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -355,6 +353,23 @@ export function DebtsView({
             </Card>
           ))}
         </div>
+      )}
+
+      {pendingDelete && (
+        <ConfirmDialog
+          open
+          title={`Delete debt with "${pendingDelete.person_name}"?`}
+          description="This debt record will be permanently deleted."
+          isPending={isPending}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            const target = pendingDelete;
+            startTransition(async () => {
+              await deleteRecordAction("Debts", target.id);
+              setPendingDelete(null);
+            });
+          }}
+        />
       )}
     </div>
   );

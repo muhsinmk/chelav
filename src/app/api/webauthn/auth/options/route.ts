@@ -32,7 +32,7 @@ export async function POST(request: Request) {
       userVerification: "required",
       allowCredentials: state.credentials.map((cred) => ({
         id: cred.credential_id,
-        transports: cred.transports,
+        ...(cred.transports.length > 0 ? { transports: cred.transports } : {}),
       })),
     });
 

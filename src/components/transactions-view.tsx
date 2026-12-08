@@ -33,6 +33,10 @@ import {
   Select,
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
+import { TransactionsResultsSkeleton } from "./ui/page-skeletons";
+import { ConfirmDialog } from "./ui/confirm-dialog";
+import { useShell } from "./shell-context";
+import { useOptionSwitchSkeleton } from "./ui/use-option-skeleton";
 
 export function TransactionsView({
   transactions,
@@ -53,7 +57,9 @@ export function TransactionsView({
     errors: string[];
   } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Transaction | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { isSwitching, triggerSwitch } = useOptionSwitchSkeleton(160);
   const [optimisticTransactions, removeOptimisticTx] = useOptimistic(
     transactions,
     (state: Transaction[], deletedId: string) =>
@@ -91,15 +97,16 @@ export function TransactionsView({
   };
 
   const common = useCommonActions();
+  const { categories: masterCategories } = useShell();
   const [openId, setOpenId] = useState<string | null>(null);
 
   const categories = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(masterCategories.map((c) => c.name));
     for (const t of optimisticTransactions) {
       if (t.category) set.add(t.category);
     }
     return Array.from(set).sort();
-  }, [optimisticTransactions]);
+  }, [masterCategories, optimisticTransactions]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -200,7 +207,10 @@ export function TransactionsView({
         <Select
           className="flex-1 min-w-[130px] sm:flex-none sm:w-36"
           value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            triggerSwitch(() => setTypeFilter(next));
+          }}
         >
           <option value="ALL">All Types</option>
           <option value="EXPENSE">Expense</option>
@@ -211,7 +221,10 @@ export function TransactionsView({
         <Select
           className="flex-1 min-w-[140px] sm:flex-none sm:w-44"
           value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            triggerSwitch(() => setCategoryFilter(next));
+          }}
         >
           <option value="ALL">All Categories</option>
           {categories.map((c) => (
@@ -222,215 +235,216 @@ export function TransactionsView({
         </Select>
       </div>
 
-      {/* Mobile list */}
-      <Card className="rounded-[22px] px-4 py-3 md:hidden">
-        <h2 className="text-[15px] font-semibold">Transactions</h2>
-        {filtered.length === 0 ? (
-          <p className="py-8 text-center text-xs text-muted-foreground">
-            No matching transactions found.
-          </p>
-        ) : (
-          <ul className="mt-1">
-            {filtered.map((tx) => {
-              const expanded = openId === tx.id;
-              return (
-                <li key={tx.id}>
-                  <button
-                    type="button"
-                    aria-expanded={expanded}
-                    onClick={() => setOpenId(expanded ? null : tx.id)}
-                    className="flex h-[56px] w-full items-center gap-2.5"
-                  >
-                    <TransactionRowContent
-                      tx={tx}
-                      last4={last4ById.get(tx.account_id)}
-                    />
-                  </button>
-                  {expanded && (
-                    <div className="mb-2 space-y-2 rounded-2xl bg-foreground/[0.05] p-3">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                        {renderTxBankLogo(tx)}
-                        <span>
-                          {tx.category} · {tx.account_name || tx.payment_mode} ·{" "}
-                          {formatDate(tx.date)}
-                        </span>
-                      </div>
-                      {tx.type === "RENT" && (
-                        <p className="text-[11px] text-brand-400">
-                          Base: {formatCurrency(tx.base_rent_amount)} ·
-                          Platform: {formatCurrency(tx.platform_fee)} ·
-                          Bank/GST: {formatCurrency(tx.bank_fee_gst)}
-                        </p>
-                      )}
-                      {tx.tags && (
-                        <p className="text-[11px] text-brand-400">
-                          {tx.tags
-                            .split(",")
-                            .map((tag) => tag.trim())
-                            .filter(Boolean)
-                            .map((tag) => `#${tag}`)
-                            .join("  ")}
-                        </p>
-                      )}
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={isPending}
-                          onClick={() => setEditingTx(tx)}
-                        >
-                          <Pencil className="h-3.5 w-3.5" /> Edit
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={isPending}
-                          onClick={() =>
-                            startTransition(async () => {
-                              removeOptimisticTx(tx.id);
-                              await deleteRecordAction("Transactions", tx.id);
-                            })
-                          }
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-destructive" />{" "}
-                          Delete
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Card>
-
-      {/* Desktop Table */}
-      <Card className="hidden md:block">
-        <CardContent className="app-scroll overflow-x-auto p-0">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 font-medium">Date</th>
-                <th className="px-4 py-3 font-medium">Category & Details</th>
-                <th className="px-4 py-3 font-medium">Mode / Account</th>
-                <th className="px-4 py-3 font-medium">Type</th>
-                <th className="px-4 py-3 text-right font-medium">Amount</th>
-                <th className="px-4 py-3 text-right font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {filtered.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="px-4 py-10 text-center text-xs text-muted-foreground"
-                  >
-                    No matching transactions found.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((tx) => (
-                  <tr key={tx.id} className="hover:bg-muted/30">
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
-                      {formatDate(tx.date)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium">{tx.category}</div>
-                      {tx.type === "RENT" && (
-                        <div className="text-[11px] text-brand-500">
-                          Base: {formatCurrency(tx.base_rent_amount)} ·
-                          Platform: {formatCurrency(tx.platform_fee)} ·
-                          Bank/GST: {formatCurrency(tx.bank_fee_gst)}
-                        </div>
-                      )}
-                      {tx.notes && (
-                        <div className="text-xs text-muted-foreground">
-                          {tx.notes}
-                        </div>
-                      )}
-                      {tx.tags && (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {tx.tags
-                            .split(",")
-                            .map((t) => t.trim())
-                            .filter(Boolean)
-                            .map((tag) => (
-                              <span
-                                key={tag}
-                                className="rounded-md bg-brand-500/10 px-1.5 py-0.5 text-[10px] font-medium text-brand-600 dark:text-brand-400"
-                              >
-                                #{tag}
-                              </span>
-                            ))}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">
-                      <span className="inline-flex items-center gap-2">
-                        {renderTxBankLogo(tx)}
-                        <span>{tx.account_name || tx.payment_mode}</span>
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge
-                        tone={
-                          tx.type === "INCOME"
-                            ? "success"
-                            : tx.type === "RENT"
-                              ? "info"
-                              : tx.type === "TRANSFER"
-                                ? "warning"
-                                : "neutral"
-                        }
+      {isSwitching ? (
+        <TransactionsResultsSkeleton />
+      ) : (
+        <>
+          {/* Mobile list */}
+          <Card className="rounded-[22px] px-4 py-3 md:hidden">
+            <h2 className="text-[15px] font-semibold">Transactions</h2>
+            {filtered.length === 0 ? (
+              <p className="py-8 text-center text-xs text-muted-foreground">
+                No matching transactions found.
+              </p>
+            ) : (
+              <ul className="mt-1">
+                {filtered.map((tx) => {
+                  const expanded = openId === tx.id;
+                  return (
+                    <li key={tx.id}>
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => setOpenId(expanded ? null : tx.id)}
+                        className="flex h-[56px] w-full items-center gap-2.5"
                       >
-                        {tx.type}
-                      </Badge>
-                    </td>
-                    <td
-                      className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
-                        tx.type === "INCOME" ? "text-emerald-500" : ""
-                      }`}
-                    >
-                      {tx.type === "INCOME"
-                        ? "+"
-                        : tx.type === "TRANSFER"
-                          ? ""
-                          : "-"}
-                      {formatCurrency(tx.amount)}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          disabled={isPending}
-                          onClick={() => setEditingTx(tx)}
-                          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                          title="Edit transaction"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          disabled={isPending}
-                          onClick={() =>
-                            startTransition(async () => {
-                              removeOptimisticTx(tx.id);
-                              await deleteRecordAction("Transactions", tx.id);
-                            })
-                          }
-                          className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                          title="Delete transaction (reverts linked balance)"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
+                        <TransactionRowContent
+                          tx={tx}
+                          last4={last4ById.get(tx.account_id)}
+                        />
+                      </button>
+                      {expanded && (
+                        <div className="mb-2 space-y-2 rounded-2xl bg-foreground/[0.05] p-3">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            {renderTxBankLogo(tx)}
+                            <span>
+                              {tx.category} ·{" "}
+                              {tx.account_name || tx.payment_mode} ·{" "}
+                              {formatDate(tx.date)}
+                            </span>
+                          </div>
+                          {tx.type === "RENT" && (
+                            <p className="text-[11px] text-brand-400">
+                              Base: {formatCurrency(tx.base_rent_amount)} ·
+                              Platform: {formatCurrency(tx.platform_fee)} ·
+                              Bank/GST: {formatCurrency(tx.bank_fee_gst)}
+                            </p>
+                          )}
+                          {tx.tags && (
+                            <p className="text-[11px] text-brand-400">
+                              {tx.tags
+                                .split(",")
+                                .map((tag) => tag.trim())
+                                .filter(Boolean)
+                                .map((tag) => `#${tag}`)
+                                .join("  ")}
+                            </p>
+                          )}
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={isPending}
+                              onClick={() => setEditingTx(tx)}
+                            >
+                              <Pencil className="h-3.5 w-3.5" /> Edit
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={isPending}
+                              onClick={() => setPendingDelete(tx)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-destructive" />{" "}
+                              Delete
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+
+          {/* Desktop Table */}
+          <Card className="hidden md:block">
+            <CardContent className="app-scroll overflow-x-auto p-0">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Date</th>
+                    <th className="px-4 py-3 font-medium">
+                      Category & Details
+                    </th>
+                    <th className="px-4 py-3 font-medium">Mode / Account</th>
+                    <th className="px-4 py-3 font-medium">Type</th>
+                    <th className="px-4 py-3 text-right font-medium">Amount</th>
+                    <th className="px-4 py-3 text-right font-medium">
+                      Actions
+                    </th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </CardContent>
-      </Card>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {filtered.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="px-4 py-10 text-center text-xs text-muted-foreground"
+                      >
+                        No matching transactions found.
+                      </td>
+                    </tr>
+                  ) : (
+                    filtered.map((tx) => (
+                      <tr key={tx.id} className="hover:bg-muted/30">
+                        <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
+                          {formatDate(tx.date)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{tx.category}</div>
+                          {tx.type === "RENT" && (
+                            <div className="text-[11px] text-brand-500">
+                              Base: {formatCurrency(tx.base_rent_amount)} ·
+                              Platform: {formatCurrency(tx.platform_fee)} ·
+                              Bank/GST: {formatCurrency(tx.bank_fee_gst)}
+                            </div>
+                          )}
+                          {tx.notes && (
+                            <div className="text-xs text-muted-foreground">
+                              {tx.notes}
+                            </div>
+                          )}
+                          {tx.tags && (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {tx.tags
+                                .split(",")
+                                .map((t) => t.trim())
+                                .filter(Boolean)
+                                .map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="rounded-md bg-brand-500/10 px-1.5 py-0.5 text-[10px] font-medium text-brand-600 dark:text-brand-400"
+                                  >
+                                    #{tag}
+                                  </span>
+                                ))}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-muted-foreground">
+                          <span className="inline-flex items-center gap-2">
+                            {renderTxBankLogo(tx)}
+                            <span>{tx.account_name || tx.payment_mode}</span>
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge
+                            tone={
+                              tx.type === "INCOME"
+                                ? "success"
+                                : tx.type === "RENT"
+                                  ? "info"
+                                  : tx.type === "TRANSFER"
+                                    ? "warning"
+                                    : "neutral"
+                            }
+                          >
+                            {tx.type}
+                          </Badge>
+                        </td>
+                        <td
+                          className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
+                            tx.type === "INCOME" ? "text-emerald-500" : ""
+                          }`}
+                        >
+                          {tx.type === "INCOME"
+                            ? "+"
+                            : tx.type === "TRANSFER"
+                              ? ""
+                              : "-"}
+                          {formatCurrency(tx.amount)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              disabled={isPending}
+                              onClick={() => setEditingTx(tx)}
+                              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                              title="Edit transaction"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              disabled={isPending}
+                              onClick={() => setPendingDelete(tx)}
+                              className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                              title="Delete transaction (reverts linked balance)"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        </>
+      )}
 
       {editingTx && (
         <TransactionFormModal
@@ -548,6 +562,24 @@ export function TransactionsView({
             </div>
           </div>
         </div>
+      )}
+
+      {pendingDelete && (
+        <ConfirmDialog
+          open
+          title={`Delete "${pendingDelete.notes || pendingDelete.category}"?`}
+          description={`This will permanently remove the ${formatCurrency(pendingDelete.amount)} transaction and revert any linked account or card balance.`}
+          isPending={isPending}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            const target = pendingDelete;
+            startTransition(async () => {
+              removeOptimisticTx(target.id);
+              await deleteRecordAction("Transactions", target.id);
+              setPendingDelete(null);
+            });
+          }}
+        />
       )}
     </div>
   );

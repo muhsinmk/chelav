@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   budgets,
+  categories,
   creditCards,
   db,
   debitAccounts,
@@ -15,10 +16,15 @@ import {
   transactions,
 } from "@/db";
 import { requireUserEmail } from "@/lib/auth";
-import { RECORD_TABLES } from "@/lib/data";
+import { getCategoriesData, RECORD_TABLES } from "@/lib/data";
 import { advanceDateByCycle } from "@/lib/finance-logic";
 import { generateId, todayISO } from "@/lib/utils";
-import type { PaymentMode, TransactionType } from "@/types/finance";
+import type {
+  CategoryItem,
+  CategoryMasterType,
+  PaymentMode,
+  TransactionType,
+} from "@/types/finance";
 
 const paymentModeEnum = z.enum([
   "CREDIT_CARD",
@@ -1658,6 +1664,159 @@ export async function deleteRecordAction(tabName: string, id: string) {
         .where(and(eq(budgets.id, validId), eq(budgets.userEmail, userEmail)));
       break;
   }
+
+  revalidateAll();
+  return { ok: true };
+}
+
+export async function clearAllUserDataAction(input: { confirmText: string }) {
+  const userEmail = await requireUserEmail();
+  const parsed = z.object({ confirmText: z.literal("DELETE") }).parse(input);
+  void parsed;
+
+  await Promise.all([
+    db.delete(transactions).where(eq(transactions.userEmail, userEmail)),
+    db.delete(creditCards).where(eq(creditCards.userEmail, userEmail)),
+    db.delete(debitAccounts).where(eq(debitAccounts.userEmail, userEmail)),
+    db.delete(loansEmis).where(eq(loansEmis.userEmail, userEmail)),
+    db.delete(debts).where(eq(debts.userEmail, userEmail)),
+    db.delete(subscriptions).where(eq(subscriptions.userEmail, userEmail)),
+    db.delete(rewardsCashback).where(eq(rewardsCashback.userEmail, userEmail)),
+    db.delete(budgets).where(eq(budgets.userEmail, userEmail)),
+    db.delete(categories).where(eq(categories.userEmail, userEmail)),
+  ]);
+
+  revalidateAll();
+  return { ok: true };
+}
+
+const categoryTypeEnum = z.enum(["EXPENSE", "INCOME", "TRANSFER"]);
+const categoryNameSchema = z.string().trim().min(1).max(60);
+
+export async function addCategoryAction(input: {
+  type: CategoryMasterType;
+  name: string;
+}): Promise<{ ok: true; category: CategoryItem }> {
+  const userEmail = await requireUserEmail();
+  const p = z
+    .object({
+      type: categoryTypeEnum,
+      name: categoryNameSchema,
+    })
+    .parse(input);
+
+  const existingList = await getCategoriesData();
+  const duplicate = existingList.find(
+    (c) =>
+      c.type === p.type && c.name.toLowerCase() === p.name.trim().toLowerCase()
+  );
+  if (duplicate) {
+    throw new Error(
+      `"${duplicate.name}" already exists in ${p.type.toLowerCase()} categories.`
+    );
+  }
+
+  const now = new Date().toISOString();
+  const id = generateId("cat");
+  await db.insert(categories).values({
+    id,
+    userEmail,
+    type: p.type,
+    name: p.name.trim(),
+    isDefault: false,
+    createdAt: now,
+  });
+
+  revalidateAll();
+  return {
+    ok: true,
+    category: {
+      id,
+      type: p.type,
+      name: p.name.trim(),
+      is_default: false,
+      created_at: now,
+    },
+  };
+}
+
+export async function updateCategoryAction(
+  id: string,
+  input: { name: string }
+) {
+  const userEmail = await requireUserEmail();
+  const validId = idSchema.parse(id);
+  const p = z.object({ name: categoryNameSchema }).parse(input);
+  const nextName = p.name.trim();
+
+  const existingList = await getCategoriesData();
+  const target = existingList.find((c) => c.id === validId);
+  if (!target) {
+    throw new Error("Category not found.");
+  }
+
+  const duplicate = existingList.find(
+    (c) =>
+      c.id !== validId &&
+      c.type === target.type &&
+      c.name.toLowerCase() === nextName.toLowerCase()
+  );
+  if (duplicate) {
+    throw new Error(`"${duplicate.name}" already exists in this group.`);
+  }
+
+  await db
+    .update(categories)
+    .set({ name: nextName })
+    .where(
+      and(eq(categories.id, validId), eq(categories.userEmail, userEmail))
+    );
+
+  if (target.name !== nextName) {
+    await Promise.all([
+      db
+        .update(transactions)
+        .set({ category: nextName })
+        .where(
+          and(
+            eq(transactions.userEmail, userEmail),
+            eq(transactions.category, target.name)
+          )
+        ),
+      db
+        .update(budgets)
+        .set({ category: nextName, updatedAt: new Date().toISOString() })
+        .where(
+          and(
+            eq(budgets.userEmail, userEmail),
+            eq(budgets.category, target.name)
+          )
+        ),
+      db
+        .update(subscriptions)
+        .set({ category: nextName })
+        .where(
+          and(
+            eq(subscriptions.userEmail, userEmail),
+            eq(subscriptions.category, target.name)
+          )
+        ),
+    ]);
+  }
+
+  revalidateAll();
+  return { ok: true };
+}
+
+export async function deleteCategoryAction(id: string) {
+  const userEmail = await requireUserEmail();
+  const validId = idSchema.parse(id);
+
+  await db
+    .delete(categories)
+    .where(
+      and(eq(categories.id, validId), eq(categories.userEmail, userEmail))
+    );
 
   revalidateAll();
   return { ok: true };

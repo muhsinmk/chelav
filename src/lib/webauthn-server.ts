@@ -53,11 +53,13 @@ export function getRequestOrigin(request: Request): string | null {
 }
 
 export function isSecureRequest(request: Request): boolean {
-  if (process.env.NODE_ENV === "production") return true;
   const proto = request.headers.get("x-forwarded-proto");
   if (proto === "https") return true;
+  if (proto === "http") return false;
   const origin = getRequestOrigin(request);
-  return Boolean(origin && origin.startsWith("https://"));
+  if (origin?.startsWith("https://")) return true;
+  if (origin?.startsWith("http://")) return false;
+  return process.env.VERCEL === "1";
 }
 
 export function getRpConfigForRequest(request: Request) {

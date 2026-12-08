@@ -1,4 +1,3 @@
-import { AppShell } from "@/components/app-shell";
 import { RewardsView } from "@/components/rewards-view";
 import { requirePageAuth } from "@/lib/auth";
 import { getRewardsPageData } from "@/lib/data";
@@ -10,12 +9,10 @@ export default async function RewardsPage() {
   const data = await getRewardsPageData();
 
   return (
-    <AppShell creditCards={data.creditCards} debitAccounts={data.debitAccounts}>
-      <RewardsView
-        rewards={data.rewards}
-        creditCards={data.creditCards}
-        transactions={data.transactions}
-      />
-    </AppShell>
+    <RewardsView
+      rewards={data.rewards}
+      creditCards={data.creditCards}
+      transactions={data.transactions}
+    />
   );
 }

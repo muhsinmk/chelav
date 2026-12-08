@@ -1,0 +1,421 @@
+import { Card, CardContent, CardHeader, Skeleton } from "./primitives";
+
+function HeroSkeleton({
+  actionCount = 4,
+  statCount = 2,
+}: {
+  actionCount?: number;
+  statCount?: number;
+}) {
+  return (
+    <section className="flex flex-col items-center pt-3 text-center">
+      <Skeleton className="h-4 w-28 rounded-full" />
+      <Skeleton className="mt-2.5 h-10 w-52 rounded-2xl sm:h-12 sm:w-64" />
+      <Skeleton className="mt-2 h-3.5 w-36 rounded-full" />
+      {statCount > 0 && (
+        <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+          {Array.from({ length: statCount }).map((_, idx) => (
+            <Skeleton key={idx} className="h-8 w-32 rounded-full" />
+          ))}
+        </div>
+      )}
+      {actionCount > 0 && (
+        <div className="mt-5 flex flex-wrap justify-center gap-4 sm:gap-5">
+          {Array.from({ length: actionCount }).map((_, idx) => (
+            <div key={idx} className="flex flex-col items-center gap-1.5">
+              <Skeleton className="h-12 w-12 rounded-full" />
+              <Skeleton className="h-3 w-12 rounded-full" />
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Skeleton for the Home / Overview route. */
+export function OverviewSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading overview"
+      className="mx-auto grid w-full max-w-none grid-cols-1 gap-[22px] lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)] lg:items-start"
+    >
+      <div className="min-w-0 space-y-[22px]">
+        <HeroSkeleton statCount={0} actionCount={4} />
+        <Skeleton className="h-[84px] w-full rounded-[22px]" />
+        <Card className="rounded-[22px] p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3.5 w-14 rounded-full" />
+          </div>
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="flex items-center gap-3 py-1.5">
+              <Skeleton className="h-9 w-9 shrink-0 rounded-[11px]" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className="h-3.5 w-32" />
+                <Skeleton className="h-3 w-20" />
+              </div>
+              <Skeleton className="h-4 w-20" />
+            </div>
+          ))}
+        </Card>
+      </div>
+
+      <div className="hidden space-y-4 lg:block">
+        <div className="grid grid-cols-2 gap-3">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <Card key={idx} className="p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-3.5 w-20" />
+                <Skeleton className="h-4 w-4 rounded-full" />
+              </div>
+              <Skeleton className="h-6 w-28" />
+              <Skeleton className="h-3 w-36" />
+            </Card>
+          ))}
+        </div>
+        <Card className="rounded-[24px] p-[18px] space-y-3">
+          <Skeleton className="h-5 w-28" />
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="flex items-center justify-between py-2">
+              <div className="space-y-1.5">
+                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-3 w-24" />
+              </div>
+              <Skeleton className="h-4 w-16" />
+            </div>
+          ))}
+        </Card>
+        <Card className="rounded-[24px] p-5">
+          <Skeleton className="h-56 w-full rounded-2xl" />
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+/** Inline skeleton shown when switching filters on TransactionsView. */
+export function TransactionsResultsSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Updating transactions"
+      className="space-y-4"
+    >
+      <Card className="rounded-[22px] px-4 py-3 md:hidden space-y-3">
+        <Skeleton className="h-4 w-28" />
+        {Array.from({ length: 5 }).map((_, idx) => (
+          <div key={idx} className="flex items-center gap-3 py-1.5">
+            <Skeleton className="h-9 w-9 shrink-0 rounded-[11px]" />
+            <div className="flex-1 space-y-1.5">
+              <Skeleton className="h-3.5 w-36" />
+              <Skeleton className="h-3 w-24" />
+            </div>
+            <Skeleton className="h-4 w-20" />
+          </div>
+        ))}
+      </Card>
+
+      <Card className="hidden md:block">
+        <CardContent className="p-0 divide-y divide-border">
+          <div className="flex items-center justify-between bg-muted/30 px-4 py-3">
+            {Array.from({ length: 5 }).map((_, idx) => (
+              <Skeleton key={idx} className="h-3.5 w-20" />
+            ))}
+          </div>
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="flex items-center justify-between gap-4 px-4 py-3.5"
+            >
+              <Skeleton className="h-3.5 w-20" />
+              <Skeleton className="h-4 w-44" />
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-5 w-16 rounded-full" />
+              <Skeleton className="h-4 w-20" />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/** Skeleton for the Transactions route. */
+export function TransactionsPageSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading transactions"
+      className="space-y-4"
+    >
+      <HeroSkeleton />
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Skeleton className="h-10 w-full sm:flex-1 sm:min-w-[180px] sm:max-w-xs rounded-xl" />
+        <Skeleton className="h-10 flex-1 min-w-[130px] sm:flex-none sm:w-36 rounded-xl" />
+        <Skeleton className="h-10 flex-1 min-w-[140px] sm:flex-none sm:w-44 rounded-xl" />
+      </div>
+      <TransactionsResultsSkeleton />
+    </div>
+  );
+}
+
+/** Generic card-grid page skeleton used for Cards, Accounts, Loans, Subscriptions. */
+function CardGridPageSkeleton({
+  colsClass,
+  count,
+  aspectCard = false,
+}: {
+  colsClass: string;
+  count: number;
+  aspectCard?: boolean;
+}) {
+  return (
+    <div aria-busy="true" aria-label="Loading section" className="space-y-6">
+      <HeroSkeleton />
+      <div className={`grid gap-4 ${colsClass}`}>
+        {Array.from({ length: count }).map((_, idx) =>
+          aspectCard ? (
+            <Skeleton
+              key={idx}
+              className="aspect-[1.6/1] w-full rounded-[24px]"
+            />
+          ) : (
+            <Card key={idx} className="p-5 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <Skeleton className="h-10 w-10 rounded-2xl" />
+                  <div className="space-y-1.5">
+                    <Skeleton className="h-4 w-28" />
+                    <Skeleton className="h-3 w-20" />
+                  </div>
+                </div>
+                <Skeleton className="h-5 w-14 rounded-full" />
+              </div>
+              <Skeleton className="h-7 w-32" />
+              <Skeleton className="h-2 w-full rounded-full" />
+              <div className="flex justify-between">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-3 w-20" />
+              </div>
+            </Card>
+          )
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function CardsPageSkeleton() {
+  return (
+    <CardGridPageSkeleton
+      colsClass="grid-cols-1 md:grid-cols-2"
+      count={4}
+      aspectCard
+    />
+  );
+}
+
+export function AccountsPageSkeleton() {
+  return (
+    <CardGridPageSkeleton
+      colsClass="grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
+      count={3}
+    />
+  );
+}
+
+export function LoansPageSkeleton() {
+  return (
+    <CardGridPageSkeleton
+      colsClass="grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+      count={3}
+    />
+  );
+}
+
+export function SubscriptionsPageSkeleton() {
+  return (
+    <CardGridPageSkeleton
+      colsClass="grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+      count={3}
+    />
+  );
+}
+
+export function DebtsPageSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading debts" className="space-y-6">
+      <HeroSkeleton />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, idx) => (
+          <Card key={idx} className="p-4 space-y-2">
+            <Skeleton className="h-3.5 w-32" />
+            <Skeleton className="h-7 w-28" />
+          </Card>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <Card key={idx} className="p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-5 w-16 rounded-full" />
+            </div>
+            <Skeleton className="h-6 w-24" />
+            <Skeleton className="h-3 w-40" />
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function RewardsPageSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading rewards" className="space-y-6">
+      <HeroSkeleton />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, idx) => (
+          <Card key={idx} className="p-4 space-y-2">
+            <Skeleton className="h-3.5 w-24" />
+            <Skeleton className="h-7 w-28" />
+          </Card>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <Card key={idx} className="p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <Skeleton className="h-4 w-36" />
+              <Skeleton className="h-5 w-20 rounded-full" />
+            </div>
+            <Skeleton className="h-6 w-28" />
+            <Skeleton className="h-3 w-32" />
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Inline skeleton shown below period/category controls when switching options in ReportsView. */
+export function ReportsContentSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Updating report" className="space-y-6">
+      <HeroSkeleton />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, idx) => (
+          <Card key={idx}>
+            <CardHeader className="pb-1">
+              <Skeleton className="h-3.5 w-40" />
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Skeleton className="h-8 w-32" />
+              <Skeleton className="h-3 w-28" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, idx) => (
+          <Card key={idx} className="p-5 space-y-4">
+            <Skeleton className="h-5 w-44" />
+            {Array.from({ length: 4 }).map((__, row) => (
+              <div key={row} className="space-y-1.5">
+                <div className="flex justify-between">
+                  <Skeleton className="h-3.5 w-24" />
+                  <Skeleton className="h-3.5 w-20" />
+                </div>
+                <Skeleton className="h-2 w-full rounded-full" />
+              </div>
+            ))}
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function ReportsPageSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading reports" className="space-y-6">
+      <div className="flex flex-col items-center gap-3">
+        <Skeleton className="h-10 w-80 max-w-full rounded-full" />
+        <Skeleton className="h-10 w-full max-w-md rounded-xl" />
+      </div>
+      <ReportsContentSkeleton />
+    </div>
+  );
+}
+
+export function CategoriesGridSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading categories"
+      className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
+    >
+      {Array.from({ length: 9 }).map((_, idx) => (
+        <Card key={idx} className="flex items-center justify-between p-4">
+          <div className="space-y-1.5">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3 w-16 rounded-full" />
+          </div>
+          <div className="flex gap-1.5">
+            <Skeleton className="h-8 w-8 rounded-lg" />
+            <Skeleton className="h-8 w-8 rounded-lg" />
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+export function CategoriesPageSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading category master"
+      className="space-y-6"
+    >
+      <div className="flex flex-col items-center gap-3">
+        <Skeleton className="h-10 w-64 rounded-full" />
+      </div>
+      <Card className="p-4">
+        <div className="flex flex-col gap-2.5 sm:flex-row">
+          <Skeleton className="h-10 flex-1 rounded-xl" />
+          <Skeleton className="h-10 w-36 rounded-xl" />
+        </div>
+      </Card>
+      <CategoriesGridSkeleton />
+    </div>
+  );
+}
+
+export function getRouteSkeleton(href: string) {
+  switch (href) {
+    case "/transactions":
+      return <TransactionsPageSkeleton />;
+    case "/cards":
+      return <CardsPageSkeleton />;
+    case "/accounts":
+      return <AccountsPageSkeleton />;
+    case "/loans":
+      return <LoansPageSkeleton />;
+    case "/debts":
+      return <DebtsPageSkeleton />;
+    case "/subscriptions":
+      return <SubscriptionsPageSkeleton />;
+    case "/rewards":
+      return <RewardsPageSkeleton />;
+    case "/reports":
+      return <ReportsPageSkeleton />;
+    case "/categories":
+      return <CategoriesPageSkeleton />;
+    case "/":
+    default:
+      return <OverviewSkeleton />;
+  }
+}

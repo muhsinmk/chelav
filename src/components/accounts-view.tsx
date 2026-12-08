@@ -32,6 +32,7 @@ import {
   Select,
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
+import { ConfirmDialog } from "./ui/confirm-dialog";
 
 const ACCOUNT_TYPE_LABELS: Record<DebitAccount["account_type"], string> = {
   SAVINGS: "Savings",
@@ -42,6 +43,7 @@ const ACCOUNT_TYPE_LABELS: Record<DebitAccount["account_type"], string> = {
 export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<DebitAccount | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const [accountName, setAccountName] = useState("");
@@ -129,7 +131,7 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
               if (opening) setShowForm(true);
             },
           },
-          common.deposit,
+          common.income,
           common.transfer,
           common.more,
         ]}
@@ -424,11 +426,7 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
                       type="button"
                       disabled={isPending}
                       aria-label={`Delete ${acc.account_name}`}
-                      onClick={() =>
-                        startTransition(async () => {
-                          await deleteRecordAction("Debit_Accounts", acc.id);
-                        })
-                      }
+                      onClick={() => setPendingDelete(acc)}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border/70 bg-background/40 text-muted-foreground transition-colors hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-400 disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -439,6 +437,23 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
             );
           })}
         </div>
+      )}
+
+      {pendingDelete && (
+        <ConfirmDialog
+          open
+          title={`Delete "${pendingDelete.account_name}"?`}
+          description="This bank or wallet account will be removed. Linked transactions will remain in your history."
+          isPending={isPending}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            const target = pendingDelete;
+            startTransition(async () => {
+              await deleteRecordAction("Debit_Accounts", target.id);
+              setPendingDelete(null);
+            });
+          }}
+        />
       )}
     </div>
   );

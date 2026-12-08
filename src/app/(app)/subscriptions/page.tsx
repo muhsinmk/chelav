@@ -1,4 +1,3 @@
-import { AppShell } from "@/components/app-shell";
 import { SubscriptionsView } from "@/components/subscriptions-view";
 import { requirePageAuth } from "@/lib/auth";
 import { getSubscriptionsPageData } from "@/lib/data";
@@ -10,12 +9,10 @@ export default async function SubscriptionsPage() {
   const data = await getSubscriptionsPageData();
 
   return (
-    <AppShell creditCards={data.creditCards} debitAccounts={data.debitAccounts}>
-      <SubscriptionsView
-        subscriptions={data.subscriptions}
-        creditCards={data.creditCards}
-        debitAccounts={data.debitAccounts}
-      />
-    </AppShell>
+    <SubscriptionsView
+      subscriptions={data.subscriptions}
+      creditCards={data.creditCards}
+      debitAccounts={data.debitAccounts}
+    />
   );
 }

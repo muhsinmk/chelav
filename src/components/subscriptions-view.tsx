@@ -43,6 +43,8 @@ import {
   Select,
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
+import { ConfirmDialog } from "./ui/confirm-dialog";
+import { useShell } from "./shell-context";
 
 export function SubscriptionsView({
   subscriptions,
@@ -53,8 +55,13 @@ export function SubscriptionsView({
   creditCards: CreditCard[];
   debitAccounts: DebitAccount[];
 }) {
+  const { categories: shellCategories } = useShell();
+  const subscriptionCategories = shellCategories
+    .filter((c) => c.type === "EXPENSE")
+    .map((c) => c.name);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Subscription | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const [serviceName, setServiceName] = useState("");
@@ -187,11 +194,17 @@ export function SubscriptionsView({
               <div>
                 <FieldLabel>Category</FieldLabel>
                 <Input
+                  list="subscription-category-options"
                   placeholder="Software / Cloud"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   required
                 />
+                <datalist id="subscription-category-options">
+                  {subscriptionCategories.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
               </div>
               <div>
                 <FieldLabel>Amount</FieldLabel>
@@ -456,11 +469,7 @@ export function SubscriptionsView({
                       variant="ghost"
                       size="icon"
                       disabled={isPending}
-                      onClick={() =>
-                        startTransition(async () => {
-                          await deleteRecordAction("Subscriptions", sub.id);
-                        })
-                      }
+                      onClick={() => setPendingDelete(sub)}
                       title="Delete subscription"
                     >
                       <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -471,6 +480,23 @@ export function SubscriptionsView({
             );
           })}
         </div>
+      )}
+
+      {pendingDelete && (
+        <ConfirmDialog
+          open
+          title={`Delete "${pendingDelete.service_name}"?`}
+          description="This recurring subscription will be permanently deleted."
+          isPending={isPending}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            const target = pendingDelete;
+            startTransition(async () => {
+              await deleteRecordAction("Subscriptions", target.id);
+              setPendingDelete(null);
+            });
+          }}
+        />
       )}
     </div>
   );

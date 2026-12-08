@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { useTheme } from "next-themes";
@@ -31,6 +31,7 @@ import {
   Repeat,
   ShieldCheck,
   Sun,
+  Tags,
   Wallet,
   X,
 } from "lucide-react";
@@ -38,6 +39,7 @@ import { refreshDataAction } from "@/app/actions/finance";
 import { getCreditCardDueReminders } from "@/lib/finance-logic";
 import { cn, formatCurrency } from "@/lib/utils";
 import type {
+  CategoryItem,
   CreditCard,
   DebitAccount,
   TransactionType,
@@ -47,6 +49,7 @@ import { useBiometricSecurity } from "./biometric-lock";
 import { TransactionFormModal } from "./quick-add-modal";
 import { ShellContext } from "./shell-context";
 import { LogoMark } from "./ui/logo";
+import { getRouteSkeleton } from "./ui/page-skeletons";
 import { Button } from "./ui/primitives";
 
 const NAV_GROUPS = [
@@ -117,6 +120,12 @@ const NAV_GROUPS = [
         subtitle: "Period analytics, budgets & PDF",
         icon: BarChart3,
       },
+      {
+        href: "/categories",
+        label: "Category Master",
+        subtitle: "Manage expense, income & transfer groups",
+        icon: Tags,
+      },
     ],
   },
 ];
@@ -125,12 +134,26 @@ const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 const emptySubscribe = () => () => {};
 
+function LinkPendingHint({ active }: { active: boolean }) {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "ml-auto h-1.5 w-1.5 shrink-0 rounded-full transition-opacity duration-150",
+        active ? "bg-white/90" : "bg-brand-400",
+        pending ? "animate-ping opacity-100" : "opacity-0"
+      )}
+    />
+  );
+}
+
 function NavList({
   pathname,
   onNavigate,
 }: {
   pathname: string;
-  onNavigate: () => void;
+  onNavigate: (href: string) => void;
 }) {
   return (
     <nav aria-label="Sidebar navigation" className="space-y-3 px-2.5 py-2.5">
@@ -152,7 +175,7 @@ function NavList({
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={onNavigate}
+                onClick={() => onNavigate(item.href)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "group relative flex items-center gap-2.5 rounded-full px-3.5 py-2.5 text-[13px] font-medium transition-all",
@@ -168,6 +191,7 @@ function NavList({
                   )}
                 />
                 <span className="truncate">{item.label}</span>
+                <LinkPendingHint active={active} />
               </Link>
             );
           })}
@@ -182,7 +206,7 @@ function SidebarNavScroll({
   onNavigate,
 }: {
   pathname: string;
-  onNavigate: () => void;
+  onNavigate: (href: string) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -265,7 +289,13 @@ const BOTTOM_NAV = [
   { href: "/accounts", label: "Assets", icon: Wallet },
 ];
 
-function DueBell({ creditCards }: { creditCards: CreditCard[] }) {
+function DueBell({
+  creditCards,
+  onNavigate,
+}: {
+  creditCards: CreditCard[];
+  onNavigate?: (href: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -323,7 +353,10 @@ function DueBell({ creditCards }: { creditCards: CreditCard[] }) {
             )}
             <Link
               href="/cards"
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+                onNavigate?.("/cards");
+              }}
               className="mt-2 block text-xs font-medium text-brand-400"
             >
               Open cards
@@ -427,8 +460,8 @@ function SidebarUserFooter({
             onAfterAction?.();
             openSecurityModal();
           }}
-          title="Biometric App-Lock & Security"
-          aria-label="Biometric App-Lock & Security"
+          title="Security & Data Settings"
+          aria-label="Security & Data Settings"
         >
           <ShieldCheck className="h-3.5 w-3.5" />
           {biometricEnabled && (
@@ -454,10 +487,12 @@ export function AppShell({
   children,
   creditCards,
   debitAccounts,
+  categories,
 }: {
   children: React.ReactNode;
   creditCards: CreditCard[];
   debitAccounts: DebitAccount[];
+  categories: CategoryItem[];
 }) {
   const pathname = usePathname();
   const { data: session } = useSession();
@@ -470,18 +505,39 @@ export function AppShell({
   const isDark = mounted && resolvedTheme === "dark";
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickAdd, setQuickAdd] = useState<TransactionType | null>(null);
+  const [pendingNav, setPendingNav] = useState<{
+    href: string;
+    fromPathname: string;
+  } | null>(null);
   const [isRefreshing, startRefresh] = useTransition();
   const { enabled: biometricEnabled, openSecurityModal } =
     useBiometricSecurity();
 
-  const currentNav = ALL_NAV_ITEMS.find((i) => i.href === pathname);
+  const isNavigating = Boolean(
+    pendingNav &&
+    pendingNav.fromPathname === pathname &&
+    pendingNav.href !== pathname
+  );
+  const effectivePathname =
+    isNavigating && pendingNav ? pendingNav.href : pathname;
+
+  const handleNavigate = (href: string) => {
+    setMobileOpen(false);
+    if (href === pathname) {
+      setPendingNav(null);
+      return;
+    }
+    setPendingNav({ href, fromPathname: pathname });
+  };
+
+  const currentNav = ALL_NAV_ITEMS.find((i) => i.href === effectivePathname);
   const userEmail = session?.user?.email || "";
   const userInitial = (
     session?.user?.name?.[0] ||
     userEmail[0] ||
     "F"
   ).toUpperCase();
-  const isHome = pathname === "/";
+  const isHome = effectivePathname === "/";
   const openQuickAdd = (type: TransactionType = "EXPENSE") => setQuickAdd(type);
 
   const syncSheet = () =>
@@ -503,7 +559,11 @@ export function AppShell({
 
   return (
     <ShellContext.Provider
-      value={{ openQuickAdd, openMenu: () => setMobileOpen(true) }}
+      value={{
+        openQuickAdd,
+        openMenu: () => setMobileOpen(true),
+        categories,
+      }}
     >
       <div className="flex min-h-[100dvh]">
         <PwaRegistrar />
@@ -513,6 +573,7 @@ export function AppShell({
           <div className="flex h-20 shrink-0 items-center border-b border-border/60 px-5">
             <Link
               href="/"
+              onClick={() => handleNavigate("/")}
               className="group flex min-w-0 items-center gap-3 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <LogoMark className="h-10 w-10 shadow-md shadow-brand-600/20 transition-transform duration-200 group-hover:scale-[1.04]" />
@@ -528,8 +589,8 @@ export function AppShell({
           </div>
 
           <SidebarNavScroll
-            pathname={pathname}
-            onNavigate={() => setMobileOpen(false)}
+            pathname={effectivePathname}
+            onNavigate={handleNavigate}
           />
 
           <SidebarUserFooter
@@ -551,7 +612,7 @@ export function AppShell({
               <div className="flex h-16 shrink-0 items-center justify-between border-b border-border/70 px-4">
                 <Link
                   href="/"
-                  onClick={() => setMobileOpen(false)}
+                  onClick={() => handleNavigate("/")}
                   className="flex min-w-0 items-center gap-2.5"
                 >
                   <LogoMark className="h-9 w-9 shadow-sm shadow-brand-600/20" />
@@ -578,8 +639,8 @@ export function AppShell({
               </div>
 
               <SidebarNavScroll
-                pathname={pathname}
-                onNavigate={() => setMobileOpen(false)}
+                pathname={effectivePathname}
+                onNavigate={handleNavigate}
               />
 
               <SidebarUserFooter
@@ -643,7 +704,12 @@ export function AppShell({
                   className={cn("h-5 w-5", isRefreshing && "animate-spin")}
                 />
               </button>
-              {isHome && <DueBell creditCards={creditCards} />}
+              {isHome && (
+                <DueBell
+                  creditCards={creditCards}
+                  onNavigate={handleNavigate}
+                />
+              )}
             </div>
           </header>
 
@@ -699,13 +765,18 @@ export function AppShell({
               </Button>
               {themeButton}
               <div className="orb rounded-full">
-                <DueBell creditCards={creditCards} />
+                <DueBell
+                  creditCards={creditCards}
+                  onNavigate={handleNavigate}
+                />
               </div>
             </div>
           </header>
 
           <main className="mx-auto w-full max-w-[1440px] flex-1 pb-[calc(6.75rem+env(safe-area-inset-bottom))] pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] pt-2 sm:px-6 lg:px-8 lg:pb-12">
-            {children}
+            {isNavigating && pendingNav
+              ? getRouteSkeleton(pendingNav.href)
+              : children}
           </main>
         </div>
 
@@ -721,12 +792,13 @@ export function AppShell({
           className="fixed bottom-[max(0.625rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] z-40 mx-auto grid max-w-lg grid-cols-4 rounded-full border border-foreground/15 bg-card/95 p-1 shadow-[0_12px_40px_-8px_rgba(0,0,0,0.6)] backdrop-blur-2xl sm:inset-x-5 lg:hidden"
         >
           {BOTTOM_NAV.map((item) => {
-            const active = pathname === item.href;
+            const active = effectivePathname === item.href;
             const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={() => handleNavigate(item.href)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex h-[52px] flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold transition-colors",

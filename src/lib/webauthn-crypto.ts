@@ -67,28 +67,41 @@ export function normalizeIdleTimeoutMinutes(
   return 5;
 }
 
+function parseOrigin(raw: string | undefined | null): string | null {
+  if (!raw?.trim()) return null;
+  try {
+    return new URL(raw.trim()).origin;
+  } catch {
+    return null;
+  }
+}
+
 export function resolveWebAuthnRpConfig(
   requestOrigin?: string | null
 ): WebAuthnRpConfig {
-  const configuredOriginsRaw =
-    process.env.RP_ORIGIN?.trim() ||
-    process.env.NEXTAUTH_URL?.trim() ||
-    (process.env.VERCEL_URL?.trim()
-      ? `https://${process.env.VERCEL_URL.trim()}`
-      : "");
-
-  const configuredOrigins = configuredOriginsRaw
+  const explicitRpOrigin = process.env.RP_ORIGIN?.trim() || "";
+  const explicitOrigins = explicitRpOrigin
     .split(",")
-    .map((o) => o.trim())
-    .filter(Boolean)
-    .map((o) => {
-      try {
-        return new URL(o).origin;
-      } catch {
-        return null;
-      }
-    })
+    .map((o) => parseOrigin(o))
     .filter((o): o is string => Boolean(o));
+
+  const envDeploymentOrigins = [
+    process.env.NEXTAUTH_URL?.trim(),
+    process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`
+      : "",
+    process.env.VERCEL_URL?.trim()
+      ? `https://${process.env.VERCEL_URL.trim()}`
+      : "",
+    process.env.VERCEL_BRANCH_URL?.trim()
+      ? `https://${process.env.VERCEL_BRANCH_URL.trim()}`
+      : "",
+  ]
+    .map((o) => parseOrigin(o))
+    .filter((o): o is string => Boolean(o));
+
+  const configuredOrigins =
+    explicitOrigins.length > 0 ? explicitOrigins : envDeploymentOrigins;
 
   const fallbackOrigin = "http://localhost:3000";
   const primaryOrigin = configuredOrigins[0] || fallbackOrigin;
@@ -97,19 +110,42 @@ export function resolveWebAuthnRpConfig(
     configuredOrigins.length > 0 ? configuredOrigins : [fallbackOrigin]
   );
 
-  // Allow localhost / 127.0.0.1 in non-production dev when hitting a different local port
-  if (requestOrigin && process.env.NODE_ENV !== "production") {
+  const explicitRpId = process.env.RP_ID?.trim() || "";
+  let rpID = explicitRpId;
+
+  const parsedRequestOrigin = (() => {
+    if (!requestOrigin?.trim()) return null;
     try {
-      const parsed = new URL(requestOrigin);
-      if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
-        expectedOrigins.add(parsed.origin);
-      }
+      return new URL(requestOrigin.trim());
     } catch {
-      // Ignore malformed request origin
+      return null;
     }
+  })();
+
+  const isLocalRequest = Boolean(
+    parsedRequestOrigin &&
+    process.env.NODE_ENV !== "production" &&
+    (parsedRequestOrigin.hostname === "localhost" ||
+      parsedRequestOrigin.hostname === "127.0.0.1")
+  );
+
+  if (isLocalRequest && parsedRequestOrigin) {
+    expectedOrigins.add(parsedRequestOrigin.origin);
+    // In local dev, .env.local often points NEXTAUTH_URL to production; use localhost as rpID
+    // unless RP_ID is explicitly overridden so WebAuthn doesn't throw SecurityError.
+    if (!explicitRpId) {
+      rpID = parsedRequestOrigin.hostname;
+    }
+  } else if (
+    parsedRequestOrigin &&
+    !explicitRpOrigin &&
+    !explicitRpId &&
+    envDeploymentOrigins.includes(parsedRequestOrigin.origin)
+  ) {
+    // Allow matching trusted Vercel deployment/preview URLs dynamically when RP_ID is not pinned
+    rpID = parsedRequestOrigin.hostname;
   }
 
-  let rpID = process.env.RP_ID?.trim();
   if (!rpID) {
     try {
       rpID = new URL(primaryOrigin).hostname;
