@@ -1,3 +1,4 @@
+import dynamicImport from "next/dynamic";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -6,7 +7,6 @@ import {
   Wallet,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { DashboardCharts } from "@/components/dashboard-charts";
 import {
   BalanceHero,
   CardActions,
@@ -15,14 +15,25 @@ import {
 } from "@/components/home/home-hero";
 import { InsightsPanel } from "@/components/home/insights-panel";
 import { RecentTransactions } from "@/components/home/recent-transactions";
-import { Card } from "@/components/ui/primitives";
+import { Card, Skeleton } from "@/components/ui/primitives";
+
+const DashboardCharts = dynamicImport(
+  () => import("@/components/dashboard-charts").then((m) => m.DashboardCharts),
+  {
+    loading: () => (
+      <Card className="rounded-[24px] p-5">
+        <Skeleton className="h-56 w-full" />
+      </Card>
+    ),
+  }
+);
 import { requirePageAuth } from "@/lib/auth";
 import {
   computeMonthlyBudgetProgress,
   getPrimaryCreditCard,
   getUpcomingBillsNext7Days,
 } from "@/lib/finance-logic";
-import { getFinanceSnapshot } from "@/lib/sheets";
+import { getFinanceSnapshot } from "@/lib/data";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useOptimistic, useState, useTransition } from "react";
 import {
   Download,
   Pencil,
@@ -54,6 +54,11 @@ export function TransactionsView({
   } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [optimisticTransactions, removeOptimisticTx] = useOptimistic(
+    transactions,
+    (state: Transaction[], deletedId: string) =>
+      state.filter((t) => t.id !== deletedId)
+  );
 
   const cardById = useMemo(
     () => new Map(creditCards.map((c) => [c.id, c])),
@@ -90,15 +95,15 @@ export function TransactionsView({
 
   const categories = useMemo(() => {
     const set = new Set<string>();
-    for (const t of transactions) {
+    for (const t of optimisticTransactions) {
       if (t.category) set.add(t.category);
     }
     return Array.from(set).sort();
-  }, [transactions]);
+  }, [optimisticTransactions]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return [...transactions]
+    return [...optimisticTransactions]
       .sort((a, b) => b.date.localeCompare(a.date))
       .filter((t) => {
         if (typeFilter !== "ALL" && t.type !== typeFilter) return false;
@@ -112,7 +117,7 @@ export function TransactionsView({
           t.account_name.toLowerCase().includes(q)
         );
       });
-  }, [transactions, query, typeFilter, categoryFilter]);
+  }, [optimisticTransactions, query, typeFilter, categoryFilter]);
 
   const totals = useMemo(() => {
     let inflow = 0;
@@ -282,6 +287,7 @@ export function TransactionsView({
                           disabled={isPending}
                           onClick={() =>
                             startTransition(async () => {
+                              removeOptimisticTx(tx.id);
                               await deleteRecordAction("Transactions", tx.id);
                             })
                           }
@@ -407,6 +413,7 @@ export function TransactionsView({
                           disabled={isPending}
                           onClick={() =>
                             startTransition(async () => {
+                              removeOptimisticTx(tx.id);
                               await deleteRecordAction("Transactions", tx.id);
                             })
                           }

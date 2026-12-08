@@ -1,13 +1,13 @@
 import { AppShell } from "@/components/app-shell";
 import { ReportsView } from "@/components/reports-view";
 import { requirePageAuth } from "@/lib/auth";
-import { getFinanceSnapshot } from "@/lib/sheets";
+import { getReportsPageData } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
 export default async function ReportsPage() {
   await requirePageAuth();
-  const snapshot = await getFinanceSnapshot();
+  const snapshot = await getReportsPageData();
 
   return (
     <AppShell

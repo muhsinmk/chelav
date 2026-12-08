@@ -1,0 +1,632 @@
+import "server-only";
+import { and, desc, eq } from "drizzle-orm";
+import {
+  budgets,
+  creditCards,
+  db,
+  debitAccounts,
+  debts,
+  loansEmis,
+  rewardsCashback,
+  securitySettings,
+  subscriptions,
+  transactions,
+  webauthnCredentials,
+} from "@/db";
+import { requireUserEmail } from "@/lib/auth";
+import {
+  decodePublicKeyHex,
+  encodePublicKeyHex,
+  normalizeIdleTimeoutMinutes,
+  type IdleTimeoutMinutes,
+} from "@/lib/webauthn-crypto";
+import type {
+  Budget,
+  CardNetwork,
+  CreditCard,
+  DebitAccount,
+  DebtRecord,
+  FinanceSnapshot,
+  LoanEmi,
+  PaymentMode,
+  RewardCashback,
+  Subscription,
+  Transaction,
+  TransactionType,
+} from "@/types/finance";
+
+export const RECORD_TABLES = {
+  TRANSACTIONS: "Transactions",
+  CREDIT_CARDS: "Credit_Cards",
+  DEBIT_ACCOUNTS: "Debit_Accounts",
+  LOANS_EMIS: "Loans_EMIs",
+  DEBTS: "Debts",
+  SUBSCRIPTIONS: "Subscriptions",
+  REWARDS_CASHBACK: "Rewards_Cashback",
+  BUDGETS: "Budgets",
+} as const;
+
+async function fetchTransactions(userEmail: string): Promise<Transaction[]> {
+  const rows = await db
+    .select()
+    .from(transactions)
+    .where(eq(transactions.userEmail, userEmail))
+    .orderBy(desc(transactions.date), desc(transactions.createdAt));
+
+  return rows.map((r) => ({
+    id: r.id,
+    date: r.date,
+    type: r.type as TransactionType,
+    category: r.category,
+    amount: r.amount,
+    base_rent_amount: r.baseRentAmount,
+    platform_fee: r.platformFee,
+    bank_fee_gst: r.bankFeeGst,
+    payment_mode: r.paymentMode as PaymentMode,
+    account_id: r.accountId,
+    account_name: r.accountName,
+    tags: r.tags,
+    notes: r.notes,
+    created_at: r.createdAt,
+    to_account_id: r.toAccountId,
+    to_account_name: r.toAccountName,
+  }));
+}
+
+async function fetchCreditCards(userEmail: string): Promise<CreditCard[]> {
+  const rows = await db
+    .select()
+    .from(creditCards)
+    .where(eq(creditCards.userEmail, userEmail));
+
+  return rows.map((r) => ({
+    id: r.id,
+    card_name: r.cardName,
+    issuer: r.issuer,
+    last4: r.last4,
+    credit_limit: r.creditLimit,
+    used_amount: Math.max(0, r.usedAmount),
+    available_balance: Math.max(0, r.availableBalance),
+    statement_date: r.statementDate,
+    due_date: r.dueDate,
+    reward_rate_pct: r.rewardRatePct,
+    status: r.status as CreditCard["status"],
+    updated_at: r.updatedAt,
+    logo_key: r.logoKey || undefined,
+    is_primary: r.isPrimary,
+    card_network: (r.cardNetwork || undefined) as CardNetwork | undefined,
+  }));
+}
+
+async function fetchDebitAccounts(userEmail: string): Promise<DebitAccount[]> {
+  const rows = await db
+    .select()
+    .from(debitAccounts)
+    .where(eq(debitAccounts.userEmail, userEmail));
+
+  return rows.map((r) => ({
+    id: r.id,
+    account_name: r.accountName,
+    bank_name: r.bankName,
+    account_type: r.accountType as DebitAccount["account_type"],
+    last4: r.last4,
+    current_balance: r.currentBalance,
+    total_inflow: Math.max(0, r.totalInflow),
+    total_outflow: Math.max(0, r.totalOutflow),
+    updated_at: r.updatedAt,
+    logo_key: r.logoKey || undefined,
+    is_primary: r.isPrimary,
+  }));
+}
+
+async function fetchLoans(userEmail: string): Promise<LoanEmi[]> {
+  const rows = await db
+    .select()
+    .from(loansEmis)
+    .where(eq(loansEmis.userEmail, userEmail));
+
+  return rows.map((r) => ({
+    id: r.id,
+    loan_name: r.loanName,
+    lender: r.lender,
+    loan_type: r.loanType as LoanEmi["loan_type"],
+    linked_card_id: r.linkedCardId,
+    principal_amount: r.principalAmount,
+    interest_rate_pct: r.interestRatePct,
+    tenure_months: r.tenureMonths,
+    monthly_emi: r.monthlyEmi,
+    paid_installments: r.paidInstallments,
+    remaining_installments: r.remainingInstallments,
+    next_emi_date: r.nextEmiDate,
+    status: r.status as LoanEmi["status"],
+  }));
+}
+
+async function fetchDebts(userEmail: string): Promise<DebtRecord[]> {
+  const rows = await db
+    .select()
+    .from(debts)
+    .where(eq(debts.userEmail, userEmail));
+
+  return rows.map((r) => ({
+    id: r.id,
+    person_name: r.personName,
+    direction: r.direction as DebtRecord["direction"],
+    total_amount: r.totalAmount,
+    settled_amount: r.settledAmount,
+    remaining_amount: Math.max(0, r.remainingAmount),
+    due_date: r.dueDate,
+    status: r.status as DebtRecord["status"],
+    notes: r.notes,
+    updated_at: r.updatedAt,
+  }));
+}
+
+async function fetchSubscriptions(userEmail: string): Promise<Subscription[]> {
+  const rows = await db
+    .select()
+    .from(subscriptions)
+    .where(eq(subscriptions.userEmail, userEmail));
+
+  return rows.map((r) => ({
+    id: r.id,
+    service_name: r.serviceName,
+    category: r.category,
+    amount: r.amount,
+    billing_cycle: r.billingCycle as Subscription["billing_cycle"],
+    payment_mode: r.paymentMode as PaymentMode,
+    account_id: r.accountId,
+    next_renewal_date: r.nextRenewalDate,
+    auto_debit: r.autoDebit,
+    status: r.status as Subscription["status"],
+  }));
+}
+
+async function fetchRewards(userEmail: string): Promise<RewardCashback[]> {
+  const rows = await db
+    .select()
+    .from(rewardsCashback)
+    .where(eq(rewardsCashback.userEmail, userEmail))
+    .orderBy(desc(rewardsCashback.date));
+
+  return rows.map((r) => ({
+    id: r.id,
+    date: r.date,
+    reward_type: r.rewardType as RewardCashback["reward_type"],
+    source_brand: r.sourceBrand,
+    transaction_id: r.transactionId,
+    card_id: r.cardId,
+    gross_spend: r.grossSpend,
+    reward_value: r.rewardValue,
+    net_effective_spend: Math.max(0, r.netEffectiveSpend),
+    gift_card_balance: Math.max(0, r.giftCardBalance),
+    expiry_date: r.expiryDate,
+    status: r.status as RewardCashback["status"],
+    notes: r.notes,
+  }));
+}
+
+async function fetchBudgets(userEmail: string): Promise<Budget[]> {
+  const rows = await db
+    .select()
+    .from(budgets)
+    .where(eq(budgets.userEmail, userEmail));
+
+  return rows.map((r) => ({
+    id: r.id,
+    category: r.category,
+    monthly_limit: r.monthlyLimit,
+    updated_at: r.updatedAt,
+  }));
+}
+
+export async function getFinanceSnapshot(): Promise<FinanceSnapshot> {
+  const userEmail = await requireUserEmail();
+
+  const [
+    txList,
+    cardList,
+    accountList,
+    loanList,
+    debtList,
+    subList,
+    rewardList,
+    budgetList,
+  ] = await Promise.all([
+    fetchTransactions(userEmail),
+    fetchCreditCards(userEmail),
+    fetchDebitAccounts(userEmail),
+    fetchLoans(userEmail),
+    fetchDebts(userEmail),
+    fetchSubscriptions(userEmail),
+    fetchRewards(userEmail),
+    fetchBudgets(userEmail),
+  ]);
+
+  return {
+    transactions: txList,
+    creditCards: cardList,
+    debitAccounts: accountList,
+    loans: loanList,
+    debts: debtList,
+    subscriptions: subList,
+    rewards: rewardList,
+    budgets: budgetList,
+  };
+}
+
+export async function getCardsAndAccountsData(): Promise<{
+  creditCards: CreditCard[];
+  debitAccounts: DebitAccount[];
+}> {
+  const userEmail = await requireUserEmail();
+  const [cardList, accountList] = await Promise.all([
+    fetchCreditCards(userEmail),
+    fetchDebitAccounts(userEmail),
+  ]);
+  return { creditCards: cardList, debitAccounts: accountList };
+}
+
+export async function getTransactionsPageData(): Promise<{
+  transactions: Transaction[];
+  creditCards: CreditCard[];
+  debitAccounts: DebitAccount[];
+}> {
+  const userEmail = await requireUserEmail();
+  const [txList, cardList, accountList] = await Promise.all([
+    fetchTransactions(userEmail),
+    fetchCreditCards(userEmail),
+    fetchDebitAccounts(userEmail),
+  ]);
+  return {
+    transactions: txList,
+    creditCards: cardList,
+    debitAccounts: accountList,
+  };
+}
+
+export async function getLoansPageData(): Promise<{
+  loans: LoanEmi[];
+  creditCards: CreditCard[];
+  debitAccounts: DebitAccount[];
+}> {
+  const userEmail = await requireUserEmail();
+  const [loanList, cardList, accountList] = await Promise.all([
+    fetchLoans(userEmail),
+    fetchCreditCards(userEmail),
+    fetchDebitAccounts(userEmail),
+  ]);
+  return {
+    loans: loanList,
+    creditCards: cardList,
+    debitAccounts: accountList,
+  };
+}
+
+export async function getDebtsPageData(): Promise<{
+  debts: DebtRecord[];
+  creditCards: CreditCard[];
+  debitAccounts: DebitAccount[];
+}> {
+  const userEmail = await requireUserEmail();
+  const [debtList, cardList, accountList] = await Promise.all([
+    fetchDebts(userEmail),
+    fetchCreditCards(userEmail),
+    fetchDebitAccounts(userEmail),
+  ]);
+  return {
+    debts: debtList,
+    creditCards: cardList,
+    debitAccounts: accountList,
+  };
+}
+
+export async function getSubscriptionsPageData(): Promise<{
+  subscriptions: Subscription[];
+  creditCards: CreditCard[];
+  debitAccounts: DebitAccount[];
+}> {
+  const userEmail = await requireUserEmail();
+  const [subList, cardList, accountList] = await Promise.all([
+    fetchSubscriptions(userEmail),
+    fetchCreditCards(userEmail),
+    fetchDebitAccounts(userEmail),
+  ]);
+  return {
+    subscriptions: subList,
+    creditCards: cardList,
+    debitAccounts: accountList,
+  };
+}
+
+export async function getRewardsPageData(): Promise<{
+  rewards: RewardCashback[];
+  transactions: Transaction[];
+  creditCards: CreditCard[];
+  debitAccounts: DebitAccount[];
+}> {
+  const userEmail = await requireUserEmail();
+  const [rewardList, txList, cardList, accountList] = await Promise.all([
+    fetchRewards(userEmail),
+    fetchTransactions(userEmail),
+    fetchCreditCards(userEmail),
+    fetchDebitAccounts(userEmail),
+  ]);
+  return {
+    rewards: rewardList,
+    transactions: txList,
+    creditCards: cardList,
+    debitAccounts: accountList,
+  };
+}
+
+export async function getReportsPageData(): Promise<FinanceSnapshot> {
+  const userEmail = await requireUserEmail();
+  const [txList, cardList, accountList, rewardList, budgetList] =
+    await Promise.all([
+      fetchTransactions(userEmail),
+      fetchCreditCards(userEmail),
+      fetchDebitAccounts(userEmail),
+      fetchRewards(userEmail),
+      fetchBudgets(userEmail),
+    ]);
+
+  return {
+    transactions: txList,
+    creditCards: cardList,
+    debitAccounts: accountList,
+    loans: [],
+    debts: [],
+    subscriptions: [],
+    rewards: rewardList,
+    budgets: budgetList,
+  };
+}
+
+export interface StoredWebAuthnCredential {
+  id: string;
+  user_email: string;
+  credential_id: string;
+  public_key: Uint8Array<ArrayBuffer>;
+  counter: number;
+  transports: string[];
+  device_name: string;
+  created_at: string;
+}
+
+export interface UserSecuritySettings {
+  id: string;
+  user_email: string;
+  biometric_enabled: boolean;
+  idle_timeout_minutes: IdleTimeoutMinutes;
+  updated_at: string;
+}
+
+export interface UserWebAuthnState {
+  credentials: StoredWebAuthnCredential[];
+  settings: UserSecuritySettings;
+}
+
+function parseTransportsCell(raw: string): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((t): t is string => typeof t === "string")
+      : [];
+  } catch {
+    return raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+}
+
+export async function getWebAuthnStateForUser(
+  userEmail: string
+): Promise<UserWebAuthnState> {
+  const authedEmail = await requireUserEmail();
+  const normalizedEmail = userEmail.trim().toLowerCase();
+  if (authedEmail !== normalizedEmail) {
+    throw new Error("UNAUTHORIZED");
+  }
+
+  const [credRows, settingRows] = await Promise.all([
+    db
+      .select()
+      .from(webauthnCredentials)
+      .where(eq(webauthnCredentials.userEmail, normalizedEmail)),
+    db
+      .select()
+      .from(securitySettings)
+      .where(eq(securitySettings.userEmail, normalizedEmail)),
+  ]);
+
+  const credentials: StoredWebAuthnCredential[] = credRows.map((r) => ({
+    id: r.id,
+    user_email: r.userEmail,
+    credential_id: r.credentialId,
+    public_key: decodePublicKeyHex(r.publicKey),
+    counter: r.counter,
+    transports: parseTransportsCell(r.transports),
+    device_name: r.deviceName,
+    created_at: r.createdAt,
+  }));
+
+  const existing = settingRows[0];
+  const settings: UserSecuritySettings = existing
+    ? {
+        id: existing.id,
+        user_email: existing.userEmail,
+        biometric_enabled: existing.biometricEnabled,
+        idle_timeout_minutes: normalizeIdleTimeoutMinutes(
+          existing.idleTimeoutMinutes
+        ),
+        updated_at: existing.updatedAt,
+      }
+    : {
+        id: normalizedEmail,
+        user_email: normalizedEmail,
+        biometric_enabled: false,
+        idle_timeout_minutes: 5,
+        updated_at: "",
+      };
+
+  return { credentials, settings };
+}
+
+export async function saveWebAuthnCredential(input: {
+  id: string;
+  userEmail: string;
+  credentialId: string;
+  publicKey: Uint8Array;
+  counter: number;
+  transports: string[];
+  deviceName: string;
+  createdAt: string;
+}): Promise<void> {
+  const authedEmail = await requireUserEmail();
+  const normalizedEmail = input.userEmail.trim().toLowerCase();
+  if (authedEmail !== normalizedEmail) {
+    throw new Error("UNAUTHORIZED");
+  }
+
+  await db.insert(webauthnCredentials).values({
+    id: input.id,
+    userEmail: normalizedEmail,
+    credentialId: input.credentialId,
+    publicKey: encodePublicKeyHex(input.publicKey),
+    counter: input.counter,
+    transports: JSON.stringify(input.transports),
+    deviceName: input.deviceName,
+    createdAt: input.createdAt,
+  });
+}
+
+export async function updateWebAuthnCredentialCounter(
+  credential: StoredWebAuthnCredential,
+  newCounter: number
+): Promise<void> {
+  const authedEmail = await requireUserEmail();
+  const normalizedEmail = credential.user_email.trim().toLowerCase();
+  if (authedEmail !== normalizedEmail) {
+    throw new Error("UNAUTHORIZED");
+  }
+
+  await db
+    .update(webauthnCredentials)
+    .set({ counter: newCounter })
+    .where(
+      and(
+        eq(webauthnCredentials.id, credential.id),
+        eq(webauthnCredentials.userEmail, normalizedEmail)
+      )
+    );
+}
+
+export async function deleteWebAuthnCredentialForUser(
+  id: string,
+  userEmail: string
+): Promise<{ deleted: boolean; remainingCount: number }> {
+  const authedEmail = await requireUserEmail();
+  const normalizedEmail = userEmail.trim().toLowerCase();
+  if (authedEmail !== normalizedEmail) {
+    throw new Error("UNAUTHORIZED");
+  }
+
+  const deletedRows = await db
+    .delete(webauthnCredentials)
+    .where(
+      and(
+        eq(webauthnCredentials.id, id),
+        eq(webauthnCredentials.userEmail, normalizedEmail)
+      )
+    )
+    .returning({ id: webauthnCredentials.id });
+
+  if (deletedRows.length === 0) {
+    const existing = await db
+      .select({ id: webauthnCredentials.id })
+      .from(webauthnCredentials)
+      .where(eq(webauthnCredentials.userEmail, normalizedEmail));
+    return { deleted: false, remainingCount: existing.length };
+  }
+
+  const remaining = await db
+    .select({ id: webauthnCredentials.id })
+    .from(webauthnCredentials)
+    .where(eq(webauthnCredentials.userEmail, normalizedEmail));
+
+  if (remaining.length === 0) {
+    await db
+      .update(securitySettings)
+      .set({
+        biometricEnabled: false,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(securitySettings.userEmail, normalizedEmail));
+  }
+
+  return { deleted: true, remainingCount: remaining.length };
+}
+
+export async function upsertUserSecuritySettings(input: {
+  userEmail: string;
+  biometricEnabled: boolean;
+  idleTimeoutMinutes: IdleTimeoutMinutes;
+}): Promise<UserSecuritySettings> {
+  const authedEmail = await requireUserEmail();
+  const normalizedEmail = input.userEmail.trim().toLowerCase();
+  if (authedEmail !== normalizedEmail) {
+    throw new Error("UNAUTHORIZED");
+  }
+
+  const updatedAt = new Date().toISOString();
+  const idleTimeoutMinutes = normalizeIdleTimeoutMinutes(
+    input.idleTimeoutMinutes
+  );
+
+  const existing = await db
+    .select()
+    .from(securitySettings)
+    .where(eq(securitySettings.userEmail, normalizedEmail));
+
+  if (existing.length > 0) {
+    await db
+      .update(securitySettings)
+      .set({
+        biometricEnabled: input.biometricEnabled,
+        idleTimeoutMinutes,
+        updatedAt,
+      })
+      .where(
+        and(
+          eq(securitySettings.id, existing[0].id),
+          eq(securitySettings.userEmail, normalizedEmail)
+        )
+      );
+    return {
+      id: existing[0].id,
+      user_email: normalizedEmail,
+      biometric_enabled: input.biometricEnabled,
+      idle_timeout_minutes: idleTimeoutMinutes,
+      updated_at: updatedAt,
+    };
+  }
+
+  await db.insert(securitySettings).values({
+    id: normalizedEmail,
+    userEmail: normalizedEmail,
+    biometricEnabled: input.biometricEnabled,
+    idleTimeoutMinutes,
+    updatedAt,
+  });
+
+  return {
+    id: normalizedEmail,
+    user_email: normalizedEmail,
+    biometric_enabled: input.biometricEnabled,
+    idle_timeout_minutes: idleTimeoutMinutes,
+    updated_at: updatedAt,
+  };
+}

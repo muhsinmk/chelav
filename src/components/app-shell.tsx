@@ -17,6 +17,7 @@ import {
   BarChart3,
   CreditCard as CardIcon,
   Bell,
+  Database,
   Gift,
   Handshake,
   House,
@@ -28,6 +29,7 @@ import {
   Plus,
   RefreshCw,
   Repeat,
+  ShieldCheck,
   Sun,
   Wallet,
   X,
@@ -41,6 +43,7 @@ import type {
   TransactionType,
 } from "@/types/finance";
 import { InstallAppButton, OfflineBanner, PwaRegistrar } from "./pwa-register";
+import { useBiometricSecurity } from "./biometric-lock";
 import { TransactionFormModal } from "./quick-add-modal";
 import { ShellContext } from "./shell-context";
 import { LogoMark } from "./ui/logo";
@@ -376,13 +379,18 @@ function SidebarUserFooter({
   email,
   initial,
   mobile = false,
+  onAfterAction,
 }: {
   image?: string | null;
   name?: string | null;
   email: string;
   initial: string;
   mobile?: boolean;
+  onAfterAction?: () => void;
 }) {
+  const { enabled: biometricEnabled, openSecurityModal } =
+    useBiometricSecurity();
+
   return (
     <div
       className={cn(
@@ -390,7 +398,7 @@ function SidebarUserFooter({
         mobile && "pb-[calc(0.625rem+env(safe-area-inset-bottom))]"
       )}
     >
-      <div className="glass flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-2">
+      <div className="glass flex items-center gap-1.5 rounded-full py-1.5 pl-1.5 pr-2">
         <ProfileAvatar
           image={image}
           name={name}
@@ -408,6 +416,25 @@ function SidebarUserFooter({
           )}
         </div>
         <InstallAppButton compact />
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(
+            "relative h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground",
+            biometricEnabled && "text-emerald-500 hover:text-emerald-400"
+          )}
+          onClick={() => {
+            onAfterAction?.();
+            openSecurityModal();
+          }}
+          title="Biometric App-Lock & Security"
+          aria-label="Biometric App-Lock & Security"
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          {biometricEnabled && (
+            <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          )}
+        </Button>
         <Button
           variant="ghost"
           size="icon"
@@ -444,6 +471,8 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickAdd, setQuickAdd] = useState<TransactionType | null>(null);
   const [isRefreshing, startRefresh] = useTransition();
+  const { enabled: biometricEnabled, openSecurityModal } =
+    useBiometricSecurity();
 
   const currentNav = ALL_NAV_ITEMS.find((i) => i.href === pathname);
   const userEmail = session?.user?.email || "";
@@ -559,6 +588,7 @@ export function AppShell({
                 email={userEmail}
                 initial={userInitial}
                 mobile
+                onAfterAction={() => setMobileOpen(false)}
               />
             </aside>
           </div>
@@ -606,7 +636,7 @@ export function AppShell({
                 type="button"
                 disabled={isRefreshing}
                 onClick={syncSheet}
-                aria-label="Sync Google Sheet"
+                aria-label="Refresh ledger"
                 className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-accent/60 disabled:opacity-60"
               >
                 <RefreshCw
@@ -630,21 +660,42 @@ export function AppShell({
               )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                <Database className="h-3 w-3" />
+                <span>Neon DB</span>
+              </span>
               <Button
                 variant="outline"
                 size="sm"
                 disabled={isRefreshing}
                 onClick={syncSheet}
-                title="Refresh data from Google Sheets"
+                title="Refresh data from Neon DB"
               >
                 <RefreshCw
                   className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")}
                 />
-                <span>{isRefreshing ? "Syncing..." : "Sync Sheet"}</span>
+                <span>{isRefreshing ? "Refreshing..." : "Refresh"}</span>
               </Button>
               <Button size="sm" onClick={() => openQuickAdd()}>
                 <Plus className="h-4 w-4" />
                 <span>Add Transaction</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={openSecurityModal}
+                aria-label="Biometric App-Lock & Security"
+                title="Biometric App-Lock & Security"
+                className={cn(
+                  "relative",
+                  biometricEnabled &&
+                    "border-emerald-500/40 text-emerald-500 hover:text-emerald-400"
+                )}
+              >
+                <ShieldCheck className="h-4 w-4" />
+                {biometricEnabled && (
+                  <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                )}
               </Button>
               {themeButton}
               <div className="orb rounded-full">

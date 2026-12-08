@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { Building2, Calculator, CreditCard as CardIcon, X } from "lucide-react";
 import {
   addTransactionAction,
@@ -82,6 +82,10 @@ export function TransactionFormModal({
   const secondaryDebitId =
     getSecondaryDebitAccount(debitAccounts, primaryDebitId)?.id || "";
   const [saved, setSaved] = useState<SavedSummary | null>(null);
+  const [optimisticSaved, setOptimisticSaved] = useOptimistic<
+    SavedSummary | null,
+    SavedSummary | null
+  >(saved, (_prev, next) => next);
 
   const [type, setType] = useState<TransactionType>(defaultType);
   const [date, setDate] = useState(initialTx?.date || todayISO());
@@ -119,10 +123,10 @@ export function TransactionFormModal({
   const [notes, setNotes] = useState(initialTx?.notes || "");
 
   if (!open) return null;
-  if (saved) {
+  if (optimisticSaved) {
     return (
       <TransactionSuccess
-        summary={saved}
+        summary={optimisticSaved}
         onClose={() => {
           setSaved(null);
           onClose();
@@ -214,18 +218,17 @@ export function TransactionFormModal({
       try {
         if (initialTx) {
           await updateTransactionAction(initialTx.id, payload);
-        } else {
-          await addTransactionAction(payload);
-        }
-        if (initialTx) {
           onClose();
         } else {
-          setSaved({
+          const summary: SavedSummary = {
             type: payload.type,
             amount: payload.amount,
             category: payload.category,
             date: payload.date,
-          });
+          };
+          setOptimisticSaved(summary);
+          await addTransactionAction(payload);
+          setSaved(summary);
         }
       } catch (err) {
         setError(
@@ -244,7 +247,7 @@ export function TransactionFormModal({
               {initialTx ? "Edit Transaction" : "Quick Add Transaction"}
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Synced directly to Google Sheets & updates linked balances
+              Saved to Neon Postgres &amp; updates linked balances
             </p>
           </div>
           <button
@@ -566,7 +569,7 @@ export function TransactionFormModal({
             </Button>
             <Button type="submit" disabled={isPending}>
               {isPending
-                ? "Saving to Sheets..."
+                ? "Saving..."
                 : initialTx
                   ? "Update Transaction"
                   : "Save Transaction"}

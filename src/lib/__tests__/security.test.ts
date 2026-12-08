@@ -6,22 +6,21 @@ import {
 } from "@/lib/auth-utils";
 
 describe("security helpers", () => {
-  it("enforces strict single-user email whitelist (fail-closed)", () => {
-    expect(isAuthorizedEmail("owner@gmail.com", "owner@gmail.com")).toBe(true);
-    expect(isAuthorizedEmail("  OWNER@Gmail.com ", "owner@gmail.com ")).toBe(
-      true
-    );
+  it("enforces optional comma-separated ALLOWED_EMAILS whitelist and multi-user open mode", () => {
+    // Open multi-user mode when ALLOWED_EMAILS is unset or empty
+    expect(isAuthorizedEmail("anyone@gmail.com", undefined)).toBe(true);
+    expect(isAuthorizedEmail("anyone@gmail.com", "   ")).toBe(true);
+    expect(isAuthorizedEmail("", undefined)).toBe(false);
+    expect(isAuthorizedEmail(null, undefined)).toBe(false);
 
-    expect(isAuthorizedEmail("attacker@gmail.com", "owner@gmail.com")).toBe(
-      false
-    );
-    expect(
-      isAuthorizedEmail("owner@gmail.com.evil.com", "owner@gmail.com")
-    ).toBe(false);
-    expect(isAuthorizedEmail("", "owner@gmail.com")).toBe(false);
-    expect(isAuthorizedEmail(null, "owner@gmail.com")).toBe(false);
-    expect(isAuthorizedEmail("owner@gmail.com", "")).toBe(false);
-    expect(isAuthorizedEmail("owner@gmail.com", undefined)).toBe(false);
+    // Whitelist mode when ALLOWED_EMAILS is configured
+    const list = "owner@gmail.com, partner@gmail.com ";
+    expect(isAuthorizedEmail("owner@gmail.com", list)).toBe(true);
+    expect(isAuthorizedEmail("  PARTNER@Gmail.com ", list)).toBe(true);
+    expect(isAuthorizedEmail("attacker@gmail.com", list)).toBe(false);
+    expect(isAuthorizedEmail("owner@gmail.com.evil.com", list)).toBe(false);
+    expect(isAuthorizedEmail("", list)).toBe(false);
+    expect(isAuthorizedEmail(null, list)).toBe(false);
   });
 
   it("rejects missing or weak auth secrets", () => {

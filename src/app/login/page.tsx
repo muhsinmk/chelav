@@ -3,7 +3,13 @@
 import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowRight, Lock, ShieldCheck, Sheet, Smartphone } from "lucide-react";
+import {
+  ArrowRight,
+  Database,
+  Lock,
+  ShieldCheck,
+  Smartphone,
+} from "lucide-react";
 import { InstallAppButton, PwaRegistrar } from "@/components/pwa-register";
 import { LogoGlyph } from "@/components/ui/logo";
 
@@ -71,17 +77,17 @@ function LoginContent() {
 
           <p className="mt-4 hidden max-w-md text-sm leading-relaxed text-white/75 lg:block">
             Personal expense tracker, credit cards, bank accounts, EMIs, and
-            monthly budgets synced privately to your own Google Sheet.
+            monthly budgets isolated per Google account on Neon Postgres.
           </p>
 
           <div className="mt-6 hidden flex-wrap gap-2.5 lg:flex">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/30 px-3.5 py-1.5 text-xs font-medium text-white/90 backdrop-blur-md">
-              <Sheet className="h-3.5 w-3.5 text-amber-300" />
-              Google Sheets Backed
+              <Database className="h-3.5 w-3.5 text-amber-300" />
+              Neon Postgres Backed
             </span>
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/30 px-3.5 py-1.5 text-xs font-medium text-white/90 backdrop-blur-md">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
-              Single-Owner Whitelist
+              Multi-User Isolated
             </span>
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/30 px-3.5 py-1.5 text-xs font-medium text-white/90 backdrop-blur-md">
               <Smartphone className="h-3.5 w-3.5 text-orange-300" />
@@ -100,14 +106,14 @@ function LoginContent() {
           <div className="mb-6 hidden lg:block">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
               <Lock className="h-3 w-3" />
-              Private Owner Portal
+              Private Workspace
             </span>
             <h2 className="mt-3.5 text-2xl font-bold tracking-tight text-white">
               Welcome back
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-white/60">
-              Sign in with your authorized Google account to sync your ledger
-              and Google Sheet.
+              Sign in with your Google account to open your isolated personal
+              finance workspace.
             </p>
           </div>
 
@@ -117,7 +123,7 @@ function LoginContent() {
               className="mb-4 rounded-2xl border border-rose-400/30 bg-rose-950/60 px-4 py-3 text-xs text-rose-100"
             >
               {error === "AccessDenied"
-                ? "Access denied. This Google account is not on the ALLOWED_USER_EMAIL whitelist."
+                ? "Access denied. This Google account is not in the ALLOWED_EMAILS list."
                 : "Authentication failed. Please check your Google OAuth configuration."}
             </p>
           )}
@@ -138,8 +144,8 @@ function LoginContent() {
           <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-[11px] leading-relaxed text-white/65">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
             <p>
-              Restricted to your whitelisted Google account. All financial
-              records remain stored solely in your private Google Sheet.
+              Every Google account receives an isolated personal ledger stored
+              in Neon Serverless Postgres.
             </p>
           </div>
         </div>

@@ -148,7 +148,7 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
             label: "Export PDF",
             icon: FileText,
             primary: true,
-            onClick: () => exportReportToPDF(report),
+            onClick: () => void exportReportToPDF(report),
           },
           {
             label: "CSV",

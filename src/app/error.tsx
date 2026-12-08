@@ -19,33 +19,28 @@ export default function GlobalError({
           <div className="flex items-center gap-3 text-rose-500">
             <AlertCircle className="h-5 w-5 shrink-0" />
             <h2 className="text-base font-semibold">
-              Unable to Load Financial Ledger
+              Unable to Load Chelav Ledger
             </h2>
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
             {error.message === "UNAUTHORIZED"
-              ? "Your session is unauthorized or expired. Please sign in with your whitelisted Google account."
-              : "An unexpected error occurred while connecting to Google Sheets."}
+              ? "Your session is unauthorized or expired. Please sign in with your Google account."
+              : "An unexpected error occurred while connecting to Neon Postgres."}
           </p>
           <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground space-y-1">
             <p className="font-medium text-foreground">Checklist:</p>
             <ul className="list-disc pl-4 space-y-0.5">
               <li>
-                Verify <code className="text-foreground">GOOGLE_SHEET_ID</code>,{" "}
-                <code className="text-foreground">
-                  GOOGLE_SERVICE_ACCOUNT_EMAIL
-                </code>
-                , and{" "}
-                <code className="text-foreground">GOOGLE_PRIVATE_KEY</code> in{" "}
-                <code className="text-foreground">.env.local</code>.
+                Verify <code className="text-foreground">DATABASE_URL</code> is
+                configured and points to your Neon Serverless Postgres database.
               </li>
               <li>
-                Ensure your Google Sheet is shared with the service account
-                email as <strong>Editor</strong>.
+                Run <code className="text-foreground">npm run db:push</code> so
+                the Drizzle schema tables exist in Neon.
               </li>
               <li>
-                Ensure the Google Sheets API is enabled in your Google Cloud
-                project.
+                Verify <code className="text-foreground">NEXTAUTH_SECRET</code>{" "}
+                and Google OAuth environment variables are set.
               </li>
             </ul>
           </div>

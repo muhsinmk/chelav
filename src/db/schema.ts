@@ -1,0 +1,201 @@
+import {
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  pgTable,
+  text,
+} from "drizzle-orm/pg-core";
+
+export const transactions = pgTable(
+  "transactions",
+  {
+    id: text("id").primaryKey(),
+    userEmail: text("user_email").notNull(),
+    date: text("date").notNull(),
+    type: text("type").notNull(),
+    category: text("category").notNull(),
+    amount: doublePrecision("amount").notNull(),
+    baseRentAmount: doublePrecision("base_rent_amount").notNull().default(0),
+    platformFee: doublePrecision("platform_fee").notNull().default(0),
+    bankFeeGst: doublePrecision("bank_fee_gst").notNull().default(0),
+    paymentMode: text("payment_mode").notNull(),
+    accountId: text("account_id").notNull().default(""),
+    accountName: text("account_name").notNull().default(""),
+    tags: text("tags").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    createdAt: text("created_at").notNull(),
+    toAccountId: text("to_account_id").notNull().default(""),
+    toAccountName: text("to_account_name").notNull().default(""),
+  },
+  (table) => [
+    index("transactions_user_email_date_idx").on(
+      table.userEmail,
+      table.date.desc()
+    ),
+  ]
+);
+
+export const creditCards = pgTable(
+  "credit_cards",
+  {
+    id: text("id").primaryKey(),
+    userEmail: text("user_email").notNull(),
+    cardName: text("card_name").notNull(),
+    issuer: text("issuer").notNull(),
+    last4: text("last4").notNull(),
+    creditLimit: doublePrecision("credit_limit").notNull(),
+    usedAmount: doublePrecision("used_amount").notNull().default(0),
+    availableBalance: doublePrecision("available_balance").notNull(),
+    statementDate: integer("statement_date").notNull(),
+    dueDate: integer("due_date").notNull(),
+    rewardRatePct: doublePrecision("reward_rate_pct").notNull().default(1),
+    status: text("status").notNull().default("ACTIVE"),
+    updatedAt: text("updated_at").notNull(),
+    logoKey: text("logo_key").notNull().default(""),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    cardNetwork: text("card_network").notNull().default(""),
+  },
+  (table) => [index("credit_cards_user_email_idx").on(table.userEmail)]
+);
+
+export const debitAccounts = pgTable(
+  "debit_accounts",
+  {
+    id: text("id").primaryKey(),
+    userEmail: text("user_email").notNull(),
+    accountName: text("account_name").notNull(),
+    bankName: text("bank_name").notNull(),
+    accountType: text("account_type").notNull(),
+    last4: text("last4").notNull(),
+    currentBalance: doublePrecision("current_balance").notNull().default(0),
+    totalInflow: doublePrecision("total_inflow").notNull().default(0),
+    totalOutflow: doublePrecision("total_outflow").notNull().default(0),
+    updatedAt: text("updated_at").notNull(),
+    logoKey: text("logo_key").notNull().default(""),
+    isPrimary: boolean("is_primary").notNull().default(false),
+  },
+  (table) => [index("debit_accounts_user_email_idx").on(table.userEmail)]
+);
+
+export const loansEmis = pgTable(
+  "loans_emis",
+  {
+    id: text("id").primaryKey(),
+    userEmail: text("user_email").notNull(),
+    loanName: text("loan_name").notNull(),
+    lender: text("lender").notNull(),
+    loanType: text("loan_type").notNull(),
+    linkedCardId: text("linked_card_id").notNull().default(""),
+    principalAmount: doublePrecision("principal_amount").notNull(),
+    interestRatePct: doublePrecision("interest_rate_pct").notNull().default(0),
+    tenureMonths: integer("tenure_months").notNull(),
+    monthlyEmi: doublePrecision("monthly_emi").notNull(),
+    paidInstallments: integer("paid_installments").notNull().default(0),
+    remainingInstallments: integer("remaining_installments").notNull(),
+    nextEmiDate: text("next_emi_date").notNull(),
+    status: text("status").notNull().default("ACTIVE"),
+  },
+  (table) => [index("loans_emis_user_email_idx").on(table.userEmail)]
+);
+
+export const debts = pgTable(
+  "debts",
+  {
+    id: text("id").primaryKey(),
+    userEmail: text("user_email").notNull(),
+    personName: text("person_name").notNull(),
+    direction: text("direction").notNull(),
+    totalAmount: doublePrecision("total_amount").notNull(),
+    settledAmount: doublePrecision("settled_amount").notNull().default(0),
+    remainingAmount: doublePrecision("remaining_amount").notNull(),
+    dueDate: text("due_date").notNull().default(""),
+    status: text("status").notNull().default("OPEN"),
+    notes: text("notes").notNull().default(""),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [index("debts_user_email_idx").on(table.userEmail)]
+);
+
+export const subscriptions = pgTable(
+  "subscriptions",
+  {
+    id: text("id").primaryKey(),
+    userEmail: text("user_email").notNull(),
+    serviceName: text("service_name").notNull(),
+    category: text("category").notNull(),
+    amount: doublePrecision("amount").notNull(),
+    billingCycle: text("billing_cycle").notNull(),
+    paymentMode: text("payment_mode").notNull(),
+    accountId: text("account_id").notNull().default(""),
+    nextRenewalDate: text("next_renewal_date").notNull(),
+    autoDebit: boolean("auto_debit").notNull().default(true),
+    status: text("status").notNull().default("ACTIVE"),
+  },
+  (table) => [index("subscriptions_user_email_idx").on(table.userEmail)]
+);
+
+export const rewardsCashback = pgTable(
+  "rewards_cashback",
+  {
+    id: text("id").primaryKey(),
+    userEmail: text("user_email").notNull(),
+    date: text("date").notNull(),
+    rewardType: text("reward_type").notNull(),
+    sourceBrand: text("source_brand").notNull(),
+    transactionId: text("transaction_id").notNull().default(""),
+    cardId: text("card_id").notNull().default(""),
+    grossSpend: doublePrecision("gross_spend").notNull().default(0),
+    rewardValue: doublePrecision("reward_value").notNull(),
+    netEffectiveSpend: doublePrecision("net_effective_spend").notNull(),
+    giftCardBalance: doublePrecision("gift_card_balance").notNull().default(0),
+    expiryDate: text("expiry_date").notNull().default(""),
+    status: text("status").notNull().default("ACTIVE"),
+    notes: text("notes").notNull().default(""),
+  },
+  (table) => [
+    index("rewards_cashback_user_email_date_idx").on(
+      table.userEmail,
+      table.date.desc()
+    ),
+  ]
+);
+
+export const budgets = pgTable(
+  "budgets",
+  {
+    id: text("id").primaryKey(),
+    userEmail: text("user_email").notNull(),
+    category: text("category").notNull(),
+    monthlyLimit: doublePrecision("monthly_limit").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [index("budgets_user_email_idx").on(table.userEmail)]
+);
+
+export const webauthnCredentials = pgTable(
+  "webauthn_credentials",
+  {
+    id: text("id").primaryKey(),
+    userEmail: text("user_email").notNull(),
+    credentialId: text("credential_id").notNull().unique(),
+    publicKey: text("public_key").notNull(),
+    counter: integer("counter").notNull().default(0),
+    transports: text("transports").notNull().default("[]"),
+    deviceName: text("device_name").notNull().default("Authenticator"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("webauthn_credentials_user_email_idx").on(table.userEmail)]
+);
+
+export const securitySettings = pgTable(
+  "security_settings",
+  {
+    id: text("id").primaryKey(),
+    userEmail: text("user_email").notNull(),
+    biometricEnabled: boolean("biometric_enabled").notNull().default(false),
+    idleTimeoutMinutes: integer("idle_timeout_minutes").notNull().default(5),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [index("security_settings_user_email_idx").on(table.userEmail)]
+);

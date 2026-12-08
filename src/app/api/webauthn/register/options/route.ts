@@ -1,0 +1,54 @@
+import { NextResponse } from "next/server";
+import { generateRegistrationOptions } from "@simplewebauthn/server";
+import { getWebAuthnStateForUser } from "@/lib/data";
+import { sealChallengeToken } from "@/lib/webauthn-crypto";
+import {
+  attachChallengeCookie,
+  getApiAuthContext,
+  getRpConfigForRequest,
+  isSecureRequest,
+  unauthorizedJson,
+} from "@/lib/webauthn-server";
+
+export async function POST(request: Request) {
+  const auth = await getApiAuthContext();
+  if (!auth) return unauthorizedJson();
+
+  try {
+    const rpConfig = getRpConfigForRequest(request);
+    const state = await getWebAuthnStateForUser(auth.email);
+
+    const options = await generateRegistrationOptions({
+      rpName: rpConfig.rpName,
+      rpID: rpConfig.rpID,
+      userName: auth.email,
+      userDisplayName: auth.name,
+      attestationType: "none",
+      excludeCredentials: state.credentials.map((cred) => ({
+        id: cred.credential_id,
+        transports: cred.transports,
+      })),
+      authenticatorSelection: {
+        authenticatorAttachment: "platform",
+        userVerification: "required",
+        residentKey: "preferred",
+      },
+    });
+
+    const challengeToken = sealChallengeToken({
+      userEmail: auth.email,
+      challenge: options.challenge,
+      type: "register",
+    });
+
+    const response = NextResponse.json(options);
+    attachChallengeCookie(response, challengeToken, isSecureRequest(request));
+    return response;
+  } catch (err) {
+    console.error("[WebAuthn:register:options]", err);
+    return NextResponse.json(
+      { error: "Failed to generate registration options" },
+      { status: 500 }
+    );
+  }
+}

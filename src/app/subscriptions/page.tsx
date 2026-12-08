@@ -1,23 +1,20 @@
 import { AppShell } from "@/components/app-shell";
 import { SubscriptionsView } from "@/components/subscriptions-view";
 import { requirePageAuth } from "@/lib/auth";
-import { getFinanceSnapshot } from "@/lib/sheets";
+import { getSubscriptionsPageData } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
 export default async function SubscriptionsPage() {
   await requirePageAuth();
-  const snapshot = await getFinanceSnapshot();
+  const data = await getSubscriptionsPageData();
 
   return (
-    <AppShell
-      creditCards={snapshot.creditCards}
-      debitAccounts={snapshot.debitAccounts}
-    >
+    <AppShell creditCards={data.creditCards} debitAccounts={data.debitAccounts}>
       <SubscriptionsView
-        subscriptions={snapshot.subscriptions}
-        creditCards={snapshot.creditCards}
-        debitAccounts={snapshot.debitAccounts}
+        subscriptions={data.subscriptions}
+        creditCards={data.creditCards}
+        debitAccounts={data.debitAccounts}
       />
     </AppShell>
   );
