@@ -1,0 +1,36 @@
+import { NextResponse } from "next/server";
+import { getWebAuthnStateForUser } from "@/lib/data";
+import {
+  getApiAuthContext,
+  readUnlockStatus,
+  unauthorizedJson,
+} from "@/lib/webauthn-server";
+
+export async function GET() {
+  const auth = await getApiAuthContext();
+  if (!auth) return unauthorizedJson();
+
+  try {
+    const state = await getWebAuthnStateForUser(auth.email);
+    const unlock = await readUnlockStatus(auth.email);
+
+    return NextResponse.json({
+      enabled: state.settings.biometric_enabled && state.credentials.length > 0,
+      idleTimeoutMinutes: state.settings.idle_timeout_minutes,
+      unlocked: unlock.unlocked,
+      unlockExpiresAt: unlock.unlockExpiresAt,
+      credentials: state.credentials.map((c) => ({
+        id: c.id,
+        deviceName: c.device_name,
+        transports: c.transports,
+        createdAt: c.created_at,
+      })),
+    });
+  } catch (err) {
+    console.error("[WebAuthn:status]", err);
+    return NextResponse.json(
+      { error: "Failed to load biometric security status" },
+      { status: 500 }
+    );
+  }
+}

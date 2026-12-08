@@ -1,23 +1,20 @@
 import { AppShell } from "@/components/app-shell";
 import { RewardsView } from "@/components/rewards-view";
 import { requirePageAuth } from "@/lib/auth";
-import { getFinanceSnapshot } from "@/lib/sheets";
+import { getRewardsPageData } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
 export default async function RewardsPage() {
   await requirePageAuth();
-  const snapshot = await getFinanceSnapshot();
+  const data = await getRewardsPageData();
 
   return (
-    <AppShell
-      creditCards={snapshot.creditCards}
-      debitAccounts={snapshot.debitAccounts}
-    >
+    <AppShell creditCards={data.creditCards} debitAccounts={data.debitAccounts}>
       <RewardsView
-        rewards={snapshot.rewards}
-        creditCards={snapshot.creditCards}
-        transactions={snapshot.transactions}
+        rewards={data.rewards}
+        creditCards={data.creditCards}
+        transactions={data.transactions}
       />
     </AppShell>
   );

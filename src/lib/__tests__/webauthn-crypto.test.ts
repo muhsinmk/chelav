@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  CHALLENGE_TTL_MS,
+  consumeChallengeToken,
+  decodePublicKeyHex,
+  encodePublicKeyHex,
+  normalizeIdleTimeoutMinutes,
+  parseDeviceNameFromUserAgent,
+  resolveWebAuthnRpConfig,
+  sealChallengeToken,
+  signUnlockToken,
+  verifyUnlockToken,
+} from "@/lib/webauthn-crypto";
+
+describe("webauthn-crypto", () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    process.env.NEXTAUTH_SECRET =
+      "test-secret-with-at-least-32-characters-long";
+    process.env.NEXTAUTH_URL = "https://chelav.example.com";
+    delete process.env.RP_ID;
+    delete process.env.RP_ORIGIN;
+    delete process.env.VERCEL_URL;
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  it("derives RP_ID and RP_ORIGIN from env vars safely", () => {
+    const cfg = resolveWebAuthnRpConfig("https://evil.example.com");
+    expect(cfg.rpID).toBe("chelav.example.com");
+    expect(cfg.expectedOrigins).toEqual(["https://chelav.example.com"]);
+
+    process.env.RP_ID = "app.chelav.example.com";
+    process.env.RP_ORIGIN =
+      "https://app.chelav.example.com,https://chelav.example.com";
+    const explicit = resolveWebAuthnRpConfig();
+    expect(explicit.rpID).toBe("app.chelav.example.com");
+    expect(explicit.expectedOrigins).toEqual([
+      "https://app.chelav.example.com",
+      "https://chelav.example.com",
+    ]);
+  });
+
+  it("seals and consumes single-use challenges with replay & user-scope protection", () => {
+    const now = 1_700_000_000_000;
+    const token = sealChallengeToken(
+      {
+        userEmail: "Owner@Gmail.com",
+        challenge: "abc123challenge",
+        type: "register",
+      },
+      now
+    );
+
+    // Wrong user email rejected
+    expect(
+      consumeChallengeToken(token, "register", "other@gmail.com", now + 1000)
+    ).toBeNull();
+
+    // Wrong type rejected
+    expect(
+      consumeChallengeToken(token, "auth", "owner@gmail.com", now + 1000)
+    ).toBeNull();
+
+    // Expired token rejected
+    expect(
+      consumeChallengeToken(
+        token,
+        "register",
+        "owner@gmail.com",
+        now + CHALLENGE_TTL_MS + 1
+      )
+    ).toBeNull();
+
+    // Tampered token rejected
+    const parts = token.split(".");
+    const tampered = `${parts[0]}.${parts[1].slice(0, -2)}AA.${parts[2]}`;
+    expect(
+      consumeChallengeToken(tampered, "register", "owner@gmail.com", now + 1000)
+    ).toBeNull();
+
+    // Valid consumption succeeds once
+    const consumed = consumeChallengeToken(
+      token,
+      "register",
+      "owner@gmail.com",
+      now + 1000
+    );
+    expect(consumed?.challenge).toBe("abc123challenge");
+
+    // Replay of the exact same single-use token fails
+    expect(
+      consumeChallengeToken(token, "register", "owner@gmail.com", now + 2000)
+    ).toBeNull();
+  });
+
+  it("signs and verifies biometric unlock tokens with HMAC integrity and expiry", () => {
+    const now = 1_700_000_000_000;
+    const token = signUnlockToken("owner@gmail.com", 5 * 60_000, now);
+
+    const verified = verifyUnlockToken(token, "OWNER@gmail.com", now + 60_000);
+    expect(verified?.userEmail).toBe("owner@gmail.com");
+
+    expect(
+      verifyUnlockToken(token, "attacker@gmail.com", now + 60_000)
+    ).toBeNull();
+    expect(
+      verifyUnlockToken(token, "owner@gmail.com", now + 5 * 60_000 + 1)
+    ).toBeNull();
+    expect(
+      verifyUnlockToken(`${token}tampered`, "owner@gmail.com", now + 1000)
+    ).toBeNull();
+  });
+
+  it("losslessly encodes and decodes public keys as hex", () => {
+    const bytes = new Uint8Array([1, 2, 3, 255, 0, 128]);
+    const hex = encodePublicKeyHex(bytes);
+    const roundTripped = decodePublicKeyHex(hex);
+    expect(Array.from(roundTripped)).toEqual(Array.from(bytes));
+  });
+
+  it("normalizes idle timeout options and detects friendly device names", () => {
+    expect(normalizeIdleTimeoutMinutes(0)).toBe(0);
+    expect(normalizeIdleTimeoutMinutes("1")).toBe(1);
+    expect(normalizeIdleTimeoutMinutes(5)).toBe(5);
+    expect(normalizeIdleTimeoutMinutes(15)).toBe(15);
+    expect(normalizeIdleTimeoutMinutes(99)).toBe(5);
+
+    expect(
+      parseDeviceNameFromUserAgent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+      )
+    ).toBe("iPhone · Safari");
+  });
+});

@@ -71,6 +71,33 @@ export function getSecondaryDebitAccount(
   return debitAccounts.find((a) => a.id !== excluded);
 }
 
+function formatLocalYmd(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function parseLocalYmd(dateStr: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr.trim());
+  if (match) {
+    const y = Number(match[1]);
+    const m = Number(match[2]) - 1;
+    const d = Number(match[3]);
+    const parsed = new Date(y, m, d);
+    if (
+      parsed.getFullYear() === y &&
+      parsed.getMonth() === m &&
+      parsed.getDate() === d
+    ) {
+      return parsed;
+    }
+    return null;
+  }
+  const fallback = new Date(dateStr);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
 export function getNextDueDate(dueDay: number, refDate = new Date()): Date {
   const year = refDate.getFullYear();
   const month = refDate.getMonth();
@@ -133,7 +160,7 @@ export function getCreditCardDueReminders(
         last4: card.last4,
         usedAmount: card.used_amount,
         dueDay: card.due_date,
-        nextDueDate: nextDue.toISOString().slice(0, 10),
+        nextDueDate: formatLocalYmd(nextDue),
         daysLeft,
         urgency,
       };
@@ -162,8 +189,8 @@ export function getUpcomingBillsNext7Days(
 
   for (const loan of snapshot.loans) {
     if (loan.status !== "ACTIVE" || !loan.next_emi_date) continue;
-    const d = new Date(loan.next_emi_date);
-    if (Number.isNaN(d.getTime())) continue;
+    const d = parseLocalYmd(loan.next_emi_date);
+    if (!d) continue;
     const daysLeft = diffDaysFromToday(d, refDate);
     if (daysLeft >= 0 && daysLeft <= 7) {
       items.push({
@@ -179,8 +206,8 @@ export function getUpcomingBillsNext7Days(
 
   for (const sub of snapshot.subscriptions) {
     if (sub.status !== "ACTIVE" || !sub.next_renewal_date) continue;
-    const d = new Date(sub.next_renewal_date);
-    if (Number.isNaN(d.getTime())) continue;
+    const d = parseLocalYmd(sub.next_renewal_date);
+    if (!d) continue;
     const daysLeft = diffDaysFromToday(d, refDate);
     if (daysLeft >= 0 && daysLeft <= 7) {
       items.push({
@@ -202,8 +229,8 @@ export function getUpcomingBillsNext7Days(
     ) {
       continue;
     }
-    const d = new Date(debt.due_date);
-    if (Number.isNaN(d.getTime())) continue;
+    const d = parseLocalYmd(debt.due_date);
+    if (!d) continue;
     const daysLeft = diffDaysFromToday(d, refDate);
     if (daysLeft >= 0 && daysLeft <= 7) {
       items.push({

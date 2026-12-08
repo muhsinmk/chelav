@@ -3,6 +3,7 @@
 import { SessionProvider } from "next-auth/react";
 import { ThemeProvider } from "next-themes";
 import type { ReactNode } from "react";
+import { BiometricLockGuard } from "./biometric-lock";
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
@@ -13,7 +14,7 @@ export function Providers({ children }: { children: ReactNode }) {
         storageKey="chelav-theme"
         enableSystem
       >
-        {children}
+        <BiometricLockGuard>{children}</BiometricLockGuard>
       </ThemeProvider>
     </SessionProvider>
   );

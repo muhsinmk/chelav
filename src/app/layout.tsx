@@ -23,7 +23,7 @@ const serif = localFont({
 export const metadata: Metadata = {
   title: "Chelav — Expense Tracker",
   description:
-    "Private personal finance management backed by Google Sheets API v4",
+    "Fast multi-user personal finance management backed by Neon Serverless Postgres",
   applicationName: "Chelav",
   manifest: "/manifest.webmanifest",
   appleWebApp: {

@@ -1,7 +1,5 @@
 "use client";
 
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import { sanitizeFormulaCell } from "@/lib/auth-utils";
 import type { PeriodReportSummary } from "@/lib/finance-logic";
 import { formatCurrency } from "@/lib/utils";
@@ -60,7 +58,11 @@ export function exportTransactionsToCSV(
   URL.revokeObjectURL(url);
 }
 
-export function exportReportToPDF(report: PeriodReportSummary) {
+export async function exportReportToPDF(report: PeriodReportSummary) {
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    import("jspdf"),
+    import("jspdf-autotable"),
+  ]);
   const doc = new jsPDF();
   doc.setFontSize(18);
   doc.text(`Chelav — ${report.period} Financial Report`, 14, 18);

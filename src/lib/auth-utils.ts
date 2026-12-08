@@ -1,11 +1,24 @@
 export function isAuthorizedEmail(
   email?: string | null,
-  allowedEmailEnv = process.env.ALLOWED_USER_EMAIL
+  allowedEmailsEnv = process.env.ALLOWED_EMAILS
 ): boolean {
-  const allowed = allowedEmailEnv?.trim().toLowerCase();
   const candidate = email?.trim().toLowerCase();
-  if (!allowed || !candidate) return false;
-  return candidate === allowed;
+  if (!candidate) return false;
+
+  const rawList = allowedEmailsEnv?.trim();
+  if (!rawList) {
+    // Multi-user mode: allow any authenticated Google user with a verified email
+    return true;
+  }
+
+  const allowedSet = new Set(
+    rawList
+      .split(",")
+      .map((entry) => entry.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  if (allowedSet.size === 0) return true;
+  return allowedSet.has(candidate);
 }
 
 export function hasValidAuthSecret(
@@ -16,7 +29,7 @@ export function hasValidAuthSecret(
 
 /**
  * Neutralizes spreadsheet formula injection (CWE-1236) for string cells
- * written to Google Sheets or exported to CSV.
+ * exported to CSV.
  */
 export function sanitizeFormulaCell(value: string): string {
   if (/^[\s]*[=+\-@\t\r]/.test(value)) {

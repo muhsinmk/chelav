@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import {
   CreditCard as CardIcon,
   Pencil,
@@ -56,6 +56,28 @@ export function CardsView({
   const primaryDebitId = getPrimaryDebitAccount(debitAccounts)?.id || "";
   const [paySourceAccountId, setPaySourceAccountId] = useState(primaryDebitId);
   const [isPending, startTransition] = useTransition();
+  const [optimisticCards, applyOptimisticCard] = useOptimistic(
+    creditCards,
+    (
+      state: CreditCard[],
+      action:
+        | { type: "pay"; cardId: string; amount: number }
+        | { type: "delete"; cardId: string }
+    ) => {
+      if (action.type === "delete") {
+        return state.filter((c) => c.id !== action.cardId);
+      }
+      return state.map((c) => {
+        if (c.id !== action.cardId) return c;
+        const nextUsed = Math.max(0, c.used_amount - action.amount);
+        return {
+          ...c,
+          used_amount: nextUsed,
+          available_balance: Math.max(0, c.credit_limit - nextUsed),
+        };
+      });
+    }
+  );
 
   const [cardName, setCardName] = useState("");
   const [issuer, setIssuer] = useState("");
@@ -70,7 +92,7 @@ export function CardsView({
   const [cardNetwork, setCardNetwork] = useState<CardNetwork>("VISA");
   const [isPrimary, setIsPrimary] = useState(false);
 
-  const reminders = getCreditCardDueReminders(creditCards);
+  const reminders = getCreditCardDueReminders(optimisticCards);
   const reminderById = new Map(reminders.map((r) => [r.cardId, r]));
 
   const common = useCommonActions();
@@ -378,7 +400,7 @@ export function CardsView({
         </Card>
       )}
 
-      {creditCards.length === 0 ? (
+      {optimisticCards.length === 0 ? (
         <EmptyState
           icon={<CardIcon className="h-6 w-6" />}
           title="No credit cards added"
@@ -391,7 +413,7 @@ export function CardsView({
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {creditCards.map((card) => {
+          {optimisticCards.map((card) => {
             const pct =
               card.credit_limit > 0
                 ? Math.min(100, (card.used_amount / card.credit_limit) * 100)
@@ -559,17 +581,24 @@ export function CardsView({
                         <Button
                           size="sm"
                           disabled={isPending}
-                          onClick={() =>
+                          onClick={() => {
+                            const amount =
+                              Number(payAmount) || card.used_amount;
                             startTransition(async () => {
-                              await recordCardBillPaymentAction(
-                                card.id,
-                                Number(payAmount) || card.used_amount,
-                                paySourceAccountId
-                              );
+                              applyOptimisticCard({
+                                type: "pay",
+                                cardId: card.id,
+                                amount,
+                              });
                               setPayingCardId(null);
                               setPayAmount("");
-                            })
-                          }
+                              await recordCardBillPaymentAction(
+                                card.id,
+                                amount,
+                                paySourceAccountId
+                              );
+                            });
+                          }}
                         >
                           Pay
                         </Button>
@@ -700,6 +729,10 @@ export function CardsView({
                         disabled={isPending}
                         onClick={() =>
                           startTransition(async () => {
+                            applyOptimisticCard({
+                              type: "delete",
+                              cardId: card.id,
+                            });
                             await deleteRecordAction("Credit_Cards", card.id);
                           })
                         }

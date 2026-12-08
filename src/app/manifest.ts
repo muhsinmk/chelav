@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Chelav — Expense Tracker",
     short_name: "Chelav",
     description:
-      "Private personal finance management backed by Google Sheets API v4",
+      "Fast multi-user personal finance management backed by Neon Serverless Postgres",
     start_url: "/",
     scope: "/",
     display: "standalone",

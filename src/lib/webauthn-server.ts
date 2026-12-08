@@ -1,0 +1,144 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/auth";
+import {
+  CHALLENGE_TTL_MS,
+  resolveWebAuthnRpConfig,
+  signUnlockToken,
+  verifyUnlockToken,
+  WEBAUTHN_CHALLENGE_COOKIE,
+  WEBAUTHN_UNLOCK_COOKIE,
+  type IdleTimeoutMinutes,
+} from "@/lib/webauthn-crypto";
+
+export async function requireUserEmail(): Promise<{
+  email: string;
+  name: string;
+}> {
+  const session = await requireAuth();
+  const email = session.user?.email?.trim().toLowerCase();
+  if (!email) {
+    throw new Error("UNAUTHORIZED");
+  }
+  return {
+    email,
+    name: session.user?.name?.trim() || email,
+  };
+}
+
+export async function getApiAuthContext(): Promise<{
+  email: string;
+  name: string;
+} | null> {
+  try {
+    return await requireUserEmail();
+  } catch {
+    return null;
+  }
+}
+
+export function unauthorizedJson() {
+  return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+}
+
+export function getRequestOrigin(request: Request): string | null {
+  const originHeader = request.headers.get("origin");
+  if (originHeader) return originHeader;
+  try {
+    return new URL(request.url).origin;
+  } catch {
+    return null;
+  }
+}
+
+export function isSecureRequest(request: Request): boolean {
+  if (process.env.NODE_ENV === "production") return true;
+  const proto = request.headers.get("x-forwarded-proto");
+  if (proto === "https") return true;
+  const origin = getRequestOrigin(request);
+  return Boolean(origin && origin.startsWith("https://"));
+}
+
+export function getRpConfigForRequest(request: Request) {
+  return resolveWebAuthnRpConfig(getRequestOrigin(request));
+}
+
+export function attachChallengeCookie(
+  response: NextResponse,
+  token: string,
+  secure: boolean
+) {
+  response.cookies.set(WEBAUTHN_CHALLENGE_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure,
+    path: "/",
+    maxAge: Math.floor(CHALLENGE_TTL_MS / 1000),
+  });
+}
+
+export function clearChallengeCookie(response: NextResponse, secure: boolean) {
+  response.cookies.set(WEBAUTHN_CHALLENGE_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure,
+    path: "/",
+    maxAge: 0,
+  });
+}
+
+export function getUnlockTtlMs(idleTimeoutMinutes: IdleTimeoutMinutes): number {
+  if (idleTimeoutMinutes === 0) {
+    // Immediate-on-reopen is enforced via tab/PWA launch lifecycle + visibility lock;
+    // keep the HTTP-only cookie valid for 30 min during active uninterrupted use.
+    return 30 * 60 * 1000;
+  }
+  return idleTimeoutMinutes * 60 * 1000;
+}
+
+export function attachUnlockCookie(
+  response: NextResponse,
+  userEmail: string,
+  idleTimeoutMinutes: IdleTimeoutMinutes,
+  secure: boolean
+): number {
+  const ttlMs = getUnlockTtlMs(idleTimeoutMinutes);
+  const token = signUnlockToken(userEmail, ttlMs);
+  response.cookies.set(WEBAUTHN_UNLOCK_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure,
+    path: "/",
+    ...(idleTimeoutMinutes === 0 ? {} : { maxAge: Math.floor(ttlMs / 1000) }),
+  });
+  return Date.now() + ttlMs;
+}
+
+export function clearUnlockCookie(response: NextResponse, secure: boolean) {
+  response.cookies.set(WEBAUTHN_UNLOCK_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure,
+    path: "/",
+    maxAge: 0,
+  });
+}
+
+export async function readChallengeCookie(): Promise<string | undefined> {
+  const store = await cookies();
+  return store.get(WEBAUTHN_CHALLENGE_COOKIE)?.value;
+}
+
+export async function readUnlockStatus(userEmail: string): Promise<{
+  unlocked: boolean;
+  unlockExpiresAt: number | null;
+}> {
+  const store = await cookies();
+  const raw = store.get(WEBAUTHN_UNLOCK_COOKIE)?.value;
+  const payload = verifyUnlockToken(raw, userEmail);
+  if (!payload) {
+    return { unlocked: false, unlockExpiresAt: null };
+  }
+  return { unlocked: true, unlockExpiresAt: payload.exp };
+}

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import { getServerSession } from "next-auth";
@@ -9,6 +10,11 @@ export const authOptions: NextAuthOptions = {
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID ?? "",
       clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+      authorization: {
+        params: {
+          scope: "openid email profile",
+        },
+      },
     }),
   ],
   session: {
@@ -46,7 +52,7 @@ export const authOptions: NextAuthOptions = {
     },
     async jwt({ token, user }) {
       if (user) {
-        token.email = user.email;
+        token.email = user.email?.trim().toLowerCase();
         token.name = user.name;
         token.picture = user.image;
       }
@@ -57,7 +63,7 @@ export const authOptions: NextAuthOptions = {
         return { ...session, user: undefined };
       }
       if (session.user) {
-        session.user.email = token.email as string;
+        session.user.email = (token.email as string).trim().toLowerCase();
         session.user.name = token.name as string;
         session.user.image = token.picture as string;
       }
@@ -77,22 +83,33 @@ export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
 };
 
+const getCachedServerSession = cache(() => getServerSession(authOptions));
+
 export async function requireAuth() {
   if (!hasValidAuthSecret()) {
     throw new Error("UNAUTHORIZED");
   }
-  const session = await getServerSession(authOptions);
+  const session = await getCachedServerSession();
   if (!isAuthorizedEmail(session?.user?.email)) {
     throw new Error("UNAUTHORIZED");
   }
   return session!;
 }
 
+export async function requireUserEmail(): Promise<string> {
+  const session = await requireAuth();
+  const email = session.user?.email?.trim().toLowerCase();
+  if (!email) {
+    throw new Error("UNAUTHORIZED");
+  }
+  return email;
+}
+
 export async function requirePageAuth() {
   if (!hasValidAuthSecret()) {
     redirect("/login");
   }
-  const session = await getServerSession(authOptions);
+  const session = await getCachedServerSession();
   if (!isAuthorizedEmail(session?.user?.email)) {
     redirect("/login");
   }
