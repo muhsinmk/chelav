@@ -30,6 +30,7 @@ import {
   Plus,
   RefreshCw,
   Repeat,
+  Settings,
   ShieldCheck,
   Sun,
   Tags,
@@ -133,11 +134,29 @@ const NAV_GROUPS = [
         subtitle: "Manage expense, income & transfer groups",
         icon: Tags,
       },
+      {
+        href: "/settings",
+        label: "Settings",
+        subtitle: "App password, biometrics & data",
+        icon: Settings,
+      },
     ],
   },
 ];
 
 const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
+
+const ROUTE_META: Record<string, { label: string; subtitle?: string }> = {
+  "/transactions/history": {
+    label: "Payment History",
+    subtitle: "Complete chronological record of all transactions",
+  },
+};
+
+function isRouteActive(currentPath: string, itemHref: string) {
+  if (itemHref === "/") return currentPath === "/";
+  return currentPath === itemHref || currentPath.startsWith(`${itemHref}/`);
+}
 
 const emptySubscribe = () => () => {};
 
@@ -158,52 +177,72 @@ function LinkPendingHint({ active }: { active: boolean }) {
 function NavList({
   pathname,
   onNavigate,
+  animateItems,
 }: {
   pathname: string;
   onNavigate: (href: string) => void;
+  animateItems?: boolean;
 }) {
   return (
     <nav aria-label="Sidebar navigation" className="space-y-3 px-2.5 py-2.5">
-      {NAV_GROUPS.map((group, idx) => (
-        <div
-          key={group.title}
-          className={cn(
-            "space-y-0.5",
-            idx > 0 && "border-t border-border/50 pt-2.5"
-          )}
-        >
-          <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/75">
-            {group.title}
-          </p>
-          {group.items.map((item) => {
-            const active = pathname === item.href;
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => onNavigate(item.href)}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "group relative flex items-center gap-2.5 rounded-full px-3.5 py-2.5 text-[13px] font-medium transition-all",
-                  active
-                    ? "btn-red"
-                    : "text-muted-foreground hover:bg-accent/80 hover:text-foreground"
-                )}
-              >
-                <Icon
+      {NAV_GROUPS.map((group, idx) => {
+        const groupOffset = NAV_GROUPS.slice(0, idx).reduce(
+          (sum, g) => sum + g.items.length,
+          0
+        );
+        return (
+          <div
+            key={group.title}
+            className={cn(
+              "space-y-0.5",
+              idx > 0 && "border-t border-border/50 pt-2.5"
+            )}
+          >
+            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/75">
+              {group.title}
+            </p>
+            {group.items.map((item, itemIdx) => {
+              const active = isRouteActive(pathname, item.href);
+              const Icon = item.icon;
+              const staggerDelay = Math.min((groupOffset + itemIdx) * 22, 220);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => onNavigate(item.href)}
+                  aria-current={active ? "page" : undefined}
+                  style={
+                    animateItems !== undefined
+                      ? {
+                          transitionDelay: animateItems
+                            ? `${staggerDelay}ms`
+                            : "0ms",
+                        }
+                      : undefined
+                  }
                   className={cn(
-                    "h-4 w-4 shrink-0 transition-transform group-hover:scale-105",
-                    active ? "text-white" : ""
+                    "group relative flex items-center gap-2.5 rounded-full px-3.5 py-2.5 text-[13px] font-medium transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]",
+                    animateItems === true && "translate-x-0 opacity-100",
+                    animateItems === false && "-translate-x-3 opacity-0",
+                    active
+                      ? "btn-red"
+                      : "text-muted-foreground hover:translate-x-0.5 hover:bg-accent/80 hover:text-foreground"
                   )}
-                />
-                <span className="truncate">{item.label}</span>
-                <LinkPendingHint active={active} />
-              </Link>
-            );
-          })}
-        </div>
-      ))}
+                >
+                  <Icon
+                    className={cn(
+                      "h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110",
+                      active ? "text-white" : ""
+                    )}
+                  />
+                  <span className="truncate">{item.label}</span>
+                  <LinkPendingHint active={active} />
+                </Link>
+              );
+            })}
+          </div>
+        );
+      })}
     </nav>
   );
 }
@@ -211,9 +250,11 @@ function NavList({
 function SidebarNavScroll({
   pathname,
   onNavigate,
+  animateItems,
 }: {
   pathname: string;
   onNavigate: (href: string) => void;
+  animateItems?: boolean;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -276,7 +317,11 @@ function SidebarNavScroll({
         data-scrolling={scrolling ? "true" : undefined}
         className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5"
       >
-        <NavList pathname={pathname} onNavigate={onNavigate} />
+        <NavList
+          pathname={pathname}
+          onNavigate={onNavigate}
+          animateItems={animateItems}
+        />
       </div>
       <div
         aria-hidden="true"
@@ -549,6 +594,15 @@ export function AppShell({
   }, []);
 
   useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
+  useEffect(() => {
     if (!pendingNav || pendingNav.fromPathname === pathname) return;
     const raf = requestAnimationFrame(() => {
       if (navTimeoutRef.current) {
@@ -577,7 +631,9 @@ export function AppShell({
     }, 5000);
   };
 
-  const currentNav = ALL_NAV_ITEMS.find((i) => i.href === effectivePathname);
+  const currentNav =
+    ALL_NAV_ITEMS.find((i) => i.href === effectivePathname) ??
+    ROUTE_META[effectivePathname];
   const userEmail = session?.user?.email || "";
   const userInitial = (
     session?.user?.name?.[0] ||
@@ -649,58 +705,75 @@ export function AppShell({
         </aside>
 
         {/* Mobile Full Navigation Drawer */}
-        {mobileOpen && (
-          <div className="fixed inset-0 z-50 flex lg:hidden">
-            <div
-              className="fixed inset-0 bg-black/60 backdrop-blur-sm"
-              onClick={() => setMobileOpen(false)}
-            />
-            <aside className="sheet relative z-10 flex h-full w-72 max-w-[85vw] flex-col rounded-r-[28px] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)]">
-              <div className="flex h-16 shrink-0 items-center justify-between border-b border-border/70 px-4">
-                <Link
-                  href="/"
-                  onClick={() => handleNavigate("/")}
-                  className="flex min-w-0 items-center gap-2.5"
-                >
-                  <LogoMark className="h-9 w-9 shadow-sm shadow-brand-600/20" />
-                  <div className="min-w-0">
-                    <span className="block truncate text-sm font-bold tracking-tight">
-                      Chelav
-                    </span>
-                    <span className="block truncate text-[10px] text-muted-foreground">
-                      Smart expense tracker
-                    </span>
-                  </div>
-                </Link>
-                <div className="flex items-center gap-1.5">
-                  <InstallAppButton compact />
-                  {themeButton}
-                  <button
-                    onClick={() => setMobileOpen(false)}
-                    className="rounded-full p-2 text-muted-foreground hover:bg-accent"
-                    aria-label="Close menu"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+        <div
+          aria-hidden={!mobileOpen}
+          className={cn(
+            "fixed inset-0 z-50 flex transition-[visibility] duration-300 lg:hidden",
+            mobileOpen
+              ? "pointer-events-auto visible"
+              : "pointer-events-none invisible"
+          )}
+        >
+          <div
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 ease-out",
+              mobileOpen ? "opacity-100" : "opacity-0"
+            )}
+          />
+          <aside
+            inert={!mobileOpen || undefined}
+            className={cn(
+              "sheet relative z-10 flex h-full w-72 max-w-[85vw] flex-col rounded-r-[28px] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform",
+              mobileOpen ? "translate-x-0" : "-translate-x-full"
+            )}
+          >
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-border/70 px-4">
+              <Link
+                href="/"
+                onClick={() => handleNavigate("/")}
+                className="flex min-w-0 items-center gap-2.5"
+              >
+                <LogoMark className="h-9 w-9 shadow-sm shadow-brand-600/20" />
+                <div className="min-w-0">
+                  <span className="block truncate text-sm font-bold tracking-tight">
+                    Chelav
+                  </span>
+                  <span className="block truncate text-[10px] text-muted-foreground">
+                    Smart expense tracker
+                  </span>
                 </div>
+              </Link>
+              <div className="flex items-center gap-1.5">
+                <InstallAppButton compact />
+                {themeButton}
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-full p-2 text-muted-foreground transition-transform duration-150 hover:bg-accent active:scale-90"
+                  aria-label="Close menu"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
+            </div>
 
-              <SidebarNavScroll
-                pathname={effectivePathname}
-                onNavigate={handleNavigate}
-              />
+            <SidebarNavScroll
+              pathname={effectivePathname}
+              onNavigate={handleNavigate}
+              animateItems={mobileOpen}
+            />
 
-              <SidebarUserFooter
-                image={session?.user?.image}
-                name={session?.user?.name}
-                email={userEmail}
-                initial={userInitial}
-                mobile
-                onAfterAction={() => setMobileOpen(false)}
-              />
-            </aside>
-          </div>
-        )}
+            <SidebarUserFooter
+              image={session?.user?.image}
+              name={session?.user?.name}
+              email={userEmail}
+              initial={userInitial}
+              mobile
+              onAfterAction={() => setMobileOpen(false)}
+            />
+          </aside>
+        </div>
 
         {/* Main Content */}
         <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
@@ -712,7 +785,8 @@ export function AppShell({
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open menu and profile"
-              className="orb flex h-11 w-11 justify-self-start items-center justify-center rounded-full p-1 backdrop-blur-xl"
+              aria-expanded={mobileOpen}
+              className="orb flex h-11 w-11 justify-self-start items-center justify-center rounded-full p-1 backdrop-blur-xl transition-transform duration-150 active:scale-95"
             >
               <ProfileAvatar
                 image={session?.user?.image}
@@ -724,10 +798,19 @@ export function AppShell({
             <h1
               className={cn(
                 "min-w-0 max-w-full truncate text-center font-bold tracking-tight",
-                isHome ? "text-xl" : "text-base"
+                isHome
+                  ? "flex items-center justify-center gap-2 text-xl"
+                  : "text-base"
               )}
             >
-              {isHome ? "Chelav" : (currentNav?.label ?? "Chelav")}
+              {isHome ? (
+                <>
+                  <LogoMark className="h-7 w-7 rounded-[9px] shadow-sm shadow-brand-600/20" />
+                  <span className="truncate">Chelav</span>
+                </>
+              ) : (
+                (currentNav?.label ?? "Chelav")
+              )}
             </h1>
             <div className="orb flex h-11 items-center justify-center justify-self-end rounded-full px-1 backdrop-blur-xl">
               {!isHome && (
@@ -821,9 +904,18 @@ export function AppShell({
           </header>
 
           <main className="mx-auto w-full max-w-[1440px] flex-1 pb-[calc(6.75rem+env(safe-area-inset-bottom))] pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] pt-2 sm:px-6 lg:px-8 lg:pb-12">
-            {isNavigating && pendingNav
-              ? getRouteSkeleton(pendingNav.href)
-              : children}
+            <div
+              key={
+                isNavigating && pendingNav
+                  ? `pending:${pendingNav.href}`
+                  : pathname
+              }
+              className="nav-view-enter"
+            >
+              {isNavigating && pendingNav
+                ? getRouteSkeleton(pendingNav.href)
+                : children}
+            </div>
           </main>
         </div>
 
@@ -839,7 +931,7 @@ export function AppShell({
           className="fixed bottom-[max(0.625rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] z-40 mx-auto grid max-w-lg grid-cols-4 rounded-full border border-foreground/15 bg-card/95 p-1 shadow-[0_12px_40px_-8px_rgba(0,0,0,0.6)] backdrop-blur-2xl sm:inset-x-5 lg:hidden"
         >
           {BOTTOM_NAV.map((item) => {
-            const active = effectivePathname === item.href;
+            const active = isRouteActive(effectivePathname, item.href);
             const Icon = item.icon;
             return (
               <Link

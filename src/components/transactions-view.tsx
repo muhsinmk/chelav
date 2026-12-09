@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useOptimistic, useState, useTransition } from "react";
 import {
+  ArrowRight,
   Download,
+  History,
   Pencil,
   Plus,
   Search,
@@ -37,6 +40,8 @@ import { TransactionsResultsSkeleton } from "./ui/page-skeletons";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import { useShell } from "./shell-context";
 import { useOptionSwitchSkeleton } from "./ui/use-option-skeleton";
+
+const INITIAL_PREVIEW_LIMIT = 15;
 
 export function TransactionsView({
   transactions,
@@ -126,6 +131,24 @@ export function TransactionsView({
       });
   }, [optimisticTransactions, query, typeFilter, categoryFilter]);
 
+  const visibleTransactions = useMemo(
+    () =>
+      filtered.length > INITIAL_PREVIEW_LIMIT
+        ? filtered.slice(0, INITIAL_PREVIEW_LIMIT)
+        : filtered,
+    [filtered]
+  );
+  const hasMoreHistory = filtered.length > INITIAL_PREVIEW_LIMIT;
+
+  const historyHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (typeFilter !== "ALL") params.set("type", typeFilter);
+    if (categoryFilter !== "ALL") params.set("category", categoryFilter);
+    const qs = params.toString();
+    return qs ? `/transactions/history?${qs}` : "/transactions/history";
+  }, [query, typeFilter, categoryFilter]);
+
   const totals = useMemo(() => {
     let inflow = 0;
     let outflow = 0;
@@ -169,7 +192,11 @@ export function TransactionsView({
       <PageHero
         label="Net flow"
         value={totals.inflow - totals.outflow}
-        note={`${filtered.length} transaction(s) shown`}
+        note={
+          hasMoreHistory
+            ? `Showing latest ${visibleTransactions.length} of ${filtered.length} transactions`
+            : `${filtered.length} transaction(s) shown`
+        }
         stats={[
           { label: "Inflow", value: totals.inflow, tone: "positive" },
           { label: "Outflow", value: totals.outflow, tone: "negative" },
@@ -241,85 +268,135 @@ export function TransactionsView({
         <>
           {/* Mobile list */}
           <Card className="rounded-[22px] px-4 py-3 md:hidden">
-            <h2 className="text-[15px] font-semibold">Transactions</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[15px] font-semibold">
+                {hasMoreHistory ? "Recent Payments" : "Transactions"}
+              </h2>
+              {hasMoreHistory && (
+                <Link
+                  href={historyHref}
+                  className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-1 text-[11px] font-semibold text-foreground transition-colors hover:bg-accent"
+                >
+                  <History className="h-3 w-3 text-brand-400" />
+                  <span>All {filtered.length}</span>
+                </Link>
+              )}
+            </div>
             {filtered.length === 0 ? (
               <p className="py-8 text-center text-xs text-muted-foreground">
                 No matching transactions found.
               </p>
             ) : (
-              <ul className="mt-1">
-                {filtered.map((tx) => {
-                  const expanded = openId === tx.id;
-                  return (
-                    <li key={tx.id}>
-                      <button
-                        type="button"
-                        aria-expanded={expanded}
-                        onClick={() => setOpenId(expanded ? null : tx.id)}
-                        className="flex h-[56px] w-full items-center gap-2.5"
-                      >
-                        <TransactionRowContent
-                          tx={tx}
-                          last4={last4ById.get(tx.account_id)}
-                        />
-                      </button>
-                      {expanded && (
-                        <div className="mb-2 space-y-2 rounded-2xl bg-foreground/[0.05] p-3">
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                            {renderTxBankLogo(tx)}
-                            <span>
-                              {tx.category} ·{" "}
-                              {tx.account_name || tx.payment_mode} ·{" "}
-                              {formatDate(tx.date)}
-                            </span>
+              <>
+                <ul className="mt-1">
+                  {visibleTransactions.map((tx) => {
+                    const expanded = openId === tx.id;
+                    return (
+                      <li key={tx.id}>
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          onClick={() => setOpenId(expanded ? null : tx.id)}
+                          className="flex h-[56px] w-full items-center gap-2.5"
+                        >
+                          <TransactionRowContent
+                            tx={tx}
+                            last4={last4ById.get(tx.account_id)}
+                          />
+                        </button>
+                        {expanded && (
+                          <div className="mb-2 space-y-2 rounded-2xl bg-foreground/[0.05] p-3">
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                              {renderTxBankLogo(tx)}
+                              <span>
+                                {tx.category} ·{" "}
+                                {tx.account_name || tx.payment_mode} ·{" "}
+                                {formatDate(tx.date)}
+                              </span>
+                            </div>
+                            {tx.type === "RENT" && (
+                              <p className="text-[11px] text-brand-400">
+                                Base: {formatCurrency(tx.base_rent_amount)} ·
+                                Platform: {formatCurrency(tx.platform_fee)} ·
+                                Bank/GST: {formatCurrency(tx.bank_fee_gst)}
+                              </p>
+                            )}
+                            {tx.tags && (
+                              <p className="text-[11px] text-brand-400">
+                                {tx.tags
+                                  .split(",")
+                                  .map((tag) => tag.trim())
+                                  .filter(Boolean)
+                                  .map((tag) => `#${tag}`)
+                                  .join("  ")}
+                              </p>
+                            )}
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={isPending}
+                                onClick={() => setEditingTx(tx)}
+                              >
+                                <Pencil className="h-3.5 w-3.5" /> Edit
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={isPending}
+                                onClick={() => setPendingDelete(tx)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-destructive" />{" "}
+                                Delete
+                              </Button>
+                            </div>
                           </div>
-                          {tx.type === "RENT" && (
-                            <p className="text-[11px] text-brand-400">
-                              Base: {formatCurrency(tx.base_rent_amount)} ·
-                              Platform: {formatCurrency(tx.platform_fee)} ·
-                              Bank/GST: {formatCurrency(tx.bank_fee_gst)}
-                            </p>
-                          )}
-                          {tx.tags && (
-                            <p className="text-[11px] text-brand-400">
-                              {tx.tags
-                                .split(",")
-                                .map((tag) => tag.trim())
-                                .filter(Boolean)
-                                .map((tag) => `#${tag}`)
-                                .join("  ")}
-                            </p>
-                          )}
-                          <div className="flex justify-end gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={isPending}
-                              onClick={() => setEditingTx(tx)}
-                            >
-                              <Pencil className="h-3.5 w-3.5" /> Edit
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={isPending}
-                              onClick={() => setPendingDelete(tx)}
-                            >
-                              <Trash2 className="h-3.5 w-3.5 text-destructive" />{" "}
-                              Delete
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {hasMoreHistory && (
+                  <div className="mt-2 border-t border-border/70 pt-3">
+                    <Link
+                      href={historyHref}
+                      className="btn-red flex w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold transition-opacity hover:opacity-95"
+                    >
+                      <History className="h-3.5 w-3.5" />
+                      <span>
+                        Payment History ({filtered.length} transactions)
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                )}
+              </>
             )}
           </Card>
 
           {/* Desktop Table */}
           <Card className="hidden md:block">
+            {hasMoreHistory && (
+              <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
+                <p className="text-xs text-muted-foreground">
+                  Showing latest{" "}
+                  <strong className="text-foreground">
+                    {visibleTransactions.length}
+                  </strong>{" "}
+                  of{" "}
+                  <strong className="text-foreground">{filtered.length}</strong>{" "}
+                  transactions
+                </p>
+                <Link
+                  href={historyHref}
+                  className="btn-red inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-opacity hover:opacity-95"
+                >
+                  <History className="h-3.5 w-3.5" />
+                  <span>Open Payment History</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            )}
             <CardContent className="app-scroll overflow-x-auto p-0">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
@@ -347,7 +424,7 @@ export function TransactionsView({
                       </td>
                     </tr>
                   ) : (
-                    filtered.map((tx) => (
+                    visibleTransactions.map((tx) => (
                       <tr key={tx.id} className="hover:bg-muted/30">
                         <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
                           {formatDate(tx.date)}
@@ -442,6 +519,22 @@ export function TransactionsView({
                 </tbody>
               </table>
             </CardContent>
+            {hasMoreHistory && (
+              <div className="flex items-center justify-between border-t border-border/70 px-4 py-3">
+                <span className="text-xs text-muted-foreground">
+                  {filtered.length - visibleTransactions.length} older
+                  transaction(s) in archive
+                </span>
+                <Link
+                  href={historyHref}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-400 hover:underline"
+                >
+                  <History className="h-3.5 w-3.5" />
+                  <span>View full Payment History ({filtered.length})</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            )}
           </Card>
         </>
       )}

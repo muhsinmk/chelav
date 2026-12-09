@@ -38,7 +38,7 @@ export function BalanceHero({
   cashFlow: number;
 }) {
   const views = [
-    { key: "spendable", label: "Spendable", value: spendable },
+    { key: "spendable", label: "Total balance", value: spendable },
     { key: "credit", label: "Credit available", value: creditAvailable },
     { key: "flow", label: "Net cash flow", value: cashFlow },
   ];

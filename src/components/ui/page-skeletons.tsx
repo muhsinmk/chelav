@@ -318,22 +318,18 @@ export function ReportsContentSkeleton() {
           </Card>
         ))}
       </div>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {Array.from({ length: 2 }).map((_, idx) => (
-          <Card key={idx} className="p-5 space-y-4">
-            <Skeleton className="h-5 w-44" />
-            {Array.from({ length: 4 }).map((__, row) => (
-              <div key={row} className="space-y-1.5">
-                <div className="flex justify-between">
-                  <Skeleton className="h-3.5 w-24" />
-                  <Skeleton className="h-3.5 w-20" />
-                </div>
-                <Skeleton className="h-2 w-full rounded-full" />
-              </div>
-            ))}
-          </Card>
+      <Card className="p-5 space-y-4">
+        <Skeleton className="h-5 w-48" />
+        {Array.from({ length: 5 }).map((_, row) => (
+          <div key={row} className="space-y-1.5">
+            <div className="flex justify-between">
+              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="h-3.5 w-24" />
+            </div>
+            <Skeleton className="h-2 w-full rounded-full" />
+          </div>
         ))}
-      </div>
+      </Card>
     </div>
   );
 }
@@ -431,10 +427,91 @@ export function BudgetsPageSkeleton() {
   );
 }
 
+export function SettingsPageSkeleton() {
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Skeleton className="h-11 w-11 rounded-2xl" />
+          <div className="space-y-2">
+            <Skeleton className="h-6 w-36" />
+            <Skeleton className="h-3.5 w-72 max-w-full" />
+          </div>
+        </div>
+        <Skeleton className="h-8 w-28 rounded-full" />
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+        <div className="space-y-4">
+          <div className="glass rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <Skeleton className="h-4 w-44" />
+              <Skeleton className="h-6 w-11 rounded-full" />
+            </div>
+            <Skeleton className="h-3.5 w-64 max-w-full" />
+          </div>
+          <div className="glass rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-6 w-11 rounded-full" />
+            </div>
+            <Skeleton className="h-3.5 w-72 max-w-full" />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Skeleton className="h-10 w-full rounded-xl" />
+              <Skeleton className="h-10 w-full rounded-xl" />
+            </div>
+          </div>
+          <div className="glass rounded-2xl p-4 space-y-2.5">
+            <Skeleton className="h-3.5 w-32" />
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Skeleton className="h-8 w-full rounded-full" />
+              <Skeleton className="h-8 w-full rounded-full" />
+              <Skeleton className="h-8 w-full rounded-full" />
+              <Skeleton className="h-8 w-full rounded-full" />
+            </div>
+          </div>
+        </div>
+
+        <Card>
+          <CardContent className="space-y-4 p-5">
+            <Skeleton className="h-3.5 w-20" />
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-3 w-48" />
+            <Skeleton className="h-8 w-36 rounded-full" />
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export function PaymentHistoryPageSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Skeleton className="h-9 w-24 rounded-full" />
+        <div className="space-y-1.5">
+          <Skeleton className="h-5 w-36" />
+          <Skeleton className="h-3 w-48" />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Skeleton className="h-10 w-full rounded-xl sm:max-w-xs sm:flex-1" />
+        <Skeleton className="h-10 flex-1 rounded-xl sm:w-36 sm:flex-none" />
+        <Skeleton className="h-10 flex-1 rounded-xl sm:w-44 sm:flex-none" />
+        <Skeleton className="h-10 flex-1 rounded-xl sm:w-44 sm:flex-none" />
+      </div>
+      <TransactionsResultsSkeleton />
+    </div>
+  );
+}
+
 export function getRouteSkeleton(href: string) {
   switch (href) {
     case "/transactions":
       return <TransactionsPageSkeleton />;
+    case "/transactions/history":
+      return <PaymentHistoryPageSkeleton />;
     case "/cards":
       return <CardsPageSkeleton />;
     case "/accounts":
@@ -453,6 +530,8 @@ export function getRouteSkeleton(href: string) {
       return <BudgetsPageSkeleton />;
     case "/categories":
       return <CategoriesPageSkeleton />;
+    case "/settings":
+      return <SettingsPageSkeleton />;
     case "/":
     default:
       return <OverviewSkeleton />;

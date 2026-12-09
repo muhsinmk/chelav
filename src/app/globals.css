@@ -246,6 +246,163 @@
       transparent 100%
     );
   }
+
+  /* Login entrance & Chelav logo animations */
+  @keyframes logo-tile-pop {
+    0% {
+      opacity: 0;
+      transform: scale(0.72) rotate(-10deg);
+    }
+    65% {
+      opacity: 1;
+      transform: scale(1.05) rotate(1.5deg);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1) rotate(0deg);
+    }
+  }
+
+  @keyframes logo-c-draw {
+    0% {
+      stroke-dashoffset: 560;
+      opacity: 0.35;
+    }
+    100% {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+  }
+
+  @keyframes logo-coin-drop {
+    0% {
+      opacity: 0;
+      transform: translateY(-28px) scale(0.45);
+    }
+    70% {
+      opacity: 1;
+      transform: translateY(3px) scale(1.08);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes logo-halo-pulse {
+    0%,
+    100% {
+      opacity: 0.45;
+      transform: scale(0.96);
+    }
+    50% {
+      opacity: 0.85;
+      transform: scale(1.08);
+    }
+  }
+
+  @keyframes login-char-in {
+    0% {
+      opacity: 0;
+      transform: translateY(14px) scale(0.92);
+      filter: blur(5px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      filter: blur(0);
+    }
+  }
+
+  @keyframes login-fade-up {
+    0% {
+      opacity: 0;
+      transform: translateY(18px);
+      filter: blur(4px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+      filter: blur(0);
+    }
+  }
+
+  @keyframes login-orb-float {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+      transform: translate3d(14px, -18px, 0) scale(1.06);
+    }
+  }
+
+  .logo-tile-enter {
+    animation: logo-tile-pop 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .logo-c-draw {
+    stroke-dasharray: 560;
+    stroke-dashoffset: 560;
+    animation: logo-c-draw 0.85s cubic-bezier(0.32, 0.72, 0, 1) 0.14s both;
+  }
+
+  .logo-coin-pop {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: logo-coin-drop 0.62s cubic-bezier(0.34, 1.56, 0.64, 1) 0.44s both;
+  }
+
+  .logo-halo-pulse {
+    animation: logo-halo-pulse 4.2s ease-in-out infinite;
+  }
+
+  .login-char {
+    display: inline-block;
+    animation: login-char-in 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: transform, opacity, filter;
+  }
+
+  .login-fade-up {
+    animation: login-fade-up 0.68s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: transform, opacity, filter;
+  }
+
+  .login-orb-float {
+    animation: login-orb-float 9s ease-in-out infinite;
+  }
+
+  @keyframes nav-view-enter {
+    0% {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .nav-view-enter {
+    animation: nav-view-enter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .logo-tile-enter,
+    .logo-c-draw,
+    .logo-coin-pop,
+    .logo-halo-pulse,
+    .login-char,
+    .login-fade-up,
+    .login-orb-float,
+    .nav-view-enter {
+      animation: none !important;
+      opacity: 1 !important;
+      transform: none !important;
+      filter: none !important;
+      stroke-dashoffset: 0 !important;
+    }
+  }
 }
 
 @layer utilities {

@@ -2,7 +2,13 @@ import { useId } from "react";
 import { cn } from "@/lib/utils";
 
 /** Chelav mark: a bold "C" holding a coin. */
-export function LogoMark({ className }: { className?: string }) {
+export function LogoMark({
+  className,
+  animated = false,
+}: {
+  className?: string;
+  animated?: boolean;
+}) {
   const id = useId();
   return (
     <svg
@@ -19,13 +25,13 @@ export function LogoMark({ className }: { className?: string }) {
         </linearGradient>
       </defs>
       <rect width="512" height="512" rx="132" fill={`url(#${id})`} />
-      <LogoGlyph />
+      <LogoGlyph animated={animated} />
     </svg>
   );
 }
 
 /** The white glyph on its own, for use on coloured backgrounds. */
-export function LogoGlyph() {
+export function LogoGlyph({ animated = false }: { animated?: boolean }) {
   return (
     <>
       <path
@@ -34,8 +40,15 @@ export function LogoGlyph() {
         stroke="#fff"
         strokeWidth="58"
         strokeLinecap="round"
+        className={animated ? "logo-c-draw" : undefined}
       />
-      <circle cx="314" cy="256" r="40" fill="#fff" />
+      <circle
+        cx="314"
+        cy="256"
+        r="40"
+        fill="#fff"
+        className={animated ? "logo-coin-pop" : undefined}
+      />
     </>
   );
 }

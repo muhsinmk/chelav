@@ -33,7 +33,7 @@ import { clearAllUserDataAction } from "@/app/actions/finance";
 import { cn, formatDate } from "@/lib/utils";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import { LogoMark } from "./ui/logo";
-import { Badge, Button, Input } from "./ui/primitives";
+import { Badge, Button, Input, Skeleton } from "./ui/primitives";
 
 export type IdleTimeoutMinutes = 0 | 1 | 5 | 15;
 
@@ -64,18 +64,34 @@ interface BiometricHint {
 
 interface BiometricSecurityContextValue {
   enabled: boolean;
+  biometricEnabled: boolean;
+  passwordEnabled: boolean;
   platformAvailable: boolean | null;
+  webAuthnSupported: boolean | null;
   credentialsCount: number;
+  userEmail: string;
+  status: BiometricStatusResponse | null;
   openSecurityModal: () => void;
   lockNow: () => void;
+  updateSecurityStatus: (next: BiometricStatusResponse) => void;
+  refreshSecurityStatus: () => void;
+  setPromptActive: (active: boolean) => void;
 }
 
 const BiometricSecurityContext = createContext<BiometricSecurityContextValue>({
   enabled: false,
+  biometricEnabled: false,
+  passwordEnabled: false,
   platformAvailable: null,
+  webAuthnSupported: null,
   credentialsCount: 0,
+  userEmail: "",
+  status: null,
   openSecurityModal: () => {},
   lockNow: () => {},
+  updateSecurityStatus: () => {},
+  refreshSecurityStatus: () => {},
+  setPromptActive: () => {},
 });
 
 export function useBiometricSecurity() {
@@ -456,6 +472,27 @@ export function BiometricLockGuard({
       }
     };
 
+    const onPageHide = () => {
+      if (promptActiveRef.current) return;
+      if (timeoutMinutes === 0) {
+        triggerLock();
+      }
+    };
+
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (promptActiveRef.current) return;
+      if (!event.persisted) return;
+      const elapsedSinceActivity = Date.now() - lastActiveRef.current;
+      const hasSession = readSessionUnlocked(userEmail);
+      if (
+        timeoutMinutes === 0 ||
+        !hasSession ||
+        (timeoutMinutes > 0 && elapsedSinceActivity >= timeoutMs)
+      ) {
+        triggerLock();
+      }
+    };
+
     scheduleIdleCheck();
     const events: (keyof WindowEventMap)[] = [
       "pointerdown",
@@ -467,6 +504,8 @@ export function BiometricLockGuard({
       window.addEventListener(evt, recordActivity, { passive: true });
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
 
     return () => {
       if (idleTimer) clearTimeout(idleTimer);
@@ -474,6 +513,8 @@ export function BiometricLockGuard({
         window.removeEventListener(evt, recordActivity);
       }
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, [
     userEmail,
@@ -581,14 +622,49 @@ export function BiometricLockGuard({
     }
   };
 
+  const handleStatusUpdated = (next: BiometricStatusResponse) => {
+    setStatus(next);
+    writeHint(userEmail, {
+      enabled: next.enabled,
+      biometricEnabled: next.biometricEnabled,
+      passwordEnabled: next.passwordEnabled,
+      idleTimeoutMinutes: next.idleTimeoutMinutes,
+    });
+    if (next.enabled) {
+      const now = Date.now();
+      lastActiveRef.current = now;
+      writeLastActive(userEmail, now);
+      writeSessionUnlocked(userEmail, true);
+    } else {
+      writeSessionUnlocked(userEmail, false);
+    }
+  };
+
   return (
     <BiometricSecurityContext.Provider
       value={{
         enabled: Boolean(status?.enabled),
+        biometricEnabled: Boolean(
+          status?.biometricEnabled && (status?.credentials.length ?? 0) > 0
+        ),
+        passwordEnabled: Boolean(
+          status?.passwordEnabled && status?.hasPassword
+        ),
         platformAvailable,
+        webAuthnSupported,
         credentialsCount: status?.credentials.length ?? 0,
+        userEmail,
+        status,
         openSecurityModal: () => setModalOpen(true),
-        lockNow: () => lockNow(true),
+        lockNow: () => {
+          setModalOpen(false);
+          lockNow(true);
+        },
+        updateSecurityStatus: handleStatusUpdated,
+        refreshSecurityStatus: () => setRefreshTick((n) => n + 1),
+        setPromptActive: (active) => {
+          promptActiveRef.current = active;
+        },
       }}
     >
       <div
@@ -726,64 +802,23 @@ export function BiometricLockGuard({
       )}
 
       {modalOpen && (
-        <BiometricSecurityModal
-          onClose={() => setModalOpen(false)}
-          userEmail={userEmail}
-          webAuthnSupported={webAuthnSupported}
-          platformAvailable={platformAvailable}
-          onPromptActiveChange={(active) => {
-            promptActiveRef.current = active;
-          }}
-          status={status}
-          onStatusUpdated={(next) => {
-            setStatus(next);
-            writeHint(userEmail, {
-              enabled: next.enabled,
-              biometricEnabled: next.biometricEnabled,
-              passwordEnabled: next.passwordEnabled,
-              idleTimeoutMinutes: next.idleTimeoutMinutes,
-            });
-            if (next.enabled) {
-              const now = Date.now();
-              lastActiveRef.current = now;
-              writeLastActive(userEmail, now);
-              writeSessionUnlocked(userEmail, true);
-            } else {
-              writeSessionUnlocked(userEmail, false);
-            }
-          }}
-          onRefresh={() => setRefreshTick((n) => n + 1)}
-          onLockNow={() => {
-            setModalOpen(false);
-            lockNow(true);
-          }}
-        />
+        <BiometricSecurityModal onClose={() => setModalOpen(false)} />
       )}
     </BiometricSecurityContext.Provider>
   );
 }
 
-function BiometricSecurityModal({
-  onClose,
-  userEmail,
-  webAuthnSupported,
-  platformAvailable,
-  onPromptActiveChange,
-  status,
-  onStatusUpdated,
-  onRefresh,
-  onLockNow,
-}: {
-  onClose: () => void;
-  userEmail: string;
-  webAuthnSupported: boolean | null;
-  platformAvailable: boolean | null;
-  onPromptActiveChange: (active: boolean) => void;
-  status: BiometricStatusResponse | null;
-  onStatusUpdated: (next: BiometricStatusResponse) => void;
-  onRefresh: () => void;
-  onLockNow: () => void;
-}) {
+export function SecuritySettingsPanel() {
+  const {
+    userEmail,
+    webAuthnSupported,
+    platformAvailable,
+    status,
+    lockNow,
+    updateSecurityStatus: onStatusUpdated,
+    refreshSecurityStatus: onRefresh,
+    setPromptActive: onPromptActiveChange,
+  } = useBiometricSecurity();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -985,467 +1020,443 @@ function BiometricSecurityModal({
     }
   };
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="biometric-security-title"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-    >
-      <div className="fixed inset-0" onClick={onClose} />
-      <div className="sheet relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-[28px] sm:p-6">
-        <div className="flex items-start justify-between gap-3 border-b border-border/70 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-500/15 text-brand-400">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2
-                  id="biometric-security-title"
-                  className="text-base font-bold tracking-tight"
-                >
-                  Security &amp; Data
-                </h2>
-                <Badge
-                  tone={
-                    anyEnabled
-                      ? "success"
-                      : webAuthnSupported === false
-                        ? "warning"
-                        : "neutral"
-                  }
-                >
-                  {anyEnabled
-                    ? biometricEnabled && passwordEnabled
-                      ? "Bio + PIN"
-                      : biometricEnabled
-                        ? "Biometric"
-                        : "Password"
-                    : webAuthnSupported === false
-                      ? "Use Password"
-                      : "Off"}
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Lock Chelav with Fingerprint, Face ID, or App Password / PIN for{" "}
-                {userEmail}
-              </p>
-            </div>
+  if (!status) {
+    return (
+      <div className="space-y-4">
+        <div className="glass rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <Skeleton className="h-4 w-44" />
+            <Skeleton className="h-6 w-11 rounded-full" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close security settings"
-            className="rounded-full p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <Skeleton className="h-3.5 w-64 max-w-full" />
+        </div>
+        <div className="glass rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-6 w-11 rounded-full" />
+          </div>
+          <Skeleton className="h-3.5 w-72 max-w-full" />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Skeleton className="h-10 w-full rounded-xl" />
+            <Skeleton className="h-10 w-full rounded-xl" />
+          </div>
+        </div>
+        <div className="glass rounded-2xl p-4 space-y-2.5">
+          <Skeleton className="h-3.5 w-32" />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Skeleton className="h-8 w-full rounded-full" />
+            <Skeleton className="h-8 w-full rounded-full" />
+            <Skeleton className="h-8 w-full rounded-full" />
+            <Skeleton className="h-8 w-full rounded-full" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {webAuthnSupported === false && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-600 dark:text-amber-400">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            {typeof window !== "undefined" && !window.isSecureContext
+              ? "Fingerprint & Face ID lock requires HTTPS or http://localhost. Browsers disable WebAuthn on non-HTTPS local IP URLs."
+              : "This browser does not support WebAuthn passkeys. Dashboard access remains unblocked."}
+          </p>
+        </div>
+      )}
+
+      {webAuthnSupported === true && platformAvailable === false && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-600 dark:text-amber-400">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            No built-in Fingerprint, Face ID, or Windows Hello sensor was
+            reported on this device, but you can still register a synced or
+            phone passkey below.
+          </p>
+        </div>
+      )}
+
+      {error && (
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-500 dark:text-rose-400">
+          {error}
+        </div>
+      )}
+
+      {notice && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-600 dark:text-emerald-400">
+          {notice}
+        </div>
+      )}
+
+      {/* Primary Toggle / Enable Action */}
+      <div className="glass rounded-2xl p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground">
+              Fingerprint / Face ID Lock
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {credentials.length === 0
+                ? "Register this device to lock Chelav when reopening or idle."
+                : biometricEnabled
+                  ? "Biometric lock is active on supported devices."
+                  : "Passkey saved. Turn on lock when ready."}
+            </p>
+          </div>
+          {credentials.length > 0 && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={biometricEnabled}
+              aria-label="Toggle biometric app lock"
+              disabled={busy}
+              onClick={() => updateSettings({ enabled: !biometricEnabled })}
+              className={cn(
+                "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                biometricEnabled
+                  ? "border-brand-500 bg-brand-600"
+                  : "border-border bg-secondary"
+              )}
+            >
+              <span
+                className={cn(
+                  "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform",
+                  biometricEnabled ? "translate-x-6" : "translate-x-1"
+                )}
+              />
+            </button>
+          )}
         </div>
 
-        <div className="mt-4 space-y-4">
-          {webAuthnSupported === false && (
-            <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-600 dark:text-amber-400">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-              <p>
-                {typeof window !== "undefined" && !window.isSecureContext
-                  ? "Fingerprint & Face ID lock requires HTTPS or http://localhost. Browsers disable WebAuthn on non-HTTPS local IP URLs."
-                  : "This browser does not support WebAuthn passkeys. Dashboard access remains unblocked."}
-              </p>
-            </div>
-          )}
-
-          {webAuthnSupported === true && platformAvailable === false && (
-            <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-600 dark:text-amber-400">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-              <p>
-                No built-in Fingerprint, Face ID, or Windows Hello sensor was
-                reported on this device, but you can still register a synced or
-                phone passkey below.
-              </p>
-            </div>
-          )}
-
-          {error && (
-            <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-500 dark:text-rose-400">
-              {error}
-            </div>
-          )}
-
-          {notice && (
-            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-600 dark:text-emerald-400">
-              {notice}
-            </div>
-          )}
-
-          {/* Primary Toggle / Enable Action */}
-          <div className="glass rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-foreground">
-                  Fingerprint / Face ID Lock
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {credentials.length === 0
-                    ? "Register this device to lock Chelav when reopening or idle."
-                    : biometricEnabled
-                      ? "Biometric lock is active on supported devices."
-                      : "Passkey saved. Turn on lock when ready."}
-                </p>
-              </div>
-              {credentials.length > 0 && (
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={biometricEnabled}
-                  aria-label="Toggle biometric app lock"
-                  disabled={busy}
-                  onClick={() => updateSettings({ enabled: !biometricEnabled })}
-                  className={cn(
-                    "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-                    biometricEnabled
-                      ? "border-brand-500 bg-brand-600"
-                      : "border-border bg-secondary"
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform",
-                      biometricEnabled ? "translate-x-6" : "translate-x-1"
-                    )}
-                  />
-                </button>
-              )}
-            </div>
-
-            {credentials.length === 0 && webAuthnSupported === true && (
-              <div className="mt-3 space-y-2.5">
-                <Input
-                  type="text"
-                  value={deviceLabel}
-                  onChange={(e) => setDeviceLabel(e.target.value)}
-                  placeholder="Optional device label (e.g. My iPhone)"
-                  maxLength={60}
-                  disabled={busy}
-                />
-                <Button
-                  type="button"
-                  className="w-full"
-                  disabled={busy}
-                  onClick={() => registerDevice(true)}
-                >
-                  <Fingerprint className="h-4 w-4" />
-                  <span>
-                    {busy
-                      ? "Waiting for biometric..."
-                      : "Enable Fingerprint / Face ID Lock"}
-                  </span>
-                </Button>
-              </div>
-            )}
+        {credentials.length === 0 && webAuthnSupported === true && (
+          <div className="mt-3 space-y-2.5">
+            <Input
+              type="text"
+              value={deviceLabel}
+              onChange={(e) => setDeviceLabel(e.target.value)}
+              placeholder="Optional device label (e.g. My iPhone)"
+              maxLength={60}
+              disabled={busy}
+            />
+            <Button
+              type="button"
+              className="w-full"
+              disabled={busy}
+              onClick={() => registerDevice(true)}
+            >
+              <Fingerprint className="h-4 w-4" />
+              <span>
+                {busy
+                  ? "Waiting for biometric..."
+                  : "Enable Fingerprint / Face ID Lock"}
+              </span>
+            </Button>
           </div>
+        )}
+      </div>
 
-          {/* App Password / PIN Lock */}
-          <div className="glass rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-foreground">
-                  App Password / PIN Lock
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {hasPassword
-                    ? passwordEnabled
-                      ? "Works on every browser & device, and acts as backup for biometrics."
-                      : "Password saved. Turn on lock when ready."
-                    : "Set a 4+ character PIN or password that works on every device."}
-                </p>
-              </div>
-              {hasPassword && (
+      {/* App Password / PIN Lock */}
+      <div className="glass rounded-2xl p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground">
+              App Password / PIN Lock
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {hasPassword
+                ? passwordEnabled
+                  ? "Works on every browser & device, and acts as backup for biometrics."
+                  : "Password saved. Turn on lock when ready."
+                : "Set a 4+ character PIN or password that works on every device."}
+            </p>
+          </div>
+          {hasPassword && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={passwordEnabled}
+              aria-label="Toggle password lock"
+              disabled={busy}
+              onClick={() =>
+                updateSettings({ passwordEnabled: !passwordEnabled })
+              }
+              className={cn(
+                "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                passwordEnabled
+                  ? "border-brand-500 bg-brand-600"
+                  : "border-border bg-secondary"
+              )}
+            >
+              <span
+                className={cn(
+                  "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform",
+                  passwordEnabled ? "translate-x-6" : "translate-x-1"
+                )}
+              />
+            </button>
+          )}
+        </div>
+
+        {hasPassword && !editingPassword && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setError(null);
+                setNewPassword("");
+                setConfirmPassword("");
+                setEditingPassword(true);
+              }}
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              <span>Change Password / PIN</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setConfirmPasswordRemove(true)}
+              className="text-rose-500 hover:text-rose-400"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Remove</span>
+            </Button>
+          </div>
+        )}
+
+        {(!hasPassword || editingPassword) && (
+          <form onSubmit={handleSaveAppPassword} className="mt-3 space-y-2.5">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="relative">
+                <Input
+                  type={showNewPassword ? "text" : "password"}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="PIN or password (min 4)"
+                  minLength={4}
+                  maxLength={64}
+                  autoComplete="new-password"
+                  disabled={busy}
+                  required
+                  className="pr-9"
+                />
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={passwordEnabled}
-                  aria-label="Toggle password lock"
-                  disabled={busy}
-                  onClick={() =>
-                    updateSettings({ passwordEnabled: !passwordEnabled })
+                  onClick={() => setShowNewPassword((v) => !v)}
+                  aria-label={
+                    showNewPassword ? "Hide password" : "Show password"
                   }
-                  className={cn(
-                    "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-                    passwordEnabled
-                      ? "border-brand-500 bg-brand-600"
-                      : "border-border bg-secondary"
-                  )}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
                 >
-                  <span
-                    className={cn(
-                      "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform",
-                      passwordEnabled ? "translate-x-6" : "translate-x-1"
-                    )}
-                  />
+                  {showNewPassword ? (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" />
+                  )}
                 </button>
-              )}
+              </div>
+              <Input
+                type={showNewPassword ? "text" : "password"}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirm PIN or password"
+                minLength={4}
+                maxLength={64}
+                autoComplete="new-password"
+                disabled={busy}
+                required
+              />
             </div>
-
-            {hasPassword && !editingPassword && (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="submit"
+                className="flex-1"
+                disabled={busy || newPassword.length < 4}
+              >
+                <KeyRound className="h-4 w-4" />
+                <span>
+                  {hasPassword
+                    ? "Update Password / PIN"
+                    : "Set & Enable Password Lock"}
+                </span>
+              </Button>
+              {editingPassword && (
                 <Button
                   type="button"
-                  size="sm"
                   variant="outline"
                   disabled={busy}
                   onClick={() => {
-                    setError(null);
+                    setEditingPassword(false);
                     setNewPassword("");
                     setConfirmPassword("");
-                    setEditingPassword(true);
                   }}
                 >
-                  <KeyRound className="h-3.5 w-3.5" />
-                  <span>Change Password / PIN</span>
+                  Cancel
                 </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => setConfirmPasswordRemove(true)}
-                  className="text-rose-500 hover:text-rose-400"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Remove</span>
-                </Button>
-              </div>
-            )}
-
-            {(!hasPassword || editingPassword) && (
-              <form
-                onSubmit={handleSaveAppPassword}
-                className="mt-3 space-y-2.5"
-              >
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <div className="relative">
-                    <Input
-                      type={showNewPassword ? "text" : "password"}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="PIN or password (min 4)"
-                      minLength={4}
-                      maxLength={64}
-                      autoComplete="new-password"
-                      disabled={busy}
-                      required
-                      className="pr-9"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPassword((v) => !v)}
-                      aria-label={
-                        showNewPassword ? "Hide password" : "Show password"
-                      }
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
-                    >
-                      {showNewPassword ? (
-                        <EyeOff className="h-3.5 w-3.5" />
-                      ) : (
-                        <Eye className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                  </div>
-                  <Input
-                    type={showNewPassword ? "text" : "password"}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Confirm PIN or password"
-                    minLength={4}
-                    maxLength={64}
-                    autoComplete="new-password"
-                    disabled={busy}
-                    required
-                  />
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="submit"
-                    className="flex-1"
-                    disabled={busy || newPassword.length < 4}
-                  >
-                    <KeyRound className="h-4 w-4" />
-                    <span>
-                      {hasPassword
-                        ? "Update Password / PIN"
-                        : "Set & Enable Password Lock"}
-                    </span>
-                  </Button>
-                  {editingPassword && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => {
-                        setEditingPassword(false);
-                        setNewPassword("");
-                        setConfirmPassword("");
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  )}
-                </div>
-              </form>
-            )}
-          </div>
-
-          {/* Idle Auto-Lock Timeout */}
-          <div className="glass rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Auto-Lock Timeout
-              </p>
-              {anyEnabled && (
-                <button
-                  type="button"
-                  onClick={onLockNow}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-brand-400 hover:underline"
-                >
-                  <Lock className="h-3 w-3" />
-                  <span>Lock now</span>
-                </button>
               )}
             </div>
-            <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {TIMEOUT_CHOICES.map((opt) => {
-                const active = idleTimeoutMinutes === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      updateSettings({ idleTimeoutMinutes: opt.value })
-                    }
-                    className={cn(
-                      "rounded-full border px-3 py-2 text-xs font-medium transition-all",
-                      active
-                        ? "btn-red border-transparent"
-                        : "border-border bg-background/50 text-muted-foreground hover:bg-accent hover:text-foreground"
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          </form>
+        )}
+      </div>
 
-          {/* Registered Devices */}
-          <div className="glass rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Registered Devices ({credentials.length})
-              </p>
-            </div>
+      {/* Idle Auto-Lock Timeout */}
+      <div className="glass rounded-2xl p-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Auto-Lock Timeout
+          </p>
+          {anyEnabled && (
+            <button
+              type="button"
+              onClick={lockNow}
+              className="inline-flex items-center gap-1 text-xs font-medium text-brand-400 hover:underline"
+            >
+              <Lock className="h-3 w-3" />
+              <span>Lock now</span>
+            </button>
+          )}
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Always asks for your password or fingerprint when you close &amp;
+          reopen the app, or after this idle/background duration.
+        </p>
+        <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {TIMEOUT_CHOICES.map((opt) => {
+            const active = idleTimeoutMinutes === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  updateSettings({ idleTimeoutMinutes: opt.value })
+                }
+                className={cn(
+                  "rounded-full border px-3 py-2 text-xs font-medium transition-all",
+                  active
+                    ? "btn-red border-transparent"
+                    : "border-border bg-background/50 text-muted-foreground hover:bg-accent hover:text-foreground"
+                )}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-            {credentials.length === 0 ? (
-              <p className="py-4 text-center text-xs text-muted-foreground">
-                No biometric devices registered yet.
-              </p>
-            ) : (
-              <ul className="mt-2.5 divide-y divide-border/70">
-                {credentials.map((cred) => (
-                  <li
-                    key={cred.id}
-                    className="flex items-center justify-between gap-3 py-2.5"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
-                        <Smartphone className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-foreground">
-                          {cred.deviceName}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground">
-                          Added{" "}
-                          {cred.createdAt
-                            ? formatDate(cred.createdAt.slice(0, 10))
-                            : "recently"}
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      disabled={removingId === cred.id}
-                      onClick={() => setPendingCredDelete(cred)}
-                      aria-label={`Remove ${cred.deviceName}`}
-                      className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
+      {/* Registered Devices */}
+      <div className="glass rounded-2xl p-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Registered Devices ({credentials.length})
+          </p>
+        </div>
 
-            {credentials.length > 0 && webAuthnSupported === true && (
-              <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 sm:flex-row">
-                <Input
-                  type="text"
-                  value={deviceLabel}
-                  onChange={(e) => setDeviceLabel(e.target.value)}
-                  placeholder="Label for new device (optional)"
-                  maxLength={60}
-                  disabled={busy}
-                  className="h-9 text-xs"
-                />
+        {credentials.length === 0 ? (
+          <p className="py-4 text-center text-xs text-muted-foreground">
+            No biometric devices registered yet.
+          </p>
+        ) : (
+          <ul className="mt-2.5 divide-y divide-border/70">
+            {credentials.map((cred) => (
+              <li
+                key={cred.id}
+                className="flex items-center justify-between gap-3 py-2.5"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
+                    <Smartphone className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-foreground">
+                      {cred.deviceName}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Added{" "}
+                      {cred.createdAt
+                        ? formatDate(cred.createdAt.slice(0, 10))
+                        : "recently"}
+                    </p>
+                  </div>
+                </div>
                 <Button
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => registerDevice(biometricEnabled)}
-                  className="shrink-0"
+                  variant="ghost"
+                  size="icon"
+                  disabled={removingId === cred.id}
+                  onClick={() => setPendingCredDelete(cred)}
+                  aria-label={`Remove ${cred.deviceName}`}
+                  className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Add this device</span>
+                  <Trash2 className="h-3.5 w-3.5" />
                 </Button>
-              </div>
-            )}
-          </div>
+              </li>
+            ))}
+          </ul>
+        )}
 
-          {/* Data Management / Danger Zone */}
-          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-sm font-semibold text-rose-500 dark:text-rose-400">
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                  <span>Clear All Entered Data</span>
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Permanently delete all your transactions, credit cards, bank
-                  accounts, loans, debts, subscriptions, rewards, and budgets.
-                  Your Google login and passkeys stay intact.
-                </p>
-              </div>
-            </div>
-            <div className="mt-3 flex justify-end">
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                disabled={busy || clearingData}
-                onClick={() => {
-                  setClearError(null);
-                  setConfirmClearOpen(true);
-                }}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Clear All Data</span>
-              </Button>
-            </div>
+        {credentials.length > 0 && webAuthnSupported === true && (
+          <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 sm:flex-row">
+            <Input
+              type="text"
+              value={deviceLabel}
+              onChange={(e) => setDeviceLabel(e.target.value)}
+              placeholder="Label for new device (optional)"
+              maxLength={60}
+              disabled={busy}
+              className="h-9 text-xs"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => registerDevice(biometricEnabled)}
+              className="shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add this device</span>
+            </Button>
           </div>
+        )}
+      </div>
+
+      {/* Data Management / Danger Zone */}
+      <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-rose-500 dark:text-rose-400">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>Clear All Entered Data</span>
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Permanently delete all your transactions, credit cards, bank
+              accounts, loans, debts, subscriptions, rewards, and budgets. Your
+              Google login and passkeys stay intact.
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 flex justify-end">
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={busy || clearingData}
+            onClick={() => {
+              setClearError(null);
+              setConfirmClearOpen(true);
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Clear All Data</span>
+          </Button>
         </div>
       </div>
 
@@ -1524,6 +1535,81 @@ function BiometricSecurityModal({
           }}
         />
       )}
+    </div>
+  );
+}
+
+function BiometricSecurityModal({ onClose }: { onClose: () => void }) {
+  const {
+    enabled: anyEnabled,
+    biometricEnabled,
+    passwordEnabled,
+    webAuthnSupported,
+    userEmail,
+  } = useBiometricSecurity();
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="biometric-security-title"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+    >
+      <div className="fixed inset-0" onClick={onClose} />
+      <div className="sheet relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-[28px] sm:p-6">
+        <div className="flex items-start justify-between gap-3 border-b border-border/70 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-500/15 text-brand-400">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2
+                  id="biometric-security-title"
+                  className="text-base font-bold tracking-tight"
+                >
+                  Security &amp; Data
+                </h2>
+                <Badge
+                  tone={
+                    anyEnabled
+                      ? "success"
+                      : webAuthnSupported === false
+                        ? "warning"
+                        : "neutral"
+                  }
+                >
+                  {anyEnabled
+                    ? biometricEnabled && passwordEnabled
+                      ? "Bio + PIN"
+                      : biometricEnabled
+                        ? "Biometric"
+                        : "Password"
+                    : webAuthnSupported === false
+                      ? "Use Password"
+                      : "Off"}
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Lock Chelav with Fingerprint, Face ID, or App Password / PIN for{" "}
+                {userEmail}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close security settings"
+            className="rounded-full p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mt-4">
+          <SecuritySettingsPanel />
+        </div>
+      </div>
     </div>
   );
 }
