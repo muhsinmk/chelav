@@ -394,6 +394,43 @@ export function CategoriesPageSkeleton() {
   );
 }
 
+export function BudgetsListSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading budgets"
+      className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+    >
+      {Array.from({ length: 6 }).map((_, idx) => (
+        <Card key={idx} className="p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-5 w-16 rounded-full" />
+          </div>
+          <Skeleton className="h-7 w-28" />
+          <Skeleton className="h-2.5 w-full rounded-full" />
+          <div className="flex justify-between">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-3 w-20" />
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+export function BudgetsPageSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading budgets" className="space-y-6">
+      <HeroSkeleton />
+      <div className="flex justify-center">
+        <Skeleton className="h-10 w-80 max-w-full rounded-full" />
+      </div>
+      <BudgetsListSkeleton />
+    </div>
+  );
+}
+
 export function getRouteSkeleton(href: string) {
   switch (href) {
     case "/transactions":
@@ -412,6 +449,8 @@ export function getRouteSkeleton(href: string) {
       return <RewardsPageSkeleton />;
     case "/reports":
       return <ReportsPageSkeleton />;
+    case "/budgets":
+      return <BudgetsPageSkeleton />;
     case "/categories":
       return <CategoriesPageSkeleton />;
     case "/":

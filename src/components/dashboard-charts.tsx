@@ -246,10 +246,13 @@ export function DashboardCharts({
                         size="xs"
                       />
                       <span className="truncate">
-                        {card.card_name}{" "}
-                        <span className="text-muted-foreground">
-                          (••{card.last4})
-                        </span>
+                        {card.card_name}
+                        {card.last4 && (
+                          <span className="text-muted-foreground">
+                            {" "}
+                            (••{card.last4})
+                          </span>
+                        )}
                       </span>
                     </span>
                     <span className="tabular-nums text-muted-foreground">

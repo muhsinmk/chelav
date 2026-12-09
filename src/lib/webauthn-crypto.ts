@@ -318,6 +318,34 @@ export function encodePublicKeyHex(publicKey: Uint8Array): string {
   return Buffer.from(publicKey).toString("hex");
 }
 
+export function hashAppLockPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+export function verifyAppLockPassword(
+  password: string,
+  storedHash: string
+): boolean {
+  if (!password || !storedHash) return false;
+  const parts = storedHash.split(":");
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const expectedBuf = Buffer.from(expectedHex, "hex");
+    if (expectedBuf.length !== 64) return false;
+    const actualBuf = crypto.scryptSync(password, salt, 64);
+    return (
+      actualBuf.length === expectedBuf.length &&
+      crypto.timingSafeEqual(actualBuf, expectedBuf)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function decodePublicKeyHex(hex: string): Uint8Array<ArrayBuffer> {
   const buf = Buffer.from(hex, "hex");
   const ab = new ArrayBuffer(buf.length);

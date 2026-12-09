@@ -14,8 +14,16 @@ export async function GET() {
     const state = await getWebAuthnStateForUser(auth.email);
     const unlock = await readUnlockStatus(auth.email);
 
+    const biometricEnabled =
+      state.settings.biometric_enabled && state.credentials.length > 0;
+    const passwordEnabled =
+      state.settings.password_enabled && state.settings.has_password;
+
     return NextResponse.json({
-      enabled: state.settings.biometric_enabled && state.credentials.length > 0,
+      enabled: biometricEnabled || passwordEnabled,
+      biometricEnabled,
+      passwordEnabled,
+      hasPassword: state.settings.has_password,
       idleTimeoutMinutes: state.settings.idle_timeout_minutes,
       unlocked: unlock.unlocked,
       unlockExpiresAt: unlock.unlockExpiresAt,

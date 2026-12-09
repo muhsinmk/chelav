@@ -178,7 +178,7 @@ export function getUpcomingBillsNext7Days(
     if (r.daysLeft <= 7) {
       items.push({
         id: r.cardId,
-        title: `${r.cardName} (••${r.last4}) Bill`,
+        title: `${r.cardName}${r.last4 ? ` (••${r.last4})` : ""} Bill`,
         kind: "CREDIT_CARD",
         amount: r.usedAmount,
         dueDate: r.nextDueDate,

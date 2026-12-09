@@ -4,7 +4,10 @@ import {
   getWebAuthnStateForUser,
   upsertUserSecuritySettings,
 } from "@/lib/data";
-import { normalizeIdleTimeoutMinutes } from "@/lib/webauthn-crypto";
+import {
+  hashAppLockPassword,
+  normalizeIdleTimeoutMinutes,
+} from "@/lib/webauthn-crypto";
 import {
   attachUnlockCookie,
   clearUnlockCookie,
@@ -15,6 +18,9 @@ import {
 
 const updateSettingsSchema = z.object({
   enabled: z.boolean().optional(),
+  passwordEnabled: z.boolean().optional(),
+  appPassword: z.string().min(4).max(64).optional(),
+  removePassword: z.boolean().optional(),
   idleTimeoutMinutes: z
     .union([z.literal(0), z.literal(1), z.literal(5), z.literal(15)])
     .optional(),
@@ -30,14 +36,17 @@ export async function PATCH(request: Request) {
     parsedBody = updateSettingsSchema.parse(json);
   } catch {
     return NextResponse.json(
-      { error: "Invalid security settings payload" },
+      {
+        error:
+          "Invalid security settings payload. Password / PIN must be 4–64 characters.",
+      },
       { status: 400 }
     );
   }
 
   try {
     const current = await getWebAuthnStateForUser(auth.email);
-    const nextEnabled =
+    const nextBiometricEnabled =
       parsedBody.enabled !== undefined
         ? parsedBody.enabled
         : current.settings.biometric_enabled;
@@ -46,30 +55,58 @@ export async function PATCH(request: Request) {
         ? normalizeIdleTimeoutMinutes(parsedBody.idleTimeoutMinutes)
         : current.settings.idle_timeout_minutes;
 
-    if (nextEnabled && current.credentials.length === 0) {
+    if (nextBiometricEnabled && current.credentials.length === 0) {
       return NextResponse.json(
         {
           error:
-            "Register at least one biometric device before enabling app lock.",
+            "Register at least one biometric device before enabling fingerprint/Face ID lock.",
         },
+        { status: 400 }
+      );
+    }
+
+    let nextPasswordHash: string | undefined;
+    let nextPasswordEnabled = parsedBody.passwordEnabled;
+
+    if (parsedBody.removePassword) {
+      nextPasswordHash = "";
+      nextPasswordEnabled = false;
+    } else if (parsedBody.appPassword !== undefined) {
+      nextPasswordHash = hashAppLockPassword(parsedBody.appPassword);
+      if (nextPasswordEnabled === undefined) {
+        nextPasswordEnabled = true;
+      }
+    } else if (nextPasswordEnabled === true && !current.settings.has_password) {
+      return NextResponse.json(
+        { error: "Set an app password or PIN before enabling password lock." },
         { status: 400 }
       );
     }
 
     const updated = await upsertUserSecuritySettings({
       userEmail: auth.email,
-      biometricEnabled: nextEnabled,
+      biometricEnabled: nextBiometricEnabled,
+      passwordEnabled: nextPasswordEnabled,
+      passwordHash: nextPasswordHash,
       idleTimeoutMinutes: nextTimeout,
     });
+
+    const anyEnabled =
+      (updated.biometric_enabled && current.credentials.length > 0) ||
+      (updated.password_enabled && updated.has_password);
 
     const secure = isSecureRequest(request);
     const response = NextResponse.json({
       ok: true,
-      enabled: updated.biometric_enabled,
+      enabled: anyEnabled,
+      biometricEnabled:
+        updated.biometric_enabled && current.credentials.length > 0,
+      passwordEnabled: updated.password_enabled && updated.has_password,
+      hasPassword: updated.has_password,
       idleTimeoutMinutes: updated.idle_timeout_minutes,
     });
 
-    if (updated.biometric_enabled) {
+    if (anyEnabled) {
       attachUnlockCookie(
         response,
         auth.email,

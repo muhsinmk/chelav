@@ -214,7 +214,8 @@ export function LoansView({
                       data-bank-hint={`${c.issuer} ${c.card_name}`}
                       data-bank-kind="card"
                     >
-                      {c.card_name} (••{c.last4})
+                      {c.card_name}
+                      {c.last4 ? ` (••${c.last4})` : ""}
                     </option>
                   ))}
                 </Select>
@@ -407,7 +408,8 @@ export function LoansView({
                               data-bank-hint={`${c.issuer} ${c.card_name}`}
                               data-bank-kind="card"
                             >
-                              Charge {c.card_name} (••{c.last4})
+                              Charge {c.card_name}
+                              {c.last4 ? ` (••${c.last4})` : ""}
                             </option>
                           ))}
                         </Select>

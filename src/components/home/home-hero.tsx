@@ -125,7 +125,11 @@ export function CardActions({ card }: { card?: CreditCard }) {
           <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
         </span>
         <span className="shrink-0 whitespace-nowrap tracking-wide tabular-nums">
-          •••• {card?.last4 ?? "0000"}
+          {card
+            ? card.last4
+              ? `•••• ${card.last4}`
+              : card.issuer
+            : "•••• 0000"}
         </span>
         {card ? (
           <div className="flex shrink-0 items-center gap-1.5">

@@ -83,7 +83,6 @@ export function CardsView({
 
   const [cardName, setCardName] = useState("");
   const [issuer, setIssuer] = useState("");
-  const [last4, setLast4] = useState("");
   const [limit, setLimit] = useState("");
   const [used, setUsed] = useState("0");
   const [stmtDay, setStmtDay] = useState("5");
@@ -104,7 +103,6 @@ export function CardsView({
     setEditingId(null);
     setCardName("");
     setIssuer("");
-    setLast4("");
     setLimit("");
     setUsed("0");
     setStmtDay("5");
@@ -120,7 +118,6 @@ export function CardsView({
     setEditingId(card.id);
     setCardName(card.card_name);
     setIssuer(card.issuer);
-    setLast4(card.last4);
     setLimit(String(card.credit_limit));
     setUsed(String(card.used_amount));
     setStmtDay(String(card.statement_date));
@@ -141,7 +138,7 @@ export function CardsView({
     const payload = {
       card_name: cardName,
       issuer,
-      last4,
+      last4: "",
       credit_limit: Number(limit),
       used_amount: Number(used) || 0,
       statement_date: Number(stmtDay),
@@ -240,17 +237,6 @@ export function CardsView({
                   placeholder="e.g. Federal Bank"
                   value={issuer}
                   onChange={(e) => setIssuer(e.target.value)}
-                  required
-                />
-              </div>
-              <div>
-                <FieldLabel>Last 4 Digits</FieldLabel>
-                <Input
-                  placeholder="1234"
-                  maxLength={4}
-                  minLength={4}
-                  value={last4}
-                  onChange={(e) => setLast4(e.target.value)}
                   required
                 />
               </div>
@@ -466,7 +452,8 @@ export function CardsView({
                         />
                       </div>
                       <p className="truncate text-[11px] text-white/65 tabular-nums">
-                        {card.issuer} · •••• {card.last4}
+                        {card.issuer}
+                        {card.last4 ? ` · •••• ${card.last4}` : ""}
                       </p>
                     </div>
                   </div>

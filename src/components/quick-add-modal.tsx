@@ -581,7 +581,8 @@ export function TransactionFormModal({
                         data-bank-hint={`${c.issuer} ${c.card_name}`}
                         data-bank-kind="card"
                       >
-                        Card: {c.card_name} (••{c.last4})
+                        Card: {c.card_name}
+                        {c.last4 ? ` (••${c.last4})` : ""}
                         {c.is_primary ? " · Primary" : ""}
                       </option>
                     ))}
@@ -643,7 +644,8 @@ export function TransactionFormModal({
                             data-bank-hint={`${c.issuer} ${c.card_name}`}
                             data-bank-kind="card"
                           >
-                            {c.card_name} (••{c.last4})
+                            {c.card_name}
+                            {c.last4 ? ` (••${c.last4})` : ""}
                             {c.is_primary ? " · Primary" : ""}
                           </option>
                         ))

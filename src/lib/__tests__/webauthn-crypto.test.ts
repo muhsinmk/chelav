@@ -4,11 +4,13 @@ import {
   consumeChallengeToken,
   decodePublicKeyHex,
   encodePublicKeyHex,
+  hashAppLockPassword,
   normalizeIdleTimeoutMinutes,
   parseDeviceNameFromUserAgent,
   resolveWebAuthnRpConfig,
   sealChallengeToken,
   signUnlockToken,
+  verifyAppLockPassword,
   verifyUnlockToken,
 } from "@/lib/webauthn-crypto";
 
@@ -151,5 +153,16 @@ describe("webauthn-crypto", () => {
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
       )
     ).toBe("iPhone · Safari");
+  });
+
+  it("hashes and verifies app lock passwords/PINs safely with scrypt", () => {
+    const hashA = hashAppLockPassword("123456");
+    const hashB = hashAppLockPassword("123456");
+
+    expect(hashA).not.toBe(hashB);
+    expect(verifyAppLockPassword("123456", hashA)).toBe(true);
+    expect(verifyAppLockPassword("wrong-pin", hashA)).toBe(false);
+    expect(verifyAppLockPassword("", hashA)).toBe(false);
+    expect(verifyAppLockPassword("123456", "malformed")).toBe(false);
   });
 });

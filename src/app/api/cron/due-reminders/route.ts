@@ -55,7 +55,7 @@ function buildReminderHtml(
     .map(
       (item) => `
       <tr>
-        <td style="padding:10px 12px;border:1px solid #e2e8f0;">${escapeHtml(item.cardName)} (••${escapeHtml(item.last4)})</td>
+        <td style="padding:10px 12px;border:1px solid #e2e8f0;">${escapeHtml(item.cardName)}${item.last4 ? ` (••${escapeHtml(item.last4)})` : ""}</td>
         <td style="padding:10px 12px;border:1px solid #e2e8f0;">${escapeHtml(item.issuer)}</td>
         <td style="padding:10px 12px;border:1px solid #e2e8f0;">${escapeHtml(item.dueDateLabel)}</td>
         <td style="padding:10px 12px;border:1px solid #e2e8f0;font-weight:600;">${escapeHtml(formatCurrency(item.usedAmount))}</td>

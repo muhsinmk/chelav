@@ -215,7 +215,8 @@ export function RewardsView({
                       data-bank-hint={`${c.issuer} ${c.card_name}`}
                       data-bank-kind="card"
                     >
-                      {c.card_name} (••{c.last4})
+                      {c.card_name}
+                      {c.last4 ? ` (••${c.last4})` : ""}
                     </option>
                   ))}
                 </Select>
@@ -367,7 +368,7 @@ export function RewardsView({
                       <p className="truncate text-xs text-muted-foreground">
                         {formatDate(r.date)} · {r.reward_type.replace("_", " ")}
                         {linkedCard
-                          ? ` · ${linkedCard.card_name} (••${linkedCard.last4})`
+                          ? ` · ${linkedCard.card_name}${linkedCard.last4 ? ` (••${linkedCard.last4})` : ""}`
                           : ""}
                       </p>
                     </div>

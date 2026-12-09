@@ -110,7 +110,7 @@ export default async function DashboardPage() {
       subtitle: `${formatCurrency(worst.spent)} of ${formatCurrency(worst.monthlyLimit)} this month${
         budgetAlerts.length > 1 ? ` · +${budgetAlerts.length - 1} more` : ""
       }`,
-      href: "/reports",
+      href: "/budgets",
     });
   }
   slides.push(

@@ -1,0 +1,15 @@
+export type DataCacheScope =
+  | "all"
+  | "transactions"
+  | "cards"
+  | "accounts"
+  | "loans"
+  | "debts"
+  | "subscriptions"
+  | "rewards"
+  | "budgets"
+  | "categories";
+
+export function userCacheTag(userEmail: string, scope: DataCacheScope): string {
+  return `chelav:${userEmail.trim().toLowerCase()}:${scope}`;
+}

@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { and, asc, desc, eq } from "drizzle-orm";
 import {
@@ -17,6 +18,7 @@ import {
   webauthnCredentials,
 } from "@/db";
 import { requireUserEmail } from "@/lib/auth";
+import { type DataCacheScope, userCacheTag } from "@/lib/cache-tags";
 import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
@@ -26,6 +28,7 @@ import {
   decodePublicKeyHex,
   encodePublicKeyHex,
   normalizeIdleTimeoutMinutes,
+  verifyAppLockPassword,
   type IdleTimeoutMinutes,
 } from "@/lib/webauthn-crypto";
 import type {
@@ -56,34 +59,59 @@ export const RECORD_TABLES = {
   BUDGETS: "Budgets",
 } as const;
 
-async function fetchTransactions(userEmail: string): Promise<Transaction[]> {
-  const rows = await db
-    .select()
-    .from(transactions)
-    .where(eq(transactions.userEmail, userEmail))
-    .orderBy(desc(transactions.date), desc(transactions.createdAt));
-
-  return rows.map((r) => ({
-    id: r.id,
-    date: r.date,
-    type: r.type as TransactionType,
-    category: r.category,
-    amount: r.amount,
-    base_rent_amount: r.baseRentAmount,
-    platform_fee: r.platformFee,
-    bank_fee_gst: r.bankFeeGst,
-    payment_mode: r.paymentMode as PaymentMode,
-    account_id: r.accountId,
-    account_name: r.accountName,
-    tags: r.tags,
-    notes: r.notes,
-    created_at: r.createdAt,
-    to_account_id: r.toAccountId,
-    to_account_name: r.toAccountName,
-  }));
+function createUserCachedQuery<T>(
+  scope: Exclude<DataCacheScope, "all">,
+  loader: (userEmail: string) => Promise<T>
+) {
+  return cache((userEmail: string): Promise<T> => {
+    const normalized = userEmail.trim().toLowerCase();
+    const cached = unstable_cache(
+      () => loader(normalized),
+      ["chelav-data", scope, normalized],
+      {
+        revalidate: 300,
+        tags: [
+          userCacheTag(normalized, "all"),
+          userCacheTag(normalized, scope),
+        ],
+      }
+    );
+    return cached();
+  });
 }
 
-const fetchCreditCards = cache(
+const fetchTransactions = createUserCachedQuery(
+  "transactions",
+  async (userEmail: string): Promise<Transaction[]> => {
+    const rows = await db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.userEmail, userEmail))
+      .orderBy(desc(transactions.date), desc(transactions.createdAt));
+
+    return rows.map((r) => ({
+      id: r.id,
+      date: r.date,
+      type: r.type as TransactionType,
+      category: r.category,
+      amount: r.amount,
+      base_rent_amount: r.baseRentAmount,
+      platform_fee: r.platformFee,
+      bank_fee_gst: r.bankFeeGst,
+      payment_mode: r.paymentMode as PaymentMode,
+      account_id: r.accountId,
+      account_name: r.accountName,
+      tags: r.tags,
+      notes: r.notes,
+      created_at: r.createdAt,
+      to_account_id: r.toAccountId,
+      to_account_name: r.toAccountName,
+    }));
+  }
+);
+
+const fetchCreditCards = createUserCachedQuery(
+  "cards",
   async (userEmail: string): Promise<CreditCard[]> => {
     const rows = await db
       .select()
@@ -110,7 +138,8 @@ const fetchCreditCards = cache(
   }
 );
 
-const fetchDebitAccounts = cache(
+const fetchDebitAccounts = createUserCachedQuery(
+  "accounts",
   async (userEmail: string): Promise<DebitAccount[]> => {
     const rows = await db
       .select()
@@ -133,92 +162,104 @@ const fetchDebitAccounts = cache(
   }
 );
 
-async function fetchLoans(userEmail: string): Promise<LoanEmi[]> {
-  const rows = await db
-    .select()
-    .from(loansEmis)
-    .where(eq(loansEmis.userEmail, userEmail));
+const fetchLoans = createUserCachedQuery(
+  "loans",
+  async (userEmail: string): Promise<LoanEmi[]> => {
+    const rows = await db
+      .select()
+      .from(loansEmis)
+      .where(eq(loansEmis.userEmail, userEmail));
 
-  return rows.map((r) => ({
-    id: r.id,
-    loan_name: r.loanName,
-    lender: r.lender,
-    loan_type: r.loanType as LoanEmi["loan_type"],
-    linked_card_id: r.linkedCardId,
-    principal_amount: r.principalAmount,
-    interest_rate_pct: r.interestRatePct,
-    tenure_months: r.tenureMonths,
-    monthly_emi: r.monthlyEmi,
-    paid_installments: r.paidInstallments,
-    remaining_installments: r.remainingInstallments,
-    next_emi_date: r.nextEmiDate,
-    status: r.status as LoanEmi["status"],
-  }));
-}
+    return rows.map((r) => ({
+      id: r.id,
+      loan_name: r.loanName,
+      lender: r.lender,
+      loan_type: r.loanType as LoanEmi["loan_type"],
+      linked_card_id: r.linkedCardId,
+      principal_amount: r.principalAmount,
+      interest_rate_pct: r.interestRatePct,
+      tenure_months: r.tenureMonths,
+      monthly_emi: r.monthlyEmi,
+      paid_installments: r.paidInstallments,
+      remaining_installments: r.remainingInstallments,
+      next_emi_date: r.nextEmiDate,
+      status: r.status as LoanEmi["status"],
+    }));
+  }
+);
 
-async function fetchDebts(userEmail: string): Promise<DebtRecord[]> {
-  const rows = await db
-    .select()
-    .from(debts)
-    .where(eq(debts.userEmail, userEmail));
+const fetchDebts = createUserCachedQuery(
+  "debts",
+  async (userEmail: string): Promise<DebtRecord[]> => {
+    const rows = await db
+      .select()
+      .from(debts)
+      .where(eq(debts.userEmail, userEmail));
 
-  return rows.map((r) => ({
-    id: r.id,
-    person_name: r.personName,
-    direction: r.direction as DebtRecord["direction"],
-    total_amount: r.totalAmount,
-    settled_amount: r.settledAmount,
-    remaining_amount: Math.max(0, r.remainingAmount),
-    due_date: r.dueDate,
-    status: r.status as DebtRecord["status"],
-    notes: r.notes,
-    updated_at: r.updatedAt,
-  }));
-}
+    return rows.map((r) => ({
+      id: r.id,
+      person_name: r.personName,
+      direction: r.direction as DebtRecord["direction"],
+      total_amount: r.totalAmount,
+      settled_amount: r.settledAmount,
+      remaining_amount: Math.max(0, r.remainingAmount),
+      due_date: r.dueDate,
+      status: r.status as DebtRecord["status"],
+      notes: r.notes,
+      updated_at: r.updatedAt,
+    }));
+  }
+);
 
-async function fetchSubscriptions(userEmail: string): Promise<Subscription[]> {
-  const rows = await db
-    .select()
-    .from(subscriptions)
-    .where(eq(subscriptions.userEmail, userEmail));
+const fetchSubscriptions = createUserCachedQuery(
+  "subscriptions",
+  async (userEmail: string): Promise<Subscription[]> => {
+    const rows = await db
+      .select()
+      .from(subscriptions)
+      .where(eq(subscriptions.userEmail, userEmail));
 
-  return rows.map((r) => ({
-    id: r.id,
-    service_name: r.serviceName,
-    category: r.category,
-    amount: r.amount,
-    billing_cycle: r.billingCycle as Subscription["billing_cycle"],
-    payment_mode: r.paymentMode as PaymentMode,
-    account_id: r.accountId,
-    next_renewal_date: r.nextRenewalDate,
-    auto_debit: r.autoDebit,
-    status: r.status as Subscription["status"],
-  }));
-}
+    return rows.map((r) => ({
+      id: r.id,
+      service_name: r.serviceName,
+      category: r.category,
+      amount: r.amount,
+      billing_cycle: r.billingCycle as Subscription["billing_cycle"],
+      payment_mode: r.paymentMode as PaymentMode,
+      account_id: r.accountId,
+      next_renewal_date: r.nextRenewalDate,
+      auto_debit: r.autoDebit,
+      status: r.status as Subscription["status"],
+    }));
+  }
+);
 
-async function fetchRewards(userEmail: string): Promise<RewardCashback[]> {
-  const rows = await db
-    .select()
-    .from(rewardsCashback)
-    .where(eq(rewardsCashback.userEmail, userEmail))
-    .orderBy(desc(rewardsCashback.date));
+const fetchRewards = createUserCachedQuery(
+  "rewards",
+  async (userEmail: string): Promise<RewardCashback[]> => {
+    const rows = await db
+      .select()
+      .from(rewardsCashback)
+      .where(eq(rewardsCashback.userEmail, userEmail))
+      .orderBy(desc(rewardsCashback.date));
 
-  return rows.map((r) => ({
-    id: r.id,
-    date: r.date,
-    reward_type: r.rewardType as RewardCashback["reward_type"],
-    source_brand: r.sourceBrand,
-    transaction_id: r.transactionId,
-    card_id: r.cardId,
-    gross_spend: r.grossSpend,
-    reward_value: r.rewardValue,
-    net_effective_spend: Math.max(0, r.netEffectiveSpend),
-    gift_card_balance: Math.max(0, r.giftCardBalance),
-    expiry_date: r.expiryDate,
-    status: r.status as RewardCashback["status"],
-    notes: r.notes,
-  }));
-}
+    return rows.map((r) => ({
+      id: r.id,
+      date: r.date,
+      reward_type: r.rewardType as RewardCashback["reward_type"],
+      source_brand: r.sourceBrand,
+      transaction_id: r.transactionId,
+      card_id: r.cardId,
+      gross_spend: r.grossSpend,
+      reward_value: r.rewardValue,
+      net_effective_spend: Math.max(0, r.netEffectiveSpend),
+      gift_card_balance: Math.max(0, r.giftCardBalance),
+      expiry_date: r.expiryDate,
+      status: r.status as RewardCashback["status"],
+      notes: r.notes,
+    }));
+  }
+);
 
 function buildDefaultCategoryRows(userEmail: string, createdAt: string) {
   const groups: Array<{
@@ -248,7 +289,8 @@ function buildDefaultCategoryRows(userEmail: string, createdAt: string) {
   );
 }
 
-const fetchCategories = cache(
+const fetchCategories = createUserCachedQuery(
+  "categories",
   async (userEmail: string): Promise<CategoryItem[]> => {
     let rows = await db
       .select()
@@ -277,19 +319,22 @@ const fetchCategories = cache(
   }
 );
 
-async function fetchBudgets(userEmail: string): Promise<Budget[]> {
-  const rows = await db
-    .select()
-    .from(budgets)
-    .where(eq(budgets.userEmail, userEmail));
+const fetchBudgets = createUserCachedQuery(
+  "budgets",
+  async (userEmail: string): Promise<Budget[]> => {
+    const rows = await db
+      .select()
+      .from(budgets)
+      .where(eq(budgets.userEmail, userEmail));
 
-  return rows.map((r) => ({
-    id: r.id,
-    category: r.category,
-    monthly_limit: r.monthlyLimit,
-    updated_at: r.updatedAt,
-  }));
-}
+    return rows.map((r) => ({
+      id: r.id,
+      category: r.category,
+      monthly_limit: r.monthlyLimit,
+      updated_at: r.updatedAt,
+    }));
+  }
+);
 
 export async function getFinanceSnapshot(): Promise<FinanceSnapshot> {
   const userEmail = await requireUserEmail();
@@ -477,6 +522,18 @@ export async function getReportsPageData(): Promise<FinanceSnapshot> {
   };
 }
 
+export async function getBudgetsPageData(): Promise<{
+  budgets: Budget[];
+  transactions: Transaction[];
+}> {
+  const userEmail = await requireUserEmail();
+  const [budgetList, txList] = await Promise.all([
+    fetchBudgets(userEmail),
+    fetchTransactions(userEmail),
+  ]);
+  return { budgets: budgetList, transactions: txList };
+}
+
 export interface StoredWebAuthnCredential {
   id: string;
   user_email: string;
@@ -492,6 +549,8 @@ export interface UserSecuritySettings {
   id: string;
   user_email: string;
   biometric_enabled: boolean;
+  password_enabled: boolean;
+  has_password: boolean;
   idle_timeout_minutes: IdleTimeoutMinutes;
   updated_at: string;
 }
@@ -553,6 +612,9 @@ export async function getWebAuthnStateForUser(
         id: existing.id,
         user_email: existing.userEmail,
         biometric_enabled: existing.biometricEnabled,
+        password_enabled:
+          existing.passwordEnabled && Boolean(existing.passwordHash),
+        has_password: Boolean(existing.passwordHash),
         idle_timeout_minutes: normalizeIdleTimeoutMinutes(
           existing.idleTimeoutMinutes
         ),
@@ -562,6 +624,8 @@ export async function getWebAuthnStateForUser(
         id: normalizedEmail,
         user_email: normalizedEmail,
         biometric_enabled: false,
+        password_enabled: false,
+        has_password: false,
         idle_timeout_minutes: 5,
         updated_at: "",
       };
@@ -668,6 +732,8 @@ export async function upsertUserSecuritySettings(input: {
   userEmail: string;
   biometricEnabled: boolean;
   idleTimeoutMinutes: IdleTimeoutMinutes;
+  passwordEnabled?: boolean;
+  passwordHash?: string;
 }): Promise<UserSecuritySettings> {
   const authedEmail = await requireUserEmail();
   const normalizedEmail = input.userEmail.trim().toLowerCase();
@@ -686,10 +752,21 @@ export async function upsertUserSecuritySettings(input: {
     .where(eq(securitySettings.userEmail, normalizedEmail));
 
   if (existing.length > 0) {
+    const nextHash =
+      input.passwordHash !== undefined
+        ? input.passwordHash
+        : existing[0].passwordHash;
+    const nextPasswordEnabled =
+      input.passwordEnabled !== undefined
+        ? input.passwordEnabled && Boolean(nextHash)
+        : existing[0].passwordEnabled && Boolean(nextHash);
+
     await db
       .update(securitySettings)
       .set({
         biometricEnabled: input.biometricEnabled,
+        passwordEnabled: nextPasswordEnabled,
+        passwordHash: nextHash,
         idleTimeoutMinutes,
         updatedAt,
       })
@@ -703,15 +780,22 @@ export async function upsertUserSecuritySettings(input: {
       id: existing[0].id,
       user_email: normalizedEmail,
       biometric_enabled: input.biometricEnabled,
+      password_enabled: nextPasswordEnabled,
+      has_password: Boolean(nextHash),
       idle_timeout_minutes: idleTimeoutMinutes,
       updated_at: updatedAt,
     };
   }
 
+  const nextHash = input.passwordHash ?? "";
+  const nextPasswordEnabled = Boolean(input.passwordEnabled && nextHash);
+
   await db.insert(securitySettings).values({
     id: normalizedEmail,
     userEmail: normalizedEmail,
     biometricEnabled: input.biometricEnabled,
+    passwordEnabled: nextPasswordEnabled,
+    passwordHash: nextHash,
     idleTimeoutMinutes,
     updatedAt,
   });
@@ -720,7 +804,42 @@ export async function upsertUserSecuritySettings(input: {
     id: normalizedEmail,
     user_email: normalizedEmail,
     biometric_enabled: input.biometricEnabled,
+    password_enabled: nextPasswordEnabled,
+    has_password: Boolean(nextHash),
     idle_timeout_minutes: idleTimeoutMinutes,
     updated_at: updatedAt,
+  };
+}
+
+export async function verifyUserAppPassword(
+  userEmail: string,
+  password: string
+): Promise<{
+  verified: boolean;
+  idleTimeoutMinutes: IdleTimeoutMinutes;
+}> {
+  const authedEmail = await requireUserEmail();
+  const normalizedEmail = userEmail.trim().toLowerCase();
+  if (authedEmail !== normalizedEmail) {
+    throw new Error("UNAUTHORIZED");
+  }
+
+  const rows = await db
+    .select({
+      passwordEnabled: securitySettings.passwordEnabled,
+      passwordHash: securitySettings.passwordHash,
+      idleTimeoutMinutes: securitySettings.idleTimeoutMinutes,
+    })
+    .from(securitySettings)
+    .where(eq(securitySettings.userEmail, normalizedEmail));
+
+  const row = rows[0];
+  if (!row || !row.passwordEnabled || !row.passwordHash) {
+    return { verified: false, idleTimeoutMinutes: 5 };
+  }
+
+  return {
+    verified: verifyAppLockPassword(password, row.passwordHash),
+    idleTimeoutMinutes: normalizeIdleTimeoutMinutes(row.idleTimeoutMinutes),
   };
 }

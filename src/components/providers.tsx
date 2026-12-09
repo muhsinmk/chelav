@@ -7,7 +7,7 @@ import { BiometricLockGuard } from "./biometric-lock";
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
-    <SessionProvider>
+    <SessionProvider refetchOnWindowFocus={false}>
       <ThemeProvider
         attribute="class"
         defaultTheme="dark"

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { Check, Download, FileText, Plus, Trash2, X } from "lucide-react";
 import {
@@ -270,17 +271,25 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between gap-2">
                 <CardTitle>Monthly Category Budgets</CardTitle>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddingCat((v) => !v);
-                    setCatError(null);
-                  }}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-brand-400 hover:text-brand-300"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>{addingCat ? "Close" : "Add category"}</span>
-                </button>
+                <div className="flex items-center gap-3">
+                  <Link
+                    href="/budgets"
+                    className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    Open Budgets
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingCat((v) => !v);
+                      setCatError(null);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-brand-400 hover:text-brand-300"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{addingCat ? "Close" : "Add category"}</span>
+                  </button>
+                </div>
               </CardHeader>
               <CardContent className="space-y-4">
                 {addingCat && (

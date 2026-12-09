@@ -266,7 +266,8 @@ export function SubscriptionsView({
                       data-bank-hint={`${c.issuer} ${c.card_name}`}
                       data-bank-kind="card"
                     >
-                      {c.card_name} (••{c.last4})
+                      {c.card_name}
+                      {c.last4 ? ` (••${c.last4})` : ""}
                     </option>
                   ))}
                   {debitAccounts.map((a) => (
@@ -377,7 +378,7 @@ export function SubscriptionsView({
                       <p className="truncate text-xs text-muted-foreground">
                         {sub.category} · {sub.billing_cycle}
                         {linkedCard
-                          ? ` · ${linkedCard.card_name} (••${linkedCard.last4})`
+                          ? ` · ${linkedCard.card_name}${linkedCard.last4 ? ` (••${linkedCard.last4})` : ""}`
                           : linkedAcc
                             ? ` · ${linkedAcc.account_name} (••${linkedAcc.last4})`
                             : ""}

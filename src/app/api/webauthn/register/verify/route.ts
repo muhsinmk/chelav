@@ -121,6 +121,10 @@ export async function POST(request: Request) {
       idleTimeoutMinutes: state.settings.idle_timeout_minutes,
     });
 
+    const biometricEnabled = settings.biometric_enabled;
+    const passwordEnabled = settings.password_enabled && settings.has_password;
+    const anyEnabled = biometricEnabled || passwordEnabled;
+
     const res = NextResponse.json({
       ok: true,
       credential: {
@@ -129,12 +133,15 @@ export async function POST(request: Request) {
         transports,
         createdAt,
       },
-      enabled: settings.biometric_enabled,
+      enabled: anyEnabled,
+      biometricEnabled,
+      passwordEnabled,
+      hasPassword: settings.has_password,
       idleTimeoutMinutes: settings.idle_timeout_minutes,
     });
 
     clearChallengeCookie(res, secure);
-    if (settings.biometric_enabled) {
+    if (anyEnabled) {
       attachUnlockCookie(
         res,
         auth.email,

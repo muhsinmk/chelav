@@ -26,6 +26,7 @@ import {
   LayoutDashboard,
   LogOut,
   Moon,
+  PieChart,
   Plus,
   RefreshCw,
   Repeat,
@@ -115,9 +116,15 @@ const NAV_GROUPS = [
         icon: Gift,
       },
       {
+        href: "/budgets",
+        label: "Budgets",
+        subtitle: "Monthly spending limits & alerts",
+        icon: PieChart,
+      },
+      {
         href: "/reports",
-        label: "Reports & Budgets",
-        subtitle: "Period analytics, budgets & PDF",
+        label: "Reports",
+        subtitle: "Period analytics & PDF exports",
         icon: BarChart3,
       },
       {
@@ -338,7 +345,8 @@ function DueBell({
                   >
                     <span className="min-w-0">
                       <span className="block truncate font-medium">
-                        {r.cardName} ·· {r.last4}
+                        {r.cardName}
+                        {r.last4 ? ` ·· ${r.last4}` : ""}
                       </span>
                       <span className="text-muted-foreground">
                         {r.daysLeft <= 0 ? "Due today" : `In ${r.daysLeft}d`}
@@ -540,7 +548,7 @@ export function AppShell({
   const isHome = effectivePathname === "/";
   const openQuickAdd = (type: TransactionType = "EXPENSE") => setQuickAdd(type);
 
-  const syncSheet = () =>
+  const refreshLedger = () =>
     startRefresh(async () => {
       await refreshDataAction();
     });
@@ -696,7 +704,7 @@ export function AppShell({
               <button
                 type="button"
                 disabled={isRefreshing}
-                onClick={syncSheet}
+                onClick={refreshLedger}
                 aria-label="Refresh ledger"
                 className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-accent/60 disabled:opacity-60"
               >
@@ -734,7 +742,7 @@ export function AppShell({
                 variant="outline"
                 size="sm"
                 disabled={isRefreshing}
-                onClick={syncSheet}
+                onClick={refreshLedger}
                 title="Refresh data from Neon DB"
               >
                 <RefreshCw
