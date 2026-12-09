@@ -94,6 +94,7 @@ export const loansEmis = pgTable(
     paidInstallments: integer("paid_installments").notNull().default(0),
     remainingInstallments: integer("remaining_installments").notNull(),
     nextEmiDate: text("next_emi_date").notNull(),
+    alreadySpent: boolean("already_spent").notNull().default(false),
     status: text("status").notNull().default("ACTIVE"),
   },
   (table) => [index("loans_emis_user_email_idx").on(table.userEmail)]
@@ -196,7 +197,7 @@ export const securitySettings = pgTable(
     biometricEnabled: boolean("biometric_enabled").notNull().default(false),
     passwordEnabled: boolean("password_enabled").notNull().default(false),
     passwordHash: text("password_hash").notNull().default(""),
-    idleTimeoutMinutes: integer("idle_timeout_minutes").notNull().default(5),
+    idleTimeoutMinutes: integer("idle_timeout_minutes").notNull().default(0),
     updatedAt: text("updated_at").notNull(),
   },
   (table) => [index("security_settings_user_email_idx").on(table.userEmail)]

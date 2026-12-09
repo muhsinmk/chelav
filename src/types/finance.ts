@@ -68,6 +68,7 @@ export interface LoanEmi {
   paid_installments: number;
   remaining_installments: number;
   next_emi_date: string; // YYYY-MM-DD
+  already_spent?: boolean;
   status: "ACTIVE" | "CLOSED";
 }
 

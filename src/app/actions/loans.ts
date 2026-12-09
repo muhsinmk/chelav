@@ -20,19 +20,26 @@ import {
   shortTextSchema,
 } from "./_shared";
 
-const loanSchema = z.object({
-  loan_name: shortTextSchema,
-  lender: shortTextSchema,
-  loan_type: z.enum(["PERSONAL_LOAN", "HOME_LOAN", "AUTO_LOAN", "CC_EMI"]),
-  linked_card_id: optionalIdSchema,
-  principal_amount: z.coerce.number().finite().positive(),
-  interest_rate_pct: z.coerce.number().finite().nonnegative(),
-  tenure_months: z.coerce.number().int().positive(),
-  monthly_emi: z.coerce.number().finite().positive(),
-  paid_installments: z.coerce.number().int().nonnegative().default(0),
-  next_emi_date: isoDateSchema,
-  status: z.enum(["ACTIVE", "CLOSED"]).optional(),
-});
+const loanSchema = z
+  .object({
+    loan_name: shortTextSchema,
+    lender: shortTextSchema,
+    loan_type: z.enum(["PERSONAL_LOAN", "HOME_LOAN", "AUTO_LOAN", "CC_EMI"]),
+    linked_card_id: optionalIdSchema,
+    principal_amount: z.coerce.number().finite().nonnegative().default(0),
+    interest_rate_pct: z.coerce.number().finite().nonnegative(),
+    tenure_months: z.coerce.number().int().positive(),
+    monthly_emi: z.coerce.number().finite().positive(),
+    paid_installments: z.coerce.number().int().nonnegative().default(0),
+    next_emi_date: isoDateSchema,
+    already_spent: z.boolean().optional().default(false),
+    status: z.enum(["ACTIVE", "CLOSED"]).optional(),
+  })
+  .refine((p) => p.already_spent || p.principal_amount > 0, {
+    message:
+      "Principal amount is required unless the loan is marked as already spent.",
+    path: ["principal_amount"],
+  });
 
 function buildLoanFields(p: z.infer<typeof loanSchema>) {
   const paid = Math.min(p.tenure_months, Math.max(0, p.paid_installments));
@@ -49,6 +56,7 @@ function buildLoanFields(p: z.infer<typeof loanSchema>) {
     paidInstallments: paid,
     remainingInstallments: remaining,
     nextEmiDate: p.next_emi_date,
+    alreadySpent: Boolean(p.already_spent),
     status: p.status ?? (remaining === 0 ? "CLOSED" : "ACTIVE"),
   };
 }

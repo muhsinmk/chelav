@@ -99,10 +99,10 @@ export function useBiometricSecurity() {
 }
 
 const TIMEOUT_CHOICES: { value: IdleTimeoutMinutes; label: string }[] = [
-  { value: 0, label: "Immediate on reopen" },
-  { value: 1, label: "1 min" },
-  { value: 5, label: "5 min" },
-  { value: 15, label: "15 min" },
+  { value: 0, label: "When phone locks" },
+  { value: 1, label: "1 min idle" },
+  { value: 5, label: "5 min idle" },
+  { value: 15, label: "15 min idle" },
 ];
 
 function hintKey(email: string) {
@@ -126,7 +126,7 @@ function readHint(email: string): BiometricHint | null {
     if (typeof parsed.enabled !== "boolean") return null;
     const t = parsed.idleTimeoutMinutes;
     const idleTimeoutMinutes: IdleTimeoutMinutes =
-      t === 0 || t === 1 || t === 5 || t === 15 ? t : 5;
+      t === 0 || t === 1 || t === 5 || t === 15 ? t : 0;
     return {
       enabled: parsed.enabled,
       biometricEnabled: parsed.biometricEnabled,
@@ -404,14 +404,15 @@ export function BiometricLockGuard({
     }
   }, [isLocked]);
 
-  // Idle timeout & visibilitychange listeners
+  // Idle timeout, screen lock & visibilitychange listeners
   useEffect(() => {
-    const enabled = Boolean(status?.enabled);
+    const enabled = Boolean(status ? status.enabled : localHint?.enabled);
     if (!userEmail || !enabled || !canUnlockAny || isLocked) {
       return;
     }
 
-    const timeoutMinutes = status?.idleTimeoutMinutes ?? 5;
+    const timeoutMinutes =
+      status?.idleTimeoutMinutes ?? localHint?.idleTimeoutMinutes ?? 0;
     const timeoutMs = timeoutMinutes * 60 * 1000;
     const now = Date.now();
     lastActiveRef.current = now;
@@ -474,6 +475,15 @@ export function BiometricLockGuard({
 
     const onPageHide = () => {
       if (promptActiveRef.current) return;
+      hiddenAtRef.current = Date.now();
+      if (timeoutMinutes === 0) {
+        triggerLock();
+      }
+    };
+
+    const onFreeze = () => {
+      if (promptActiveRef.current) return;
+      hiddenAtRef.current = Date.now();
       if (timeoutMinutes === 0) {
         triggerLock();
       }
@@ -504,6 +514,7 @@ export function BiometricLockGuard({
       window.addEventListener(evt, recordActivity, { passive: true });
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
+    document.addEventListener("freeze", onFreeze);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("pageshow", onPageShow);
 
@@ -513,14 +524,15 @@ export function BiometricLockGuard({
         window.removeEventListener(evt, recordActivity);
       }
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      document.removeEventListener("freeze", onFreeze);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
     };
   }, [
     userEmail,
-    status?.enabled,
-    status?.credentials.length,
-    status?.idleTimeoutMinutes,
+    status,
+    localHint?.enabled,
+    localHint?.idleTimeoutMinutes,
     canUnlockAny,
     isLocked,
   ]);
@@ -564,6 +576,7 @@ export function BiometricLockGuard({
         err instanceof Error ? err.message : "Password verification failed."
       );
     } finally {
+      promptActiveRef.current = false;
       setUnlocking(false);
     }
   };
@@ -572,6 +585,7 @@ export function BiometricLockGuard({
     if (unlocking) return;
     setUnlocking(true);
     setUnlockError(null);
+    promptActiveRef.current = true;
     try {
       const optRes = await fetch("/api/webauthn/auth/options", {
         method: "POST",
@@ -618,6 +632,7 @@ export function BiometricLockGuard({
         )
       );
     } finally {
+      promptActiveRef.current = false;
       setUnlocking(false);
     }
   };
@@ -683,30 +698,42 @@ export function BiometricLockGuard({
           role="dialog"
           aria-modal="true"
           aria-labelledby="biometric-lock-title"
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-4 backdrop-blur-2xl"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-background/85 p-4 backdrop-blur-2xl"
         >
-          <div className="sheet w-full max-w-sm rounded-[28px] p-6 text-center shadow-2xl">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-500/15 text-brand-400 ring-1 ring-brand-500/30">
-              <LogoMark className="h-9 w-9" />
+          <div className="sheet relative w-full max-w-sm overflow-hidden rounded-[30px] p-6 text-center shadow-2xl sm:p-7">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
+            />
+
+            <div className="relative mx-auto flex w-fit items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="logo-halo-pulse absolute -inset-1.5 rounded-[18px] bg-brand-500/25 blur-md"
+              />
+              <LogoMark
+                animated
+                className="relative h-12 w-12 rounded-[14px] shadow-md shadow-brand-600/25"
+              />
             </div>
 
             <div className="mt-4 space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-secondary/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-secondary/70 px-3 py-0.5 text-[11px] font-medium text-muted-foreground">
                 <Lock className="h-3 w-3 text-brand-400" />
                 <span>App Locked</span>
               </div>
               <h2
                 id="biometric-lock-title"
-                className="text-lg font-bold tracking-tight text-foreground"
+                className="text-xl font-bold tracking-tight text-foreground"
               >
                 Unlock Chelav
               </h2>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {canBiometricUnlock && passwordActive
-                  ? "Verify with Fingerprint / Face ID or enter your app password / PIN."
+                  ? "Use biometrics or enter your app password to continue."
                   : canBiometricUnlock
-                    ? "Verify with Fingerprint or Face ID to access your accounts and transactions."
-                    : "Enter your app password or PIN to access your accounts and transactions."}
+                    ? "Verify your biometrics to continue."
+                    : "Enter your app password to continue."}
               </p>
             </div>
 
@@ -718,28 +745,25 @@ export function BiometricLockGuard({
 
             <div className="mt-5 space-y-3">
               {canBiometricUnlock && (
-                <Button
+                <button
                   type="button"
-                  size="lg"
-                  className="w-full"
                   onClick={handleUnlock}
                   disabled={unlocking}
+                  className="btn-red flex h-11 w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-all duration-150 hover:opacity-95 active:scale-[0.985] disabled:opacity-60"
                 >
                   <Fingerprint className="h-4 w-4" />
                   <span>
-                    {unlocking
-                      ? "Verifying..."
-                      : "Unlock with Fingerprint / Face ID"}
+                    {unlocking ? "Verifying..." : "Unlock with Biometrics"}
                   </span>
-                </Button>
+                </button>
               )}
 
               {passwordActive && (
-                <form onSubmit={handlePasswordUnlock} className="space-y-2">
+                <form onSubmit={handlePasswordUnlock} className="space-y-2.5">
                   {canBiometricUnlock && (
-                    <div className="flex items-center gap-2 py-0.5 text-[11px] text-muted-foreground">
+                    <div className="flex items-center gap-2.5 py-0.5 text-[11px] text-muted-foreground">
                       <span className="h-px flex-1 bg-border/70" />
-                      <span>or enter password / PIN</span>
+                      <span>or enter app password</span>
                       <span className="h-px flex-1 bg-border/70" />
                     </div>
                   )}
@@ -748,10 +772,10 @@ export function BiometricLockGuard({
                       type={showUnlockPassword ? "text" : "password"}
                       value={unlockPassword}
                       onChange={(e) => setUnlockPassword(e.target.value)}
-                      placeholder="App Password or PIN"
+                      placeholder="Enter app password"
                       autoComplete="current-password"
                       disabled={unlocking}
-                      className="pr-10 text-center"
+                      className="h-11 rounded-full px-10 text-center text-sm"
                     />
                     <button
                       type="button"
@@ -759,7 +783,7 @@ export function BiometricLockGuard({
                       aria-label={
                         showUnlockPassword ? "Hide password" : "Show password"
                       }
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:text-foreground"
                     >
                       {showUnlockPassword ? (
                         <EyeOff className="h-4 w-4" />
@@ -768,34 +792,33 @@ export function BiometricLockGuard({
                       )}
                     </button>
                   </div>
-                  <Button
+                  <button
                     type="submit"
-                    size="lg"
-                    variant={canBiometricUnlock ? "outline" : "default"}
-                    className="w-full"
                     disabled={unlocking || !unlockPassword}
+                    className={cn(
+                      "flex h-11 w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-all duration-150 active:scale-[0.985] disabled:opacity-50",
+                      canBiometricUnlock
+                        ? "orb text-foreground hover:bg-accent/70"
+                        : "btn-red hover:opacity-95"
+                    )}
                   >
                     <KeyRound className="h-4 w-4" />
-                    <span>
-                      {unlocking ? "Checking..." : "Unlock with Password / PIN"}
-                    </span>
-                  </Button>
+                    <span>{unlocking ? "Unlocking..." : "Unlock"}</span>
+                  </button>
                 </form>
               )}
 
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
-                className="w-full text-muted-foreground hover:text-foreground"
+                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
                 onClick={() => {
                   writeSessionUnlocked(userEmail, false);
                   void signOut({ callbackUrl: "/login" });
                 }}
               >
                 <LogOut className="h-3.5 w-3.5" />
-                <span>Sign out &amp; re-authenticate with Google</span>
-              </Button>
+                <span>Sign out</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1095,13 +1118,13 @@ export function SecuritySettingsPanel() {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-foreground">
-              Fingerprint / Face ID Lock
+              Biometric Lock
             </p>
             <p className="text-xs text-muted-foreground">
               {credentials.length === 0
-                ? "Register this device to lock Chelav when reopening or idle."
+                ? "Use device fingerprint, Face ID, or Windows Hello to lock Chelav."
                 : biometricEnabled
-                  ? "Biometric lock is active on supported devices."
+                  ? "Biometric unlock is active on supported devices."
                   : "Passkey saved. Turn on lock when ready."}
             </p>
           </div>
@@ -1148,9 +1171,7 @@ export function SecuritySettingsPanel() {
             >
               <Fingerprint className="h-4 w-4" />
               <span>
-                {busy
-                  ? "Waiting for biometric..."
-                  : "Enable Fingerprint / Face ID Lock"}
+                {busy ? "Waiting for biometric..." : "Enable Biometric Lock"}
               </span>
             </Button>
           </div>
@@ -1162,14 +1183,14 @@ export function SecuritySettingsPanel() {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-foreground">
-              App Password / PIN Lock
+              App Password
             </p>
             <p className="text-xs text-muted-foreground">
               {hasPassword
                 ? passwordEnabled
-                  ? "Works on every browser & device, and acts as backup for biometrics."
+                  ? "Works in any browser and acts as a backup for biometrics."
                   : "Password saved. Turn on lock when ready."
-                : "Set a 4+ character PIN or password that works on every device."}
+                : "Set a 4+ character password or PIN that works on any device."}
             </p>
           </div>
           {hasPassword && (
@@ -1214,7 +1235,7 @@ export function SecuritySettingsPanel() {
               }}
             >
               <KeyRound className="h-3.5 w-3.5" />
-              <span>Change Password / PIN</span>
+              <span>Change Password</span>
             </Button>
             <Button
               type="button"
@@ -1281,9 +1302,7 @@ export function SecuritySettingsPanel() {
               >
                 <KeyRound className="h-4 w-4" />
                 <span>
-                  {hasPassword
-                    ? "Update Password / PIN"
-                    : "Set & Enable Password Lock"}
+                  {hasPassword ? "Update Password" : "Save & Enable Password"}
                 </span>
               </Button>
               {editingPassword && (

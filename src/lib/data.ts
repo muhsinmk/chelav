@@ -183,6 +183,7 @@ const fetchLoans = createUserCachedQuery(
       paid_installments: r.paidInstallments,
       remaining_installments: r.remainingInstallments,
       next_emi_date: r.nextEmiDate,
+      already_spent: r.alreadySpent,
       status: r.status as LoanEmi["status"],
     }));
   }
@@ -624,7 +625,7 @@ export async function getWebAuthnStateForUser(
         biometric_enabled: false,
         password_enabled: false,
         has_password: false,
-        idle_timeout_minutes: 5,
+        idle_timeout_minutes: 0,
         updated_at: "",
       };
 
@@ -833,7 +834,7 @@ export async function verifyUserAppPassword(
 
   const row = rows[0];
   if (!row || !row.passwordEnabled || !row.passwordHash) {
-    return { verified: false, idleTimeoutMinutes: 5 };
+    return { verified: false, idleTimeoutMinutes: 0 };
   }
 
   return {

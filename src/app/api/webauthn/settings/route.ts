@@ -46,14 +46,13 @@ export async function PATCH(request: Request) {
 
   try {
     const current = await getWebAuthnStateForUser(auth.email);
+    const wasAnyEnabled =
+      (current.settings.biometric_enabled && current.credentials.length > 0) ||
+      (current.settings.password_enabled && current.settings.has_password);
     const nextBiometricEnabled =
       parsedBody.enabled !== undefined
         ? parsedBody.enabled
         : current.settings.biometric_enabled;
-    const nextTimeout =
-      parsedBody.idleTimeoutMinutes !== undefined
-        ? normalizeIdleTimeoutMinutes(parsedBody.idleTimeoutMinutes)
-        : current.settings.idle_timeout_minutes;
 
     if (nextBiometricEnabled && current.credentials.length === 0) {
       return NextResponse.json(
@@ -82,6 +81,19 @@ export async function PATCH(request: Request) {
         { status: 400 }
       );
     }
+
+    const willBeAnyEnabled =
+      nextBiometricEnabled ||
+      (nextPasswordEnabled !== undefined
+        ? nextPasswordEnabled
+        : current.settings.password_enabled && current.settings.has_password);
+
+    const nextTimeout =
+      parsedBody.idleTimeoutMinutes !== undefined
+        ? normalizeIdleTimeoutMinutes(parsedBody.idleTimeoutMinutes)
+        : !wasAnyEnabled && willBeAnyEnabled
+          ? 0
+          : current.settings.idle_timeout_minutes;
 
     const updated = await upsertUserSecuritySettings({
       userEmail: auth.email,

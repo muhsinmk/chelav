@@ -115,10 +115,17 @@ export async function POST(request: Request) {
           ? true
           : state.settings.biometric_enabled;
 
+    const wasAnyEnabled =
+      state.settings.biometric_enabled ||
+      (state.settings.password_enabled && state.settings.has_password);
+
     const settings = await upsertUserSecuritySettings({
       userEmail: auth.email,
       biometricEnabled: shouldEnable,
-      idleTimeoutMinutes: state.settings.idle_timeout_minutes,
+      idleTimeoutMinutes:
+        !wasAnyEnabled && shouldEnable
+          ? 0
+          : state.settings.idle_timeout_minutes,
     });
 
     const biometricEnabled = settings.biometric_enabled;
