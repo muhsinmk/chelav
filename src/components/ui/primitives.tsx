@@ -180,6 +180,11 @@ export function EmptyState({
 
 export function Skeleton({ className }: { className?: string }) {
   return (
-    <div className={cn("animate-pulse rounded-xl bg-muted/70", className)} />
+    <div
+      className={cn(
+        "skeleton-shimmer rounded-xl border border-foreground/[0.06] bg-foreground/[0.09] dark:border-white/[0.1] dark:bg-white/[0.11]",
+        className
+      )}
+    />
   );
 }

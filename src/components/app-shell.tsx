@@ -517,6 +517,7 @@ export function AppShell({
     href: string;
     fromPathname: string;
   } | null>(null);
+  const navTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isRefreshing, startRefresh] = useTransition();
   const { enabled: biometricEnabled, openSecurityModal } =
     useBiometricSecurity();
@@ -529,13 +530,51 @@ export function AppShell({
   const effectivePathname =
     isNavigating && pendingNav ? pendingNav.href : pathname;
 
+  // Clear pendingNav on browser/phone Back-Forward (`popstate`) and once a route commits
+  useEffect(() => {
+    const clearPending = () => {
+      if (navTimeoutRef.current) {
+        clearTimeout(navTimeoutRef.current);
+        navTimeoutRef.current = null;
+      }
+      setPendingNav(null);
+    };
+    window.addEventListener("popstate", clearPending);
+    return () => {
+      window.removeEventListener("popstate", clearPending);
+      if (navTimeoutRef.current) {
+        clearTimeout(navTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!pendingNav || pendingNav.fromPathname === pathname) return;
+    const raf = requestAnimationFrame(() => {
+      if (navTimeoutRef.current) {
+        clearTimeout(navTimeoutRef.current);
+        navTimeoutRef.current = null;
+      }
+      setPendingNav(null);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [pathname, pendingNav]);
+
   const handleNavigate = (href: string) => {
     setMobileOpen(false);
+    if (navTimeoutRef.current) {
+      clearTimeout(navTimeoutRef.current);
+      navTimeoutRef.current = null;
+    }
     if (href === pathname) {
       setPendingNav(null);
       return;
     }
     setPendingNav({ href, fromPathname: pathname });
+    navTimeoutRef.current = setTimeout(() => {
+      navTimeoutRef.current = null;
+      setPendingNav(null);
+    }, 5000);
   };
 
   const currentNav = ALL_NAV_ITEMS.find((i) => i.href === effectivePathname);

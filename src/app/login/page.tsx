@@ -3,13 +3,7 @@
 import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import {
-  ArrowRight,
-  Database,
-  Lock,
-  ShieldCheck,
-  Smartphone,
-} from "lucide-react";
+import { ArrowRight, Lock, ShieldCheck, Smartphone } from "lucide-react";
 import { InstallAppButton, PwaRegistrar } from "@/components/pwa-register";
 import { LogoGlyph } from "@/components/ui/logo";
 
@@ -76,18 +70,14 @@ function LoginContent() {
           </h1>
 
           <p className="mt-4 hidden max-w-md text-sm leading-relaxed text-white/75 lg:block">
-            Personal expense tracker, credit cards, bank accounts, EMIs, and
-            monthly budgets isolated per Google account on Neon Postgres.
+            Personal expense tracker for credit cards, bank accounts, EMIs, and
+            monthly budgets — all in one private workspace.
           </p>
 
           <div className="mt-6 hidden flex-wrap gap-2.5 lg:flex">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/30 px-3.5 py-1.5 text-xs font-medium text-white/90 backdrop-blur-md">
-              <Database className="h-3.5 w-3.5 text-amber-300" />
-              Neon Postgres Backed
-            </span>
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/30 px-3.5 py-1.5 text-xs font-medium text-white/90 backdrop-blur-md">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
-              Multi-User Isolated
+              Private &amp; Isolated
             </span>
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/30 px-3.5 py-1.5 text-xs font-medium text-white/90 backdrop-blur-md">
               <Smartphone className="h-3.5 w-3.5 text-orange-300" />
@@ -144,8 +134,8 @@ function LoginContent() {
           <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-[11px] leading-relaxed text-white/65">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
             <p>
-              Every Google account receives an isolated personal ledger stored
-              in Neon Serverless Postgres.
+              Every Google account gets its own private, isolated personal
+              ledger.
             </p>
           </div>
         </div>
