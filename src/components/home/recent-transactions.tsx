@@ -4,12 +4,13 @@ import { cn, getTransactionAmountClass } from "@/lib/utils";
 import type { CreditCard, DebitAccount, Transaction } from "@/types/finance";
 import { CategoryIcon } from "../ui/category-icon";
 import { CurrencyAmount } from "../ui/currency";
+import { type TimeFormat, useTimeFormat } from "../ui/time-format-store";
 import { Card } from "../ui/primitives";
 
 const LOCALE = process.env.NEXT_PUBLIC_LOCALE || "en-IN";
 const TIME_ZONE = process.env.NEXT_PUBLIC_TIMEZONE || "Asia/Kolkata";
 
-function formatWhen(tx: Transaction) {
+function formatWhen(tx: Transaction, timeFormat: "12H" | "24H") {
   const day = new Date(`${tx.date}T00:00:00Z`);
   if (Number.isNaN(day.getTime())) return tx.date;
   const dateText = day.toLocaleDateString(LOCALE, {
@@ -23,9 +24,10 @@ function formatWhen(tx: Transaction) {
     !Number.isNaN(created.getTime()) &&
     created.toLocaleDateString("en-CA", { timeZone: TIME_ZONE }) === tx.date;
   if (!sameDay) return dateText;
-  const time = created.toLocaleTimeString("en-GB", {
-    hour: "2-digit",
+  const time = created.toLocaleTimeString(LOCALE, {
+    hour: timeFormat === "12H" ? "numeric" : "2-digit",
     minute: "2-digit",
+    hour12: timeFormat === "12H",
     timeZone: TIME_ZONE,
   });
   return `${dateText} • ${time}`;
@@ -35,9 +37,11 @@ function formatWhen(tx: Transaction) {
 export function TransactionRowContent({
   tx,
   last4,
+  timeFormat,
 }: {
   tx: Transaction;
   last4?: string;
+  timeFormat: TimeFormat;
 }) {
   const income = tx.type === "INCOME";
   const transfer = tx.type === "TRANSFER";
@@ -61,7 +65,7 @@ export function TransactionRowContent({
           {tx.notes || tx.category}
         </span>
         <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-          <span className="shrink-0">{formatWhen(tx)}</span>
+          <span className="shrink-0">{formatWhen(tx, timeFormat)}</span>
           <span className="shrink-0 rounded-md bg-foreground/[0.08] px-1.5 py-[1px] text-[10px] font-medium text-foreground/85">
             {formatPaymentModeLabel(tx.payment_mode)}
           </span>
@@ -99,6 +103,7 @@ export function RecentTransactions({
   debitAccounts: DebitAccount[];
   periodLabel?: string;
 }) {
+  const [timeFormat] = useTimeFormat();
   const last4ById = new Map(
     [...creditCards, ...debitAccounts].map((a) => [a.id, a.last4])
   );
@@ -136,6 +141,7 @@ export function RecentTransactions({
               <TransactionRowContent
                 tx={tx}
                 last4={last4ById.get(tx.account_id)}
+                timeFormat={timeFormat}
               />
             </li>
           ))}

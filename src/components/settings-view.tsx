@@ -6,6 +6,7 @@ import { useTheme } from "next-themes";
 import {
   Bell,
   CalendarRange,
+  Clock3,
   Compass,
   Database,
   Lock,
@@ -27,6 +28,7 @@ import {
   useNotificationPermission,
 } from "./pwa-permissions";
 import { InstallAppButton } from "./pwa-register";
+import { useTimeFormat } from "./ui/time-format-store";
 import { useShell } from "./shell-context";
 import { SettingsSectionSkeleton } from "./ui/page-skeletons";
 import { Badge, Button, Card, CardContent } from "./ui/primitives";
@@ -85,7 +87,7 @@ const SUB_MENUS: {
     id: "preferences",
     label: "Preferences",
     shortLabel: "Preferences",
-    subtitle: "Theme, Home period & tour",
+    subtitle: "Theme, time format & Home period",
     icon: SlidersHorizontal,
   },
   {
@@ -129,6 +131,7 @@ export function SettingsView() {
     lockNow,
   } = useBiometricSecurity();
   const [homePeriod, setHomePeriod] = useHomePeriod();
+  const [timeFormat, setTimeFormat] = useTimeFormat();
   const notifPerm = useNotificationPermission();
   const { openTour } = useShell();
 
@@ -364,6 +367,53 @@ export function SettingsView() {
                         )}
                       >
                         {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Time Format */}
+              <Card>
+                <CardContent className="space-y-3 p-4 sm:p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                        <Clock3 className="h-4 w-4 text-brand-400" />
+                        <span>Time Format</span>
+                      </h2>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Choose how payment times appear across the app.
+                      </p>
+                    </div>
+                    <Badge tone="neutral">
+                      {timeFormat === "12H" ? "12-hour" : "24-hour"}
+                    </Badge>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Payment time format"
+                    className="inline-flex rounded-full border border-border bg-secondary/50 p-1"
+                  >
+                    {(
+                      [
+                        { value: "12H", label: "12-hour (AM/PM)" },
+                        { value: "24H", label: "24-hour" },
+                      ] as const
+                    ).map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={timeFormat === option.value}
+                        onClick={() => setTimeFormat(option.value)}
+                        className={cn(
+                          "rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all",
+                          timeFormat === option.value
+                            ? "btn-red"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {option.label}
                       </button>
                     ))}
                   </div>

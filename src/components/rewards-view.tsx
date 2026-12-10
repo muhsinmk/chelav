@@ -148,7 +148,7 @@ export function RewardsView({
   return (
     <div className="space-y-6">
       <PageHero
-        label="Total saved"
+        label="Total Saved"
         value={totalSaved}
         stats={[
           {
@@ -290,7 +290,7 @@ export function RewardsView({
                     <DatePicker
                       value={expiryDate}
                       onChange={setExpiryDate}
-                      placeholder="No expiry"
+                      placeholder="No Expiry"
                       allowClear
                     />
                   </div>
@@ -364,7 +364,7 @@ export function RewardsView({
       {rewards.length === 0 ? (
         <EmptyState
           icon={<Gift className="h-6 w-6" />}
-          title="No rewards or gift cards logged"
+          title="No Rewards or Gift Cards Logged"
           description="Log cashback, reward point redemptions, and track remaining gift card balances."
           action={
             <Button size="sm" onClick={() => setShowForm(true)}>

@@ -38,7 +38,7 @@ export function BalanceHero({
   periodLabel?: string;
 }) {
   const views = [
-    { key: "spendable", label: "Total balance", value: spendable },
+    { key: "spendable", label: "Total Balance", value: spendable },
     { key: "credit", label: "Credit available", value: creditAvailable },
     {
       key: "flow",

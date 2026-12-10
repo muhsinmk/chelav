@@ -21,6 +21,7 @@ import { BankLogo } from "./ui/bank-logo";
 import { CategoryIcon } from "./ui/category-icon";
 import { CurrencyAmount } from "./ui/currency";
 import { PaymentModeIcon } from "./ui/payment-mode-icon";
+import { useTimeFormat } from "./ui/time-format-store";
 import { RentPlatformLogo } from "./ui/rent-platform-logo";
 import { Badge, Card, CardContent, Input, Select } from "./ui/primitives";
 import { useShell } from "./shell-context";
@@ -55,6 +56,7 @@ export function PaymentHistoryView({
   const [monthFilter, setMonthFilter] = useState(initialMonth || "ALL");
   const [accountFilter, setAccountFilter] = useState(initialAccount || "ALL");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [timeFormat] = useTimeFormat();
   const { isSwitching, triggerSwitch } = useOptionSwitchSkeleton(140);
   const { categories: masterCategories } = useShell();
 
@@ -341,7 +343,11 @@ export function PaymentHistoryView({
                           onClick={() => setOpenId(expanded ? null : tx.id)}
                           className="flex min-h-[58px] w-full items-center gap-2.5 py-1.5"
                         >
-                          <TransactionRowContent tx={tx} last4={last4} />
+                          <TransactionRowContent
+                            tx={tx}
+                            last4={last4}
+                            timeFormat={timeFormat}
+                          />
                         </button>
                         {expanded && (
                           <div className="mb-2 space-y-1.5 rounded-2xl bg-foreground/[0.05] p-3 text-xs text-muted-foreground">

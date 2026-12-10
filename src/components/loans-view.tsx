@@ -313,7 +313,7 @@ export function LoansView({
           .reduce((s, l) => s + getCurrentLoanEmiAmount(l), 0)}
         stats={[
           {
-            label: "Left to pay",
+            label: "Left to Pay",
             value: loans
               .filter((l) => l.status === "ACTIVE")
               .reduce(
@@ -335,7 +335,7 @@ export function LoansView({
         ]}
         actions={[
           {
-            label: "Add loan",
+            label: "Add Loan",
             icon: Plus,
             primary: true,
             onClick: () => {
@@ -538,7 +538,7 @@ export function LoansView({
                       }
                     }}
                   >
-                    <option value="">No fixed day</option>
+                    <option value="">No Fixed Day</option>
                     {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
                       <option key={day} value={String(day)}>
                         {formatOrdinalDay(day)} of every month
@@ -895,7 +895,7 @@ export function LoansView({
       {loans.length === 0 ? (
         <EmptyState
           icon={<Landmark className="h-6 w-6" />}
-          title="No active loans or EMIs"
+          title="No Active Loans or EMIs"
           description="Track personal, home, auto, and gold loans or credit card EMIs, and log monthly installments."
           action={
             <Button size="sm" onClick={() => setShowForm(true)}>
@@ -1104,7 +1104,7 @@ export function LoansView({
                     loan.status === "ACTIVE" && (
                       <div className="space-y-3 rounded-xl border border-border/70 bg-background/50 p-3">
                         <div>
-                          <FieldLabel>Principal payment amount</FieldLabel>
+                          <FieldLabel>Principal Payment Amount</FieldLabel>
                           <p className="mb-1 text-[11px] text-muted-foreground">
                             Outstanding principal:{" "}
                             {formatCurrency(loan.principal_amount)}. This
@@ -1125,7 +1125,7 @@ export function LoansView({
                           />
                         </div>
                         <div>
-                          <FieldLabel>Paid from</FieldLabel>
+                          <FieldLabel>Paid From</FieldLabel>
                           <Select
                             value={goldPaymentSourceId}
                             onChange={(e) => {
@@ -1220,7 +1220,7 @@ export function LoansView({
                       <div className="space-y-2">
                         {(paySourceId || Number(payCount) <= 1) && (
                           <div>
-                            <FieldLabel>Amount paid for this EMI</FieldLabel>
+                            <FieldLabel>Amount Paid for This EMI</FieldLabel>
                             <p className="mb-1 text-[11px] text-muted-foreground">
                               Scheduled amount:{" "}
                               {formatCurrency(

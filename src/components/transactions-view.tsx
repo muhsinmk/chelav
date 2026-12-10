@@ -245,7 +245,7 @@ export function TransactionsView({
   return (
     <div className="space-y-4">
       <PageHero
-        label={`Net flow · ${selectedMonthLabel}`}
+        label={`Net Flow · ${selectedMonthLabel}`}
         value={totals.inflow - totals.outflow}
         note={
           hasMoreHistory

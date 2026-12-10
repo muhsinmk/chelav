@@ -61,7 +61,11 @@ export function HomeDashboard({
   const [periodOffset, setPeriodOffset] = useState(0);
   const { isSwitching, triggerSwitch } = useOptionSwitchSkeleton(140);
 
-  const periodLabel = getHomePeriodLabel(period, todayYmd, periodOffset);
+  const rawPeriodLabel = getHomePeriodLabel(period, todayYmd, periodOffset);
+  const periodLabel =
+    period === "MONTH"
+      ? rawPeriodLabel.replace(/^[A-Za-z]+/, (month) => month.slice(0, 3))
+      : rawPeriodLabel;
 
   const periodTx = useMemo(
     () =>
@@ -244,7 +248,7 @@ export function HomeDashboard({
             cashFlow={totalIncome - totalOutflow}
             periodLabel={periodLabel}
           />
-          <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className="flex flex-nowrap items-center justify-center gap-1">
             <div
               role="group"
               aria-label="Home overview period"
@@ -292,7 +296,7 @@ export function HomeDashboard({
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              <span className="min-w-[4rem] px-1.5 text-center text-[11px] font-medium text-foreground/90 tabular-nums">
+              <span className="min-w-[3.5rem] px-1 text-center text-[11px] font-medium text-foreground/90 tabular-nums">
                 {periodLabel}
               </span>
               <button

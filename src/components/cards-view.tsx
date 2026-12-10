@@ -208,7 +208,7 @@ export function CardsView({
   return (
     <div className="space-y-6">
       <PageHero
-        label="Available credit"
+        label="Available Credit"
         value={creditCards.reduce((s, c) => s + c.available_balance, 0)}
         stats={[
           {
@@ -451,7 +451,7 @@ export function CardsView({
       {optimisticCards.length === 0 ? (
         <EmptyState
           icon={<CardIcon className="h-6 w-6" />}
-          title="No credit cards added"
+          title="No Credit Cards Added"
           description="Add your credit cards to track utilization gauges, statement cycles, and due date reminders."
           action={
             <Button size="sm" onClick={() => setShowForm(true)}>

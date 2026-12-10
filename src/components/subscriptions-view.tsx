@@ -172,7 +172,7 @@ export function SubscriptionsView({
   return (
     <div className="space-y-6">
       <PageHero
-        label="Monthly run-rate"
+        label="Monthly Run-Rate"
         value={monthlyRunRate}
         note={`${subscriptions.filter((s) => s.status === "ACTIVE").length} active subscription(s)`}
         actions={[
@@ -376,7 +376,7 @@ export function SubscriptionsView({
       {subscriptions.length === 0 ? (
         <EmptyState
           icon={<Repeat className="h-6 w-6" />}
-          title="No recurring subscriptions yet"
+          title="No Recurring Subscriptions Yet"
           description="Monitor monthly, quarterly, or yearly renewals and automatically log charges when they renew."
           action={
             <Button size="sm" onClick={() => setShowForm(true)}>

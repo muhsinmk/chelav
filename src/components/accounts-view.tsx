@@ -154,7 +154,7 @@ export function AccountsView({
   return (
     <div className="space-y-6">
       <PageHero
-        label="Total balance"
+        label="Total Balance"
         value={accounts.reduce((s, a) => s + a.current_balance, 0)}
         stats={[
           {
@@ -336,7 +336,7 @@ export function AccountsView({
       {accounts.length === 0 ? (
         <EmptyState
           icon={<Building2 className="h-6 w-6" />}
-          title="No bank or wallet accounts added"
+          title="No Bank or Wallet Accounts Added"
           description="Add your savings, checking, or UPI wallet accounts to monitor liquid balances."
           action={
             <Button size="sm" onClick={() => setShowForm(true)}>

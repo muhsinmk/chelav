@@ -86,7 +86,8 @@ export async function settleDebtAction(
 ) {
   const userEmail = await requireUserEmail();
   const validDebtId = idSchema.parse(debtId);
-  const validAccountId = optionalIdSchema.parse(accountId);
+  const isCashPayment = accountId === "CASH";
+  const validAccountId = isCashPayment ? "" : optionalIdSchema.parse(accountId);
   const paid = positiveAmountSchema.parse(amountPaid);
   const now = new Date().toISOString();
 
@@ -135,19 +136,23 @@ export async function settleDebtAction(
       .where(and(eq(debts.id, debt.id), eq(debts.userEmail, userEmail))),
   ];
 
-  if (validAccountId && actualApplied > 0) {
+  if ((validAccountId || isCashPayment) && actualApplied > 0) {
     const acc = accRows[0];
-    if (!acc) throw new Error("Bank account not found");
+    if (validAccountId && !acc) throw new Error("Bank account not found");
     const isReceiving = debt.direction === "LENT";
+    if (acc) {
+      ops.push(
+        buildDebitDeltaUpdate(
+          userEmail,
+          acc.id,
+          isReceiving ? actualApplied : -actualApplied,
+          isReceiving ? actualApplied : 0,
+          isReceiving ? 0 : actualApplied,
+          now
+        )
+      );
+    }
     ops.push(
-      buildDebitDeltaUpdate(
-        userEmail,
-        acc.id,
-        isReceiving ? actualApplied : -actualApplied,
-        isReceiving ? actualApplied : 0,
-        isReceiving ? 0 : actualApplied,
-        now
-      ),
       db.insert(transactions).values({
         id: generateId("TX"),
         userEmail,
@@ -158,9 +163,11 @@ export async function settleDebtAction(
         baseRentAmount: 0,
         platformFee: 0,
         bankFeeGst: 0,
-        paymentMode: "BANK_TRANSFER",
-        accountId: acc.id,
-        accountName: `${acc.accountName} (••${acc.last4})`,
+        paymentMode: isCashPayment ? "CASH" : "BANK_TRANSFER",
+        accountId: acc?.id ?? "",
+        accountName: isCashPayment
+          ? "Cash In Hand"
+          : `${acc!.accountName} (••${acc!.last4})`,
         tags: "debt-settlement",
         notes: `${isReceiving ? "Received from" : "Repaid"} ${debt.personName}`,
         createdAt: now,
@@ -173,7 +180,7 @@ export async function settleDebtAction(
   await Promise.all(ops);
   invalidateUserCache(
     userEmail,
-    validAccountId && actualApplied > 0
+    (validAccountId || isCashPayment) && actualApplied > 0
       ? ["debts", "accounts", "transactions"]
       : ["debts"]
   );

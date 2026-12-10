@@ -5,7 +5,7 @@ import { Download, FileText } from "lucide-react";
 import { EXPENSE_CATEGORIES } from "@/lib/constants";
 import { exportReportToPDF, exportTransactionsToCSV } from "@/lib/export";
 import { buildPeriodReport } from "@/lib/finance-logic";
-import { formatCurrency, todayISO } from "@/lib/utils";
+import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
 import type { FinanceSnapshot, ReportPeriod } from "@/types/finance";
 import { DatePicker } from "./ui/date-picker";
 import {
@@ -74,6 +74,9 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
         category: categoryFilter,
       }),
     [snapshot, period, customStart, customEnd, categoryFilter]
+  );
+  const cashFlowTransactions = report.transactions.filter(
+    (tx) => tx.type !== "TRANSFER"
   );
 
   return (
@@ -232,6 +235,76 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
                     </div>
                   </div>
                 ))
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Detailed Cash Flow</CardTitle>
+              <p className="text-xs text-muted-foreground">
+                See how much came in and went out for each transaction in this
+                period.
+              </p>
+            </CardHeader>
+            <CardContent>
+              {cashFlowTransactions.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  No transactions recorded in this period.
+                </p>
+              ) : (
+                <div className="app-scroll overflow-x-auto">
+                  <table className="w-full min-w-[640px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b text-muted-foreground">
+                        <th className="px-2 py-2 font-medium">Date</th>
+                        <th className="px-2 py-2 font-medium">Details</th>
+                        <th className="px-2 py-2 font-medium">Account</th>
+                        <th className="px-2 py-2 text-right font-medium">
+                          Came In
+                        </th>
+                        <th className="px-2 py-2 text-right font-medium">
+                          Went Out
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cashFlowTransactions.map((tx) => {
+                        const cameIn = tx.type === "INCOME" ? tx.amount : 0;
+                        const wentOut =
+                          tx.type === "EXPENSE" || tx.type === "RENT"
+                            ? tx.amount
+                            : 0;
+                        return (
+                          <tr key={tx.id} className="border-b last:border-0">
+                            <td className="whitespace-nowrap px-2 py-3 text-muted-foreground">
+                              {formatDate(tx.date)}
+                            </td>
+                            <td className="px-2 py-3">
+                              <div className="font-medium">
+                                {tx.category || "Uncategorized"}
+                              </div>
+                              {tx.notes && (
+                                <div className="mt-0.5 text-muted-foreground">
+                                  {tx.notes}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-2 py-3 text-muted-foreground">
+                              {tx.account_name || "—"}
+                            </td>
+                            <td className="whitespace-nowrap px-2 py-3 text-right tabular-nums text-emerald-600 dark:text-emerald-400">
+                              {cameIn > 0 ? formatCurrency(cameIn) : "—"}
+                            </td>
+                            <td className="whitespace-nowrap px-2 py-3 text-right tabular-nums text-rose-600 dark:text-rose-400">
+                              {wentOut > 0 ? formatCurrency(wentOut) : "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </CardContent>
           </Card>

@@ -125,7 +125,7 @@ export function DebtsView({
   return (
     <div className="space-y-6">
       <PageHero
-        label="Net position"
+        label="Net Position"
         value={totalLent - totalBorrowed}
         stats={[
           { label: "Owed to you", value: totalLent, tone: "positive" },
@@ -197,7 +197,7 @@ export function DebtsView({
                 <DatePicker
                   value={dueDate}
                   onChange={setDueDate}
-                  placeholder="No due date"
+                  placeholder="No Due Date"
                   allowClear
                 />
               </div>
@@ -244,7 +244,7 @@ export function DebtsView({
       {debts.length === 0 ? (
         <EmptyState
           icon={<Handshake className="h-6 w-6" />}
-          title="No personal debts recorded"
+          title="No Personal Debts Recorded"
           description="Keep track of money you lent to friends or borrowed, with partial or full settlement logging."
           action={
             <Button size="sm" onClick={() => setShowForm(true)}>
@@ -342,8 +342,9 @@ export function DebtsView({
                       onChange={(e) => setSettleAccountId(e.target.value)}
                     >
                       <option value="">
-                        Update debt record only (no account change)
+                        Update Debt Record Only (No Account Change)
                       </option>
+                      <option value="CASH">Cash In Hand</option>
                       {debitAccounts.map((a) => (
                         <option key={a.id} value={a.id}>
                           {debt.direction === "LENT" ? "Credit" : "Debit"}{" "}
