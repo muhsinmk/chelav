@@ -6,6 +6,7 @@ import type { CategoryItem, TransactionType } from "@/types/finance";
 export interface ShellActions {
   openQuickAdd: (type?: TransactionType) => void;
   openMenu: () => void;
+  openTour: () => void;
   categories: CategoryItem[];
 }
 

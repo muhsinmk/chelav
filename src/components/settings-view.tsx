@@ -3,9 +3,19 @@
 import { useSyncExternalStore } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { useTheme } from "next-themes";
-import { Lock, LogOut, Moon, Settings, ShieldCheck, Sun } from "lucide-react";
+import {
+  Compass,
+  Lock,
+  LogOut,
+  Moon,
+  Settings,
+  ShieldCheck,
+  Sun,
+} from "lucide-react";
 import { SecuritySettingsPanel, useBiometricSecurity } from "./biometric-lock";
 import { InstallAppButton } from "./pwa-register";
+import { PermissionsSettingsCard } from "./pwa-permissions";
+import { useShell } from "./shell-context";
 import { Badge, Button, Card, CardContent } from "./ui/primitives";
 
 const emptySubscribe = () => () => {};
@@ -27,6 +37,7 @@ export function SettingsView() {
     userEmail,
     lockNow,
   } = useBiometricSecurity();
+  const { openTour } = useShell();
 
   const displayName = session?.user?.name || "Owner";
   const displayEmail = session?.user?.email || userEmail || "";
@@ -120,6 +131,26 @@ export function SettingsView() {
               </div>
 
               <div className="border-t border-border/70 pt-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Help &amp; Walkthrough
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Need a quick refresher? Replay the guided app tour anytime.
+                </p>
+                <div className="mt-2.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={openTour}
+                  >
+                    <Compass className="h-3.5 w-3.5 text-brand-400" />
+                    <span>Replay App Tour</span>
+                  </Button>
+                </div>
+              </div>
+
+              <div className="border-t border-border/70 pt-3">
                 <Button
                   type="button"
                   variant="ghost"
@@ -133,6 +164,8 @@ export function SettingsView() {
               </div>
             </CardContent>
           </Card>
+
+          <PermissionsSettingsCard />
         </aside>
       </div>
     </div>

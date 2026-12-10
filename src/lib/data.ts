@@ -19,6 +19,7 @@ import {
 } from "@/db";
 import { requireUserEmail } from "@/lib/auth";
 import { type DataCacheScope, userCacheTag } from "@/lib/cache-tags";
+import { getDefaultCategoryIconKey } from "@/lib/category-icons";
 import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
@@ -283,6 +284,7 @@ function buildDefaultCategoryRows(userEmail: string, createdAt: string) {
         userEmail,
         type: group.type,
         name,
+        icon: getDefaultCategoryIconKey(name, group.type),
         isDefault: true,
         createdAt,
       };
@@ -314,6 +316,9 @@ const fetchCategories = createUserCachedQuery(
       id: r.id,
       type: r.type as CategoryMasterType,
       name: r.name,
+      icon:
+        r.icon ||
+        getDefaultCategoryIconKey(r.name, r.type as CategoryMasterType),
       is_default: r.isDefault,
       created_at: r.createdAt,
     }));

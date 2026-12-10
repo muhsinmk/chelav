@@ -17,10 +17,14 @@ import {
   BarChart3,
   CreditCard as CardIcon,
   Bell,
+  Compass,
   Database,
   Gift,
   Handshake,
+  HelpCircle,
+  History,
   House,
+  type LucideIcon,
   ReceiptText,
   Landmark,
   LayoutDashboard,
@@ -47,6 +51,11 @@ import type {
   TransactionType,
 } from "@/types/finance";
 import { InstallAppButton, OfflineBanner, PwaRegistrar } from "./pwa-register";
+import {
+  AppPermissionsPrompt,
+  useNotificationPermission,
+} from "./pwa-permissions";
+import { AppTour } from "./app-tour";
 import { useBiometricSecurity } from "./biometric-lock";
 import { TransactionFormModal } from "./quick-add-modal";
 import { ShellContext } from "./shell-context";
@@ -146,10 +155,14 @@ const NAV_GROUPS = [
 
 const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
-const ROUTE_META: Record<string, { label: string; subtitle?: string }> = {
+const ROUTE_META: Record<
+  string,
+  { label: string; subtitle?: string; icon: LucideIcon }
+> = {
   "/transactions/history": {
     label: "Payment History",
     subtitle: "Complete chronological record of all transactions",
+    icon: History,
   },
 };
 
@@ -177,10 +190,12 @@ function LinkPendingHint({ active }: { active: boolean }) {
 function NavList({
   pathname,
   onNavigate,
+  onOpenTour,
   animateItems,
 }: {
   pathname: string;
   onNavigate: (href: string) => void;
+  onOpenTour?: () => void;
   animateItems?: boolean;
 }) {
   return (
@@ -243,6 +258,18 @@ function NavList({
           </div>
         );
       })}
+      {onOpenTour && (
+        <div className="border-t border-border/50 pt-2.5">
+          <button
+            type="button"
+            onClick={onOpenTour}
+            className="group flex w-full items-center gap-2.5 rounded-full px-3.5 py-2.5 text-left text-[13px] font-medium text-muted-foreground transition-all duration-200 hover:translate-x-0.5 hover:bg-accent/80 hover:text-foreground active:scale-[0.97]"
+          >
+            <Compass className="h-4 w-4 shrink-0 text-brand-400 transition-transform duration-200 group-hover:scale-110" />
+            <span className="truncate">App Tour &amp; Guide</span>
+          </button>
+        </div>
+      )}
     </nav>
   );
 }
@@ -250,10 +277,12 @@ function NavList({
 function SidebarNavScroll({
   pathname,
   onNavigate,
+  onOpenTour,
   animateItems,
 }: {
   pathname: string;
   onNavigate: (href: string) => void;
+  onOpenTour?: () => void;
   animateItems?: boolean;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -320,6 +349,7 @@ function SidebarNavScroll({
         <NavList
           pathname={pathname}
           onNavigate={onNavigate}
+          onOpenTour={onOpenTour}
           animateItems={animateItems}
         />
       </div>
@@ -349,6 +379,7 @@ function DueBell({
   onNavigate?: (href: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const notifPerm = useNotificationPermission();
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -414,6 +445,20 @@ function DueBell({
             >
               Open cards
             </Link>
+            {(notifPerm === "default" || notifPerm === "denied") && (
+              <Link
+                href="/settings#permissions"
+                onClick={() => {
+                  setOpen(false);
+                  onNavigate?.("/settings");
+                }}
+                className="mt-2.5 block rounded-xl border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-700 hover:bg-amber-500/15 dark:text-amber-300"
+              >
+                {notifPerm === "denied"
+                  ? "Alerts blocked — check Settings"
+                  : "Notifications off — allow in Settings"}
+              </Link>
+            )}
           </div>
         </>
       )}
@@ -558,6 +603,8 @@ export function AppShell({
   const isDark = mounted && resolvedTheme === "dark";
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickAdd, setQuickAdd] = useState<TransactionType | null>(null);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
   const [pendingNav, setPendingNav] = useState<{
     href: string;
     fromPathname: string;
@@ -634,6 +681,9 @@ export function AppShell({
   const currentNav =
     ALL_NAV_ITEMS.find((i) => i.href === effectivePathname) ??
     ROUTE_META[effectivePathname];
+  const currentBottomNav = BOTTOM_NAV.find((i) => i.href === effectivePathname);
+  const MobileHeaderIcon = currentBottomNav?.icon ?? currentNav?.icon;
+  const DesktopHeaderIcon = currentNav?.icon;
   const userEmail = session?.user?.email || "";
   const userInitial = (
     session?.user?.name?.[0] ||
@@ -642,6 +692,11 @@ export function AppShell({
   ).toUpperCase();
   const isHome = effectivePathname === "/";
   const openQuickAdd = (type: TransactionType = "EXPENSE") => setQuickAdd(type);
+  const openTour = () => {
+    setMobileOpen(false);
+    setTourStep(0);
+    setTourOpen(true);
+  };
 
   const refreshLedger = () =>
     startRefresh(async () => {
@@ -665,6 +720,7 @@ export function AppShell({
       value={{
         openQuickAdd,
         openMenu: () => setMobileOpen(true),
+        openTour,
         categories,
       }}
     >
@@ -672,7 +728,10 @@ export function AppShell({
         <PwaRegistrar />
 
         {/* Desktop Sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border/70 bg-card/55 backdrop-blur-xl lg:flex">
+        <aside
+          data-tour="nav-menu"
+          className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border/70 bg-card/55 backdrop-blur-xl lg:flex"
+        >
           <div className="flex h-20 shrink-0 items-center border-b border-border/60 px-5">
             <Link
               href="/"
@@ -694,6 +753,7 @@ export function AppShell({
           <SidebarNavScroll
             pathname={effectivePathname}
             onNavigate={handleNavigate}
+            onOpenTour={openTour}
           />
 
           <SidebarUserFooter
@@ -761,6 +821,7 @@ export function AppShell({
             <SidebarNavScroll
               pathname={effectivePathname}
               onNavigate={handleNavigate}
+              onOpenTour={openTour}
               animateItems={mobileOpen}
             />
 
@@ -797,19 +858,29 @@ export function AppShell({
             </button>
             <h1
               className={cn(
-                "min-w-0 max-w-full truncate text-center font-bold tracking-tight",
-                isHome
-                  ? "flex items-center justify-center gap-2 text-xl"
-                  : "text-base"
+                "flex min-w-0 max-w-full items-center justify-center gap-2 font-bold tracking-tight",
+                isHome ? "text-xl" : "text-base"
               )}
             >
               {isHome ? (
                 <>
-                  <LogoMark className="h-7 w-7 rounded-[9px] shadow-sm shadow-brand-600/20" />
+                  <LogoMark className="h-7 w-7 shrink-0 rounded-[9px] shadow-sm shadow-brand-600/20" />
                   <span className="truncate">Chelav</span>
                 </>
               ) : (
-                (currentNav?.label ?? "Chelav")
+                <>
+                  {MobileHeaderIcon && (
+                    <span
+                      aria-hidden="true"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] border border-brand-500/20 bg-brand-500/15 text-brand-500 dark:text-brand-400"
+                    >
+                      <MobileHeaderIcon className="h-4 w-4" />
+                    </span>
+                  )}
+                  <span className="truncate">
+                    {currentNav?.label ?? "Chelav"}
+                  </span>
+                </>
               )}
             </h1>
             <div className="orb flex h-11 items-center justify-center justify-self-end rounded-full px-1 backdrop-blur-xl">
@@ -835,25 +906,37 @@ export function AppShell({
                 />
               </button>
               {isHome && (
-                <DueBell
-                  creditCards={creditCards}
-                  onNavigate={handleNavigate}
-                />
+                <div data-tour="due-bell">
+                  <DueBell
+                    creditCards={creditCards}
+                    onNavigate={handleNavigate}
+                  />
+                </div>
               )}
             </div>
           </header>
 
           {/* Desktop header */}
           <header className="sticky top-0 z-30 hidden h-20 items-center justify-between gap-3 bg-gradient-to-b from-background via-background/85 to-transparent px-8 lg:flex">
-            <div className="min-w-0">
-              <h1 className="truncate text-xl font-bold tracking-tight">
-                {currentNav?.label ?? "Chelav"}
-              </h1>
-              {currentNav?.subtitle && (
-                <p className="truncate text-xs text-muted-foreground">
-                  {currentNav.subtitle}
-                </p>
+            <div className="flex min-w-0 items-center gap-3">
+              {DesktopHeaderIcon && (
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-brand-500/20 bg-brand-500/15 text-brand-500 dark:text-brand-400"
+                >
+                  <DesktopHeaderIcon className="h-5 w-5" />
+                </span>
               )}
+              <div className="min-w-0">
+                <h1 className="truncate text-xl font-bold tracking-tight">
+                  {currentNav?.label ?? "Chelav"}
+                </h1>
+                {currentNav?.subtitle && (
+                  <p className="truncate text-xs text-muted-foreground">
+                    {currentNav.subtitle}
+                  </p>
+                )}
+              </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
@@ -879,6 +962,15 @@ export function AppShell({
               <Button
                 variant="outline"
                 size="icon"
+                onClick={openTour}
+                aria-label="App Tour & Guide"
+                title="Replay Interactive App Tour"
+              >
+                <HelpCircle className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
                 onClick={openSecurityModal}
                 aria-label="Biometric App-Lock & Security"
                 title="Biometric App-Lock & Security"
@@ -894,7 +986,7 @@ export function AppShell({
                 )}
               </Button>
               {themeButton}
-              <div className="orb rounded-full">
+              <div data-tour="due-bell" className="orb rounded-full">
                 <DueBell
                   creditCards={creditCards}
                   onNavigate={handleNavigate}
@@ -927,6 +1019,7 @@ export function AppShell({
 
         {/* Mobile floating tab bar */}
         <nav
+          data-tour="nav-menu"
           aria-label="Mobile navigation"
           className="fixed bottom-[max(0.625rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] z-40 mx-auto grid max-w-lg grid-cols-4 rounded-full border border-foreground/15 bg-card/95 p-1 shadow-[0_12px_40px_-8px_rgba(0,0,0,0.6)] backdrop-blur-2xl sm:inset-x-5 lg:hidden"
         >
@@ -962,6 +1055,15 @@ export function AppShell({
             debitAccounts={debitAccounts}
           />
         )}
+
+        <AppTour
+          open={tourOpen}
+          onOpenChange={setTourOpen}
+          stepIndex={tourStep}
+          onStepChange={setTourStep}
+        />
+
+        <AppPermissionsPrompt tourOpen={tourOpen} />
       </div>
     </ShellContext.Provider>
   );

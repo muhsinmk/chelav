@@ -1,6 +1,6 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   Check,
   Building2,
@@ -14,6 +14,7 @@ import {
   addTransactionAction,
   updateTransactionAction,
 } from "@/app/actions/finance";
+import { getDefaultCategoryIconKey } from "@/lib/category-icons";
 import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
@@ -38,9 +39,15 @@ import type {
 } from "@/types/finance";
 import { useShell } from "./shell-context";
 import { AmountInputWithCalculator } from "./ui/amount-calculator";
+import { CategoryIcon, CategoryIconPicker } from "./ui/category-icon";
 import { DatePicker } from "./ui/date-picker";
 import { Button, Input, Select, Skeleton } from "./ui/primitives";
 import { TagMultiSelect } from "./ui/tag-multi-select";
+import {
+  getActionErrorMessage,
+  isOfflineNow,
+  SaveStatusNotice,
+} from "./ui/save-status";
 import { useOptionSwitchSkeleton } from "./ui/use-option-skeleton";
 import { TransactionSuccess, type SavedSummary } from "./transaction-success";
 
@@ -83,6 +90,9 @@ export function TransactionFormModal({
   >([]);
   const [addingCategory, setAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryIcon, setNewCategoryIcon] = useState(() =>
+    getDefaultCategoryIconKey("", "EXPENSE")
+  );
   const [categoryError, setCategoryError] = useState<string | null>(null);
 
   const getMasterList = (group: CategoryMasterType) => {
@@ -115,23 +125,13 @@ export function TransactionFormModal({
   const secondaryDebitId =
     getSecondaryDebitAccount(debitAccounts, primaryDebitId)?.id || "";
   const [saved, setSaved] = useState<SavedSummary | null>(null);
-  const [optimisticSaved, setOptimisticSaved] = useOptimistic<
-    SavedSummary | null,
-    SavedSummary | null
-  >(saved, (_prev, next) => next);
 
   const [type, setType] = useState<TransactionType>(defaultType);
   const [date, setDate] = useState(initialTx?.date || todayISO());
   const [category, setCategory] = useState(() => {
     if (initialTx?.category) return initialTx.category;
     if (defaultType === "RENT") return "Rent";
-    const group: CategoryMasterType =
-      defaultType === "INCOME"
-        ? "INCOME"
-        : defaultType === "TRANSFER"
-          ? "TRANSFER"
-          : "EXPENSE";
-    return getMasterList(group)[0] ?? "Other";
+    return "";
   });
   const [amount, setAmount] = useState(
     initialTx ? String(initialTx.amount) : ""
@@ -151,16 +151,19 @@ export function TransactionFormModal({
       getInitialAccountId(defaultType, defaultMode, creditCards, debitAccounts)
   );
   const [toAccountId, setToAccountId] = useState(
-    initialTx?.to_account_id ?? (secondaryDebitId || primaryCardId || "")
+    initialTx?.to_account_id ??
+      (defaultType === "TRANSFER"
+        ? secondaryDebitId || primaryCardId || ""
+        : "")
   );
   const [tags, setTags] = useState(initialTx?.tags || "");
   const [notes, setNotes] = useState(initialTx?.notes || "");
 
   if (!open) return null;
-  if (optimisticSaved) {
+  if (saved) {
     return (
       <TransactionSuccess
-        summary={optimisticSaved}
+        summary={saved}
         onClose={() => {
           setSaved(null);
           onClose();
@@ -179,21 +182,29 @@ export function TransactionFormModal({
     setType(nextType);
     setAddingCategory(false);
     setCategoryError(null);
+    const nextGroup: CategoryMasterType =
+      nextType === "INCOME"
+        ? "INCOME"
+        : nextType === "TRANSFER"
+          ? "TRANSFER"
+          : "EXPENSE";
+    setNewCategoryIcon(getDefaultCategoryIconKey("", nextGroup));
     if (nextType === "INCOME") {
-      setCategory(getMasterList("INCOME")[0] ?? INCOME_CATEGORIES[0]);
+      setCategory("");
       setPaymentMode("BANK_TRANSFER");
       setAccountId(primaryDebitId);
     } else if (nextType === "RENT") {
       setCategory("Rent");
       setPaymentMode("CREDIT_CARD");
       setAccountId(primaryCardId);
+      setToAccountId("");
     } else if (nextType === "TRANSFER") {
-      setCategory(getMasterList("TRANSFER")[0] ?? TRANSFER_CATEGORIES[0]);
+      setCategory("");
       setPaymentMode("BANK_TRANSFER");
       setAccountId(primaryDebitId);
       setToAccountId(secondaryDebitId || primaryCardId || "");
     } else {
-      setCategory(getMasterList("EXPENSE")[0] ?? EXPENSE_CATEGORIES[0]);
+      setCategory("");
       const nextMode: PaymentMode =
         creditCards.length > 0
           ? "CREDIT_CARD"
@@ -213,32 +224,49 @@ export function TransactionFormModal({
 
   const handleCreateCategory = () => {
     const trimmed = newCategoryName.trim();
-    if (!trimmed) return;
+    if (!trimmed || isSavingCategory) return;
+    if (isOfflineNow()) {
+      setCategoryError("You are offline — reconnect to save a category.");
+      return;
+    }
     setCategoryError(null);
     startCategoryTransition(async () => {
       try {
         const res = await addCategoryAction({
           type: activeCategoryGroup,
           name: trimmed,
+          icon: newCategoryIcon,
         });
         setLocalAddedCategories((prev) => [...prev, res.category]);
         setCategory(res.category.name);
         setNewCategoryName("");
+        setNewCategoryIcon(getDefaultCategoryIconKey("", activeCategoryGroup));
         setAddingCategory(false);
       } catch (err) {
-        setCategoryError(
-          err instanceof Error ? err.message : "Could not add category."
-        );
+        setCategoryError(getActionErrorMessage(err, "Could not add category."));
       }
     });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPending) return;
     setError(null);
+
+    if (isOfflineNow()) {
+      setError(
+        "You appear to be offline. Reconnect to the internet and try again."
+      );
+      return;
+    }
 
     if (!date) {
       setError("Please select a date.");
+      return;
+    }
+
+    if (type !== "RENT" && !category.trim()) {
+      setError("Please select a category.");
       return;
     }
 
@@ -263,7 +291,7 @@ export function TransactionFormModal({
       payment_mode: paymentMode,
       account_id: accountId,
       account_name: "",
-      to_account_id: type === "TRANSFER" ? toAccountId : "",
+      to_account_id: type === "TRANSFER" || type === "RENT" ? toAccountId : "",
       to_account_name: "",
       tags,
       notes,
@@ -281,14 +309,11 @@ export function TransactionFormModal({
             category: payload.category,
             date: payload.date,
           };
-          setOptimisticSaved(summary);
           await addTransactionAction(payload);
           setSaved(summary);
         }
       } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Failed to save transaction"
-        );
+        setError(getActionErrorMessage(err, "Failed to save transaction."));
       }
     });
   };
@@ -307,9 +332,10 @@ export function TransactionFormModal({
           </div>
           <button
             type="button"
+            disabled={isPending}
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-xl p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="rounded-xl p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
           >
             <X className="h-4 w-4" />
           </button>
@@ -335,9 +361,10 @@ export function TransactionFormModal({
                 key={t}
                 type="button"
                 role="tab"
+                disabled={isPending}
                 aria-selected={selected}
                 onClick={() => {
-                  if (t !== type) {
+                  if (t !== type && !isPending) {
                     triggerSwitch(() => handleTypeChange(t));
                   }
                 }}
@@ -405,6 +432,11 @@ export function TransactionFormModal({
                   {addingCategory ? (
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-1.5">
+                        <CategoryIconPicker
+                          value={newCategoryIcon}
+                          onChange={setNewCategoryIcon}
+                          compact
+                        />
                         <Input
                           placeholder="New category name"
                           value={newCategoryName}
@@ -424,6 +456,7 @@ export function TransactionFormModal({
                         <Button
                           type="button"
                           size="icon"
+                          loading={isSavingCategory}
                           disabled={isSavingCategory || !newCategoryName.trim()}
                           onClick={handleCreateCategory}
                           title="Save category"
@@ -438,19 +471,38 @@ export function TransactionFormModal({
                       )}
                     </div>
                   ) : (
-                    <Select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                    >
-                      {category && !categoriesForType.includes(category) && (
-                        <option value={category}>{category}</option>
-                      )}
-                      {categoriesForType.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </Select>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-input bg-background/60 text-brand-400"
+                        title={category || "Category icon"}
+                      >
+                        <CategoryIcon
+                          categoryName={category}
+                          group={activeCategoryGroup}
+                          className="h-4 w-4"
+                        />
+                      </span>
+                      <Select
+                        value={category}
+                        onChange={(e) => {
+                          setCategory(e.target.value);
+                          if (error === "Please select a category.") {
+                            setError(null);
+                          }
+                        }}
+                        required
+                      >
+                        <option value="">Select category</option>
+                        {category && !categoriesForType.includes(category) && (
+                          <option value={category}>{category}</option>
+                        )}
+                        {categoriesForType.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
                   )}
                 </div>
               ) : (
@@ -666,6 +718,48 @@ export function TransactionFormModal({
               </div>
             )}
 
+            {type === "RENT" && (
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                  Transfer Base Rent To Account (Optional)
+                </label>
+                <Select
+                  value={toAccountId}
+                  onChange={(e) => setToAccountId(e.target.value)}
+                >
+                  <option value="">
+                    External / Landlord (don&apos;t credit my accounts)
+                  </option>
+                  {debitAccounts
+                    .filter((a) => a.id !== accountId)
+                    .map((a) => (
+                      <option
+                        key={a.id}
+                        value={a.id}
+                        data-bank-logo={a.logo_key || ""}
+                        data-bank-hint={`${a.bank_name} ${a.account_name}`}
+                        data-bank-kind="bank"
+                      >
+                        Credit {a.account_name}
+                        {a.last4 ? ` (••${a.last4})` : ""}
+                        {a.is_primary ? " · Primary" : ""}
+                      </option>
+                    ))}
+                </Select>
+                {toAccountId && (
+                  <p className="mt-1.5 text-[11px] text-emerald-600 dark:text-emerald-400">
+                    {formatCurrency(rentCalc.totalCost)} charged on card ·{" "}
+                    {formatCurrency(
+                      Number(baseRent) > 0
+                        ? Number(baseRent)
+                        : rentCalc.totalCost
+                    )}{" "}
+                    base rent added to selected account.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
@@ -685,17 +779,27 @@ export function TransactionFormModal({
               </div>
             </div>
 
-            {error && (
-              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                {error}
-              </p>
-            )}
+            <SaveStatusNotice
+              isPending={isPending}
+              label={
+                initialTx
+                  ? "Updating transaction..."
+                  : "Saving transaction to ledger..."
+              }
+              slowLabel="Slow internet detected — still saving safely. Please wait..."
+              error={error}
+            />
 
             <div className="mt-2 flex items-center justify-end gap-2.5 border-t border-border/70 pt-4">
-              <Button type="button" variant="outline" onClick={onClose}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isPending}
+                onClick={onClose}
+              >
                 Cancel
               </Button>
-              <Button type="submit" disabled={isPending}>
+              <Button type="submit" loading={isPending}>
                 {isPending
                   ? "Saving..."
                   : initialTx

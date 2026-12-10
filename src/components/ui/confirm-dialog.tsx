@@ -1,16 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, X } from "lucide-react";
+import { AlertTriangle, type LucideIcon, X } from "lucide-react";
 import { Button, Input } from "./primitives";
+import { cn } from "@/lib/utils";
 
 export function ConfirmDialog({
   open,
   title,
   description,
   confirmLabel = "Delete",
+  pendingLabel = "Deleting...",
   cancelLabel = "Cancel",
   requireKeyword,
+  tone = "destructive",
+  icon: Icon = AlertTriangle,
   isPending = false,
   error,
   onConfirm,
@@ -20,8 +24,11 @@ export function ConfirmDialog({
   title: string;
   description: string;
   confirmLabel?: string;
+  pendingLabel?: string;
   cancelLabel?: string;
   requireKeyword?: string;
+  tone?: "destructive" | "brand";
+  icon?: LucideIcon;
   isPending?: boolean;
   error?: string | null;
   onConfirm: () => void | Promise<void>;
@@ -61,8 +68,15 @@ export function ConfirmDialog({
       <div className="sheet relative z-10 w-full max-w-md rounded-t-[28px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-[28px] sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-500">
-              <AlertTriangle className="h-5 w-5" />
+            <div
+              className={cn(
+                "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl",
+                tone === "brand"
+                  ? "bg-brand-500/15 text-brand-500 dark:text-brand-400"
+                  : "bg-rose-500/15 text-rose-500"
+              )}
+            >
+              <Icon className="h-5 w-5" />
             </div>
             <div>
               <h3
@@ -126,12 +140,13 @@ export function ConfirmDialog({
           </Button>
           <Button
             type="button"
-            variant="destructive"
+            variant={tone === "brand" ? "default" : "destructive"}
             size="sm"
+            loading={isPending}
             disabled={isPending || !keywordMatched}
             onClick={() => void onConfirm()}
           >
-            {isPending ? "Deleting..." : confirmLabel}
+            {isPending ? pendingLabel : confirmLabel}
           </Button>
         </div>
       </div>

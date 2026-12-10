@@ -175,6 +175,7 @@ export function buildBalanceEffectPromises(
   tx: {
     type: TransactionType;
     amount: number;
+    baseRentAmount?: number;
     paymentMode: PaymentMode;
     accountId: string;
     toAccountId?: string;
@@ -208,28 +209,52 @@ export function buildBalanceEffectPromises(
     return ops;
   }
 
-  if (!tx.accountId) return ops;
-
-  if (tx.paymentMode === "CREDIT_CARD") {
-    if (lookup.cards.has(tx.accountId)) {
-      const deltaUsed = tx.type === "INCOME" ? -amt : amt;
-      ops.push(buildCardDeltaUpdate(userEmail, tx.accountId, deltaUsed, now));
+  if (tx.accountId) {
+    if (tx.paymentMode === "CREDIT_CARD") {
+      if (lookup.cards.has(tx.accountId)) {
+        const deltaUsed = tx.type === "INCOME" ? -amt : amt;
+        ops.push(buildCardDeltaUpdate(userEmail, tx.accountId, deltaUsed, now));
+      }
+    } else if (lookup.accounts.has(tx.accountId)) {
+      const isInflow = tx.type === "INCOME";
+      ops.push(
+        buildDebitDeltaUpdate(
+          userEmail,
+          tx.accountId,
+          isInflow ? amt : -amt,
+          isInflow ? amt : 0,
+          isInflow ? 0 : amt,
+          now
+        )
+      );
     }
-    return ops;
   }
 
-  if (lookup.accounts.has(tx.accountId)) {
-    const isInflow = tx.type === "INCOME";
-    ops.push(
-      buildDebitDeltaUpdate(
-        userEmail,
-        tx.accountId,
-        isInflow ? amt : -amt,
-        isInflow ? amt : 0,
-        isInflow ? 0 : amt,
-        now
-      )
-    );
+  // CC Rent can optionally transfer its base rent into a tracked bank/wallet account
+  if (tx.type === "RENT" && tx.toAccountId) {
+    const creditBase =
+      tx.baseRentAmount && tx.baseRentAmount > 0
+        ? clampNonNegative(tx.baseRentAmount)
+        : clampNonNegative(tx.amount);
+    const creditAmt = creditBase * direction;
+    if (creditAmt !== 0) {
+      if (lookup.accounts.has(tx.toAccountId)) {
+        ops.push(
+          buildDebitDeltaUpdate(
+            userEmail,
+            tx.toAccountId,
+            creditAmt,
+            creditAmt,
+            0,
+            now
+          )
+        );
+      } else if (lookup.cards.has(tx.toAccountId)) {
+        ops.push(
+          buildCardDeltaUpdate(userEmail, tx.toAccountId, -creditAmt, now)
+        );
+      }
+    }
   }
   return ops;
 }

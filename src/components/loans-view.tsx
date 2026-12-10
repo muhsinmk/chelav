@@ -27,6 +27,11 @@ import {
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
 import { ConfirmDialog } from "./ui/confirm-dialog";
+import {
+  getActionErrorMessage,
+  isOfflineNow,
+  SaveStatusNotice,
+} from "./ui/save-status";
 
 export function LoansView({
   loans,
@@ -115,6 +120,13 @@ export function LoansView({
       );
       return;
     }
+    if (isPending) return;
+    if (isOfflineNow()) {
+      setFormError(
+        "You appear to be offline. Reconnect to the internet and try again."
+      );
+      return;
+    }
     setFormError(null);
     const payload = {
       loan_name: loanName,
@@ -139,9 +151,7 @@ export function LoansView({
         }
         resetForm();
       } catch (err) {
-        setFormError(
-          err instanceof Error ? err.message : "Failed to save loan."
-        );
+        setFormError(getActionErrorMessage(err, "Failed to save loan."));
       }
     });
   };
@@ -418,20 +428,27 @@ export function LoansView({
                 )}
               </div>
 
-              {formError && (
-                <p
-                  role="alert"
-                  className="sm:col-span-2 lg:col-span-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-500 dark:text-rose-400"
-                >
-                  {formError}
-                </p>
-              )}
+              <SaveStatusNotice
+                className="sm:col-span-2 lg:col-span-4"
+                isPending={isPending}
+                label={editingId ? "Updating loan..." : "Saving loan..."}
+                error={formError}
+              />
 
               <div className="sm:col-span-2 lg:col-span-4 flex items-end justify-end gap-2">
-                <Button type="button" variant="outline" onClick={resetForm}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isPending}
+                  onClick={resetForm}
+                >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={isPending || paidExceedsTenure}>
+                <Button
+                  type="submit"
+                  loading={isPending}
+                  disabled={paidExceedsTenure}
+                >
                   {isPending
                     ? "Saving..."
                     : editingId

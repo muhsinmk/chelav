@@ -26,6 +26,11 @@ import {
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
 import { ConfirmDialog } from "./ui/confirm-dialog";
+import {
+  getActionErrorMessage,
+  isOfflineNow,
+  SaveStatusNotice,
+} from "./ui/save-status";
 
 export function DebtsView({
   debts,
@@ -41,6 +46,7 @@ export function DebtsView({
   const primaryDebitId = getPrimaryDebitAccount(debitAccounts)?.id || "";
   const [settleAccountId, setSettleAccountId] = useState(primaryDebitId);
   const [pendingDelete, setPendingDelete] = useState<DebtRecord | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const [person, setPerson] = useState("");
@@ -68,6 +74,7 @@ export function DebtsView({
     setSettledAmount("0");
     setDueDate("");
     setNotes("");
+    setFormError(null);
   };
 
   const startEdit = (debt: DebtRecord) => {
@@ -78,11 +85,20 @@ export function DebtsView({
     setSettledAmount(String(debt.settled_amount));
     setDueDate(debt.due_date);
     setNotes(debt.notes);
+    setFormError(null);
     setShowForm(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPending) return;
+    if (isOfflineNow()) {
+      setFormError(
+        "You appear to be offline. Reconnect to the internet and try again."
+      );
+      return;
+    }
+    setFormError(null);
     const payload = {
       person_name: person,
       direction,
@@ -93,12 +109,16 @@ export function DebtsView({
     };
 
     startTransition(async () => {
-      if (editingId) {
-        await updateDebtAction(editingId, payload);
-      } else {
-        await addDebtAction(payload);
+      try {
+        if (editingId) {
+          await updateDebtAction(editingId, payload);
+        } else {
+          await addDebtAction(payload);
+        }
+        resetForm();
+      } catch (err) {
+        setFormError(getActionErrorMessage(err, "Failed to save debt record."));
       }
-      resetForm();
     });
   };
 
@@ -189,11 +209,26 @@ export function DebtsView({
                   onChange={(e) => setNotes(e.target.value)}
                 />
               </div>
+              <SaveStatusNotice
+                className="sm:col-span-2 lg:col-span-5"
+                isPending={isPending}
+                label={
+                  editingId
+                    ? "Updating debt record..."
+                    : "Saving debt record..."
+                }
+                error={formError}
+              />
               <div className="sm:col-span-2 lg:col-span-5 flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={resetForm}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isPending}
+                  onClick={resetForm}
+                >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={isPending}>
+                <Button type="submit" loading={isPending}>
                   {isPending
                     ? "Saving..."
                     : editingId

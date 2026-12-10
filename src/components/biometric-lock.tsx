@@ -9,13 +9,14 @@ import {
   useSyncExternalStore,
 } from "react";
 import { signOut, useSession } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   startAuthentication,
   startRegistration,
 } from "@simplewebauthn/browser";
 import {
   AlertTriangle,
+  CheckCircle2,
   Eye,
   EyeOff,
   Fingerprint,
@@ -34,6 +35,11 @@ import { cn, formatDate } from "@/lib/utils";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import { LogoMark } from "./ui/logo";
 import { Badge, Button, Input, Skeleton } from "./ui/primitives";
+import {
+  getActionErrorMessage,
+  isOfflineNow,
+  SaveStatusNotice,
+} from "./ui/save-status";
 
 export type IdleTimeoutMinutes = 0 | 1 | 5 | 15;
 
@@ -71,11 +77,18 @@ interface BiometricSecurityContextValue {
   credentialsCount: number;
   userEmail: string;
   status: BiometricStatusResponse | null;
+  securityStatusLoaded: boolean;
+  securityPromptOpen: boolean;
   openSecurityModal: () => void;
   lockNow: () => void;
   updateSecurityStatus: (next: BiometricStatusResponse) => void;
   refreshSecurityStatus: () => void;
   setPromptActive: (active: boolean) => void;
+  requestActionVerification: (opts: {
+    title: string;
+    subtitle: string;
+    onSuccess: () => void;
+  }) => void;
 }
 
 const BiometricSecurityContext = createContext<BiometricSecurityContextValue>({
@@ -87,11 +100,14 @@ const BiometricSecurityContext = createContext<BiometricSecurityContextValue>({
   credentialsCount: 0,
   userEmail: "",
   status: null,
+  securityStatusLoaded: false,
+  securityPromptOpen: false,
   openSecurityModal: () => {},
   lockNow: () => {},
   updateSecurityStatus: () => {},
   refreshSecurityStatus: () => {},
   setPromptActive: () => {},
+  requestActionVerification: ({ onSuccess }) => onSuccess(),
 });
 
 export function useBiometricSecurity() {
@@ -115,6 +131,38 @@ function sessionUnlockKey(email: string) {
 
 function lastActiveKey(email: string) {
   return `chelav_biometric_last_active:${email.trim().toLowerCase()}`;
+}
+
+function onboardingSessionKey(email: string) {
+  return `chelav_security_onboarding_session:${email.trim().toLowerCase()}`;
+}
+
+function onboardingDismissKey(email: string) {
+  return `chelav_security_onboarding_dismissed:${email.trim().toLowerCase()}`;
+}
+
+function readOnboardingDismissed(email: string): boolean {
+  if (typeof window === "undefined" || !email) return false;
+  try {
+    return (
+      window.sessionStorage.getItem(onboardingSessionKey(email)) === "1" ||
+      window.localStorage.getItem(onboardingDismissKey(email)) === "1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function writeOnboardingDismissed(email: string, permanent: boolean) {
+  if (typeof window === "undefined" || !email) return;
+  try {
+    window.sessionStorage.setItem(onboardingSessionKey(email), "1");
+    if (permanent) {
+      window.localStorage.setItem(onboardingDismissKey(email), "1");
+    }
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 function readHint(email: string): BiometricHint | null {
@@ -207,12 +255,58 @@ function extractFriendlyWebAuthnError(err: unknown, fallback: string): string {
 
 const emptySubscribe = () => () => {};
 
+async function authenticateBiometricsRequest(): Promise<{
+  unlockExpiresAt: number | null;
+}> {
+  const optRes = await fetch("/api/webauthn/auth/options", {
+    method: "POST",
+  });
+  const optJson = await optRes.json();
+  if (!optRes.ok) {
+    throw new Error(
+      optJson?.error || "Could not start biometric verification."
+    );
+  }
+
+  const assertion = await startAuthentication({ optionsJSON: optJson });
+
+  const verifyRes = await fetch("/api/webauthn/auth/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ response: assertion }),
+  });
+  const verifyJson = await verifyRes.json();
+  if (!verifyRes.ok || !verifyJson?.ok) {
+    throw new Error(verifyJson?.error || "Biometric verification failed.");
+  }
+  return { unlockExpiresAt: verifyJson.unlockExpiresAt ?? null };
+}
+
+async function verifyPasswordRequest(
+  password: string,
+  signal?: AbortSignal
+): Promise<{ ok: boolean; unlockExpiresAt: number | null; error?: string }> {
+  const res = await fetch("/api/webauthn/password/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+    signal,
+  });
+  const json = await res.json();
+  return {
+    ok: Boolean(res.ok && json?.ok),
+    unlockExpiresAt: json?.unlockExpiresAt ?? null,
+    error: json?.error,
+  };
+}
+
 export function BiometricLockGuard({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const { data: session } = useSession();
+  const pathname = usePathname();
   const userEmail = session?.user?.email?.trim().toLowerCase() ?? "";
 
   const mounted = useSyncExternalStore(
@@ -230,7 +324,13 @@ export function BiometricLockGuard({
   const [status, setStatus] = useState<BiometricStatusResponse | null>(null);
   const [locked, setLocked] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [pendingVerify, setPendingVerify] = useState<{
+    title: string;
+    subtitle: string;
+  } | null>(null);
   const [unlocking, setUnlocking] = useState(false);
+  const [autoCheckingPassword, setAutoCheckingPassword] = useState(false);
   const [unlockPassword, setUnlockPassword] = useState("");
   const [showUnlockPassword, setShowUnlockPassword] = useState(false);
   const [unlockError, setUnlockError] = useState<string | null>(null);
@@ -239,7 +339,13 @@ export function BiometricLockGuard({
   const hiddenAtRef = useRef<number | null>(null);
   const lastActiveRef = useRef<number>(0);
   const promptActiveRef = useRef<boolean>(false);
+  const unlockingRef = useRef<boolean>(false);
+  const autoPromptAttemptedRef = useRef<boolean>(false);
+  const autoCheckSeqRef = useRef<number>(0);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
   const appWrapperRef = useRef<HTMLDivElement>(null);
+  const verifyCallbackRef = useRef<(() => void) | null>(null);
+  const onboardingShownRef = useRef<boolean>(false);
 
   const localHint = mounted && userEmail ? readHint(userEmail) : null;
   const sessionHasUnlock =
@@ -271,6 +377,18 @@ export function BiometricLockGuard({
   );
 
   const isLocked = canUnlockAny ? locked || hintSuggestsLock : false;
+  const activeAuthPrompt = isLocked || pendingVerify !== null;
+  const isActionVerify = !isLocked && pendingVerify !== null;
+
+  const cancelActionVerification = () => {
+    autoCheckSeqRef.current += 1;
+    autoPromptAttemptedRef.current = false;
+    verifyCallbackRef.current = null;
+    setPendingVerify(null);
+    setUnlockPassword("");
+    setUnlockError(null);
+    setAutoCheckingPassword(false);
+  };
 
   const lockNow = (notifyServer = true) => {
     if (!userEmail) return;
@@ -538,12 +656,17 @@ export function BiometricLockGuard({
   ]);
 
   const markSessionUnlocked = (unlockExpiresAt: number | null) => {
+    autoCheckSeqRef.current += 1;
+    autoPromptAttemptedRef.current = false;
     const now = Date.now();
     lastActiveRef.current = now;
     writeLastActive(userEmail, now);
     writeSessionUnlocked(userEmail, true);
     setUnlockPassword("");
+    setUnlockError(null);
+    setAutoCheckingPassword(false);
     setLocked(false);
+    setPendingVerify(null);
     setStatus((prev) =>
       prev
         ? {
@@ -553,89 +676,237 @@ export function BiometricLockGuard({
           }
         : prev
     );
+    const onVerified = verifyCallbackRef.current;
+    verifyCallbackRef.current = null;
+    onVerified?.();
   };
 
   const handlePasswordUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (unlocking || !unlockPassword) return;
+    autoCheckSeqRef.current += 1;
+    setAutoCheckingPassword(false);
+    unlockingRef.current = true;
     setUnlocking(true);
     setUnlockError(null);
     try {
-      const res = await fetch("/api/webauthn/password/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: unlockPassword }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json?.ok) {
-        throw new Error(json?.error || "Incorrect password or PIN.");
+      const result = await verifyPasswordRequest(unlockPassword);
+      if (!result.ok) {
+        throw new Error(result.error || "Incorrect password or PIN.");
       }
-      markSessionUnlocked(json.unlockExpiresAt ?? null);
+      markSessionUnlocked(result.unlockExpiresAt);
     } catch (err) {
       setUnlockError(
         err instanceof Error ? err.message : "Password verification failed."
       );
     } finally {
       promptActiveRef.current = false;
+      unlockingRef.current = false;
       setUnlocking(false);
     }
   };
 
-  const handleUnlock = async () => {
-    if (unlocking) return;
+  const runBiometricUnlock = async ({
+    isAuto = false,
+  }: { isAuto?: boolean } = {}) => {
+    if (unlockingRef.current || promptActiveRef.current) return;
+    unlockingRef.current = true;
     setUnlocking(true);
-    setUnlockError(null);
+    if (!isAuto) setUnlockError(null);
     promptActiveRef.current = true;
     try {
-      const optRes = await fetch("/api/webauthn/auth/options", {
-        method: "POST",
-      });
-      const optJson = await optRes.json();
-      if (!optRes.ok) {
-        throw new Error(
-          optJson?.error || "Could not start biometric verification."
+      const { unlockExpiresAt } = await authenticateBiometricsRequest();
+      markSessionUnlocked(unlockExpiresAt);
+    } catch (err) {
+      // When an automatic prompt is canceled or blocked before user gesture (e.g. iOS Safari),
+      // stay silent so the user isn't shown a false error and can tap Unlock or type password cleanly.
+      const isSilentAutoDismiss =
+        isAuto &&
+        err instanceof Error &&
+        (err.name === "NotAllowedError" ||
+          err.name === "AbortError" ||
+          err.name === "SecurityError");
+      if (!isSilentAutoDismiss) {
+        setUnlockError(
+          extractFriendlyWebAuthnError(
+            err,
+            "Biometric verification failed. Please try again."
+          )
         );
       }
-
-      const assertion = await startAuthentication({ optionsJSON: optJson });
-
-      const verifyRes = await fetch("/api/webauthn/auth/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ response: assertion }),
-      });
-      const verifyJson = await verifyRes.json();
-      if (!verifyRes.ok || !verifyJson?.ok) {
-        throw new Error(verifyJson?.error || "Biometric verification failed.");
-      }
-
-      const now = Date.now();
-      lastActiveRef.current = now;
-      writeLastActive(userEmail, now);
-      writeSessionUnlocked(userEmail, true);
-      setUnlockPassword("");
-      setLocked(false);
-      setStatus((prev) =>
-        prev
-          ? {
-              ...prev,
-              unlocked: true,
-              unlockExpiresAt: verifyJson.unlockExpiresAt ?? null,
-            }
-          : prev
-      );
-    } catch (err) {
-      setUnlockError(
-        extractFriendlyWebAuthnError(
-          err,
-          "Biometric verification failed. Please try again."
-        )
-      );
     } finally {
       promptActiveRef.current = false;
+      unlockingRef.current = false;
       setUnlocking(false);
     }
   };
+
+  // Automatically trigger biometric verification or focus password input when locked or verifying an action
+  useEffect(() => {
+    if (!activeAuthPrompt) {
+      autoPromptAttemptedRef.current = false;
+      return;
+    }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const triggerWhenVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (cancelled || document.visibilityState !== "visible") return;
+        if (
+          canBiometricUnlock &&
+          status !== null &&
+          webAuthnSupported === true &&
+          !autoPromptAttemptedRef.current &&
+          !unlockingRef.current &&
+          !promptActiveRef.current
+        ) {
+          autoPromptAttemptedRef.current = true;
+          unlockingRef.current = true;
+          setUnlocking(true);
+          promptActiveRef.current = true;
+          try {
+            const { unlockExpiresAt } = await authenticateBiometricsRequest();
+            if (cancelled) return;
+            autoCheckSeqRef.current += 1;
+            const now = Date.now();
+            lastActiveRef.current = now;
+            writeLastActive(userEmail, now);
+            writeSessionUnlocked(userEmail, true);
+            setUnlockPassword("");
+            setUnlockError(null);
+            setAutoCheckingPassword(false);
+            setLocked(false);
+            setPendingVerify(null);
+            setStatus((prev) =>
+              prev ? { ...prev, unlocked: true, unlockExpiresAt } : prev
+            );
+            const onVerified = verifyCallbackRef.current;
+            verifyCallbackRef.current = null;
+            onVerified?.();
+          } catch (err) {
+            if (cancelled) return;
+            const isSilentAutoDismiss =
+              err instanceof Error &&
+              (err.name === "NotAllowedError" ||
+                err.name === "AbortError" ||
+                err.name === "SecurityError");
+            if (!isSilentAutoDismiss) {
+              setUnlockError(
+                extractFriendlyWebAuthnError(
+                  err,
+                  "Biometric verification failed. Please try again."
+                )
+              );
+            }
+          } finally {
+            promptActiveRef.current = false;
+            unlockingRef.current = false;
+            if (!cancelled) setUnlocking(false);
+          }
+        } else if (passwordActive && !canBiometricUnlock) {
+          passwordInputRef.current?.focus({ preventScroll: true });
+        }
+      }, 140);
+    };
+
+    triggerWhenVisible();
+    document.addEventListener("visibilitychange", triggerWhenVisible);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", triggerWhenVisible);
+    };
+  }, [
+    activeAuthPrompt,
+    canBiometricUnlock,
+    passwordActive,
+    status,
+    webAuthnSupported,
+    userEmail,
+  ]);
+
+  // Silent auto-verify app password as user finishes typing (zero extra Unlock tap needed)
+  useEffect(() => {
+    if (!activeAuthPrompt || !passwordActive || unlockPassword.length < 4) {
+      return;
+    }
+    const controller = new AbortController();
+    const seq = (autoCheckSeqRef.current += 1);
+    const timer = setTimeout(async () => {
+      if (unlockingRef.current || seq !== autoCheckSeqRef.current) return;
+      setAutoCheckingPassword(true);
+      try {
+        const result = await verifyPasswordRequest(
+          unlockPassword,
+          controller.signal
+        );
+        if (!result.ok || seq !== autoCheckSeqRef.current) return;
+        autoCheckSeqRef.current += 1;
+        autoPromptAttemptedRef.current = false;
+        const now = Date.now();
+        lastActiveRef.current = now;
+        writeLastActive(userEmail, now);
+        writeSessionUnlocked(userEmail, true);
+        setUnlockPassword("");
+        setUnlockError(null);
+        setLocked(false);
+        setPendingVerify(null);
+        setStatus((prev) =>
+          prev
+            ? {
+                ...prev,
+                unlocked: true,
+                unlockExpiresAt: result.unlockExpiresAt,
+              }
+            : prev
+        );
+        const onVerified = verifyCallbackRef.current;
+        verifyCallbackRef.current = null;
+        onVerified?.();
+      } catch {
+        // Ignore aborts and transient checks while user continues typing
+      } finally {
+        if (seq === autoCheckSeqRef.current) {
+          setAutoCheckingPassword(false);
+        }
+      }
+    }, 520);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeAuthPrompt, passwordActive, unlockPassword, userEmail]);
+
+  // Prompt first-time / unprotected users upon login to configure an App Password or Biometrics
+  const needsOnboardingPrompt = Boolean(
+    mounted &&
+    userEmail &&
+    status &&
+    !status.enabled &&
+    !status.hasPassword &&
+    status.credentials.length === 0 &&
+    !isLocked &&
+    !modalOpen &&
+    pendingVerify === null &&
+    pathname !== "/settings" &&
+    !readOnboardingDismissed(userEmail)
+  );
+
+  useEffect(() => {
+    if (!needsOnboardingPrompt || onboardingShownRef.current) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      onboardingShownRef.current = true;
+      setOnboardingOpen(true);
+    }, 240);
+    return () => clearTimeout(timer);
+  }, [needsOnboardingPrompt]);
 
   const handleStatusUpdated = (next: BiometricStatusResponse) => {
     setStatus(next);
@@ -658,7 +929,7 @@ export function BiometricLockGuard({
   return (
     <BiometricSecurityContext.Provider
       value={{
-        enabled: Boolean(status?.enabled),
+        enabled: canUnlockAny,
         biometricEnabled: Boolean(
           status?.biometricEnabled && (status?.credentials.length ?? 0) > 0
         ),
@@ -670,15 +941,39 @@ export function BiometricLockGuard({
         credentialsCount: status?.credentials.length ?? 0,
         userEmail,
         status,
+        securityStatusLoaded: status !== null,
+        securityPromptOpen: Boolean(
+          activeAuthPrompt ||
+          modalOpen ||
+          onboardingOpen ||
+          needsOnboardingPrompt
+        ),
         openSecurityModal: () => setModalOpen(true),
         lockNow: () => {
           setModalOpen(false);
+          cancelActionVerification();
           lockNow(true);
         },
         updateSecurityStatus: handleStatusUpdated,
         refreshSecurityStatus: () => setRefreshTick((n) => n + 1),
         setPromptActive: (active) => {
           promptActiveRef.current = active;
+        },
+        requestActionVerification: (opts) => {
+          if (!canUnlockAny) {
+            opts.onSuccess();
+            return;
+          }
+          autoCheckSeqRef.current += 1;
+          autoPromptAttemptedRef.current = false;
+          verifyCallbackRef.current = opts.onSuccess;
+          setUnlockPassword("");
+          setUnlockError(null);
+          setAutoCheckingPassword(false);
+          setPendingVerify({
+            title: opts.title,
+            subtitle: opts.subtitle,
+          });
         },
       }}
     >
@@ -693,18 +988,43 @@ export function BiometricLockGuard({
         {children}
       </div>
 
-      {isLocked && (
+      {activeAuthPrompt && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="biometric-lock-title"
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-background/85 p-4 backdrop-blur-2xl"
+          className={cn(
+            "fixed inset-0 flex min-h-[100dvh] items-center justify-center overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]",
+            isActionVerify
+              ? "z-[95] bg-black/65 backdrop-blur-md"
+              : "z-[100] bg-background/90 backdrop-blur-2xl"
+          )}
         >
-          <div className="sheet relative w-full max-w-sm overflow-hidden rounded-[30px] p-6 text-center shadow-2xl sm:p-7">
+          {isActionVerify && (
+            <div
+              className="fixed inset-0"
+              onClick={() => {
+                if (!unlocking) cancelActionVerification();
+              }}
+            />
+          )}
+          <div className="sheet nav-view-enter relative my-auto w-full max-w-sm overflow-hidden rounded-[30px] p-6 text-center shadow-2xl sm:p-7">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
             />
+
+            {isActionVerify && (
+              <button
+                type="button"
+                disabled={unlocking}
+                onClick={cancelActionVerification}
+                aria-label="Cancel verification"
+                className="absolute right-4 top-4 rounded-full p-2 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
 
             <div className="relative mx-auto flex w-fit items-center justify-center">
               <span
@@ -720,20 +1040,22 @@ export function BiometricLockGuard({
             <div className="mt-4 space-y-1.5">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-secondary/70 px-3 py-0.5 text-[11px] font-medium text-muted-foreground">
                 <Lock className="h-3 w-3 text-brand-400" />
-                <span>App Locked</span>
+                <span>{isActionVerify ? "Security Check" : "App Locked"}</span>
               </div>
               <h2
                 id="biometric-lock-title"
                 className="text-xl font-bold tracking-tight text-foreground"
               >
-                Unlock Chelav
+                {isActionVerify ? pendingVerify.title : "Unlock Chelav"}
               </h2>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {canBiometricUnlock && passwordActive
-                  ? "Use biometrics or enter your app password to continue."
-                  : canBiometricUnlock
-                    ? "Verify your biometrics to continue."
-                    : "Enter your app password to continue."}
+                {isActionVerify
+                  ? pendingVerify.subtitle
+                  : canBiometricUnlock && passwordActive
+                    ? "Use biometrics or enter your app password to continue."
+                    : canBiometricUnlock
+                      ? "Verify your biometrics to continue."
+                      : "Enter your app password to continue."}
               </p>
             </div>
 
@@ -747,13 +1069,17 @@ export function BiometricLockGuard({
               {canBiometricUnlock && (
                 <button
                   type="button"
-                  onClick={handleUnlock}
+                  onClick={() => void runBiometricUnlock({ isAuto: false })}
                   disabled={unlocking}
                   className="btn-red flex h-11 w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-all duration-150 hover:opacity-95 active:scale-[0.985] disabled:opacity-60"
                 >
                   <Fingerprint className="h-4 w-4" />
                   <span>
-                    {unlocking ? "Verifying..." : "Unlock with Biometrics"}
+                    {unlocking
+                      ? "Verifying..."
+                      : isActionVerify
+                        ? "Verify with Biometrics"
+                        : "Unlock with Biometrics"}
                   </span>
                 </button>
               )}
@@ -768,10 +1094,20 @@ export function BiometricLockGuard({
                     </div>
                   )}
                   <div className="relative">
+                    {autoCheckingPassword && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-3.5 top-1/2 h-2 w-2 -translate-y-1/2 animate-ping rounded-full bg-brand-400"
+                      />
+                    )}
                     <Input
+                      ref={passwordInputRef}
                       type={showUnlockPassword ? "text" : "password"}
                       value={unlockPassword}
-                      onChange={(e) => setUnlockPassword(e.target.value)}
+                      onChange={(e) => {
+                        setUnlockPassword(e.target.value);
+                        if (unlockError) setUnlockError(null);
+                      }}
                       placeholder="Enter app password"
                       autoComplete="current-password"
                       disabled={unlocking}
@@ -803,22 +1139,39 @@ export function BiometricLockGuard({
                     )}
                   >
                     <KeyRound className="h-4 w-4" />
-                    <span>{unlocking ? "Unlocking..." : "Unlock"}</span>
+                    <span>
+                      {unlocking
+                        ? "Verifying..."
+                        : isActionVerify
+                          ? "Verify & Show"
+                          : "Unlock"}
+                    </span>
                   </button>
                 </form>
               )}
 
-              <button
-                type="button"
-                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-                onClick={() => {
-                  writeSessionUnlocked(userEmail, false);
-                  void signOut({ callbackUrl: "/login" });
-                }}
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Sign out</span>
-              </button>
+              {isActionVerify ? (
+                <button
+                  type="button"
+                  disabled={unlocking}
+                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:opacity-40"
+                  onClick={cancelActionVerification}
+                >
+                  <span>Keep Hidden</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+                  onClick={() => {
+                    writeSessionUnlocked(userEmail, false);
+                    void signOut({ callbackUrl: "/login" });
+                  }}
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Sign out</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -826,6 +1179,15 @@ export function BiometricLockGuard({
 
       {modalOpen && (
         <BiometricSecurityModal onClose={() => setModalOpen(false)} />
+      )}
+
+      {onboardingOpen && !isLocked && (
+        <SecuritySetupOnboardingModal
+          onDismiss={(permanent) => {
+            writeOnboardingDismissed(userEmail, permanent);
+            setOnboardingOpen(false);
+          }}
+        />
       )}
     </BiometricSecurityContext.Provider>
   );
@@ -1628,6 +1990,331 @@ function BiometricSecurityModal({ onClose }: { onClose: () => void }) {
         <div className="mt-4">
           <SecuritySettingsPanel />
         </div>
+      </div>
+    </div>
+  );
+}
+
+function SecuritySetupOnboardingModal({
+  onDismiss,
+}: {
+  onDismiss: (permanent: boolean) => void;
+}) {
+  const {
+    userEmail,
+    status,
+    webAuthnSupported,
+    platformAvailable,
+    updateSecurityStatus,
+    refreshSecurityStatus,
+    setPromptActive,
+  } = useBiometricSecurity();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [setupDoneMessage, setSetupDoneMessage] = useState<string | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  const credentials = status?.credentials ?? [];
+
+  const handleRegisterBiometric = async () => {
+    if (busy || webAuthnSupported !== true) return;
+    if (isOfflineNow()) {
+      setError("You appear to be offline. Connect and try again.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setPromptActive(true);
+    try {
+      const optRes = await fetch("/api/webauthn/register/options", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          allowCrossPlatform: platformAvailable !== true,
+        }),
+      });
+      const optJson = await optRes.json();
+      if (!optRes.ok) {
+        throw new Error(
+          optJson?.error || "Could not start biometric registration."
+        );
+      }
+
+      const attestation = await startRegistration({ optionsJSON: optJson });
+
+      const verifyRes = await fetch("/api/webauthn/register/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          response: attestation,
+          enableLock: true,
+        }),
+      });
+      const verifyJson = await verifyRes.json();
+      if (!verifyRes.ok || !verifyJson?.ok) {
+        throw new Error(
+          verifyJson?.error || "Failed to verify biometric device."
+        );
+      }
+
+      updateSecurityStatus({
+        enabled: true,
+        biometricEnabled: true,
+        passwordEnabled: Boolean(verifyJson.passwordEnabled),
+        hasPassword: Boolean(verifyJson.hasPassword),
+        idleTimeoutMinutes: verifyJson.idleTimeoutMinutes ?? 0,
+        unlocked: true,
+        unlockExpiresAt: null,
+        credentials: [verifyJson.credential, ...credentials],
+      });
+      refreshSecurityStatus();
+      setSetupDoneMessage(
+        "Biometric lock enabled! Chelav will lock automatically when you lock your device and prompt before revealing hidden balances."
+      );
+    } catch (err) {
+      setError(
+        extractFriendlyWebAuthnError(
+          err,
+          "Could not register biometrics on this device."
+        )
+      );
+    } finally {
+      setPromptActive(false);
+      setBusy(false);
+    }
+  };
+
+  const handleSavePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (newPassword.length < 4) {
+      setError("App password / PIN must be at least 4 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    if (isOfflineNow()) {
+      setError("You appear to be offline. Connect and try again.");
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/webauthn/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          appPassword: newPassword,
+          passwordEnabled: true,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Failed to save app password.");
+      }
+      updateSecurityStatus({
+        enabled: Boolean(json.enabled),
+        biometricEnabled: Boolean(json.biometricEnabled),
+        passwordEnabled: Boolean(json.passwordEnabled),
+        hasPassword: Boolean(json.hasPassword),
+        idleTimeoutMinutes: json.idleTimeoutMinutes ?? 0,
+        unlocked: true,
+        unlockExpiresAt: null,
+        credentials,
+      });
+      refreshSecurityStatus();
+      setSetupDoneMessage(
+        "App password enabled! Chelav and your hidden balances are now protected."
+      );
+    } catch (err) {
+      setError(getActionErrorMessage(err, "Failed to save app password."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="security-onboarding-title"
+      className="fixed inset-0 z-[90] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+    >
+      <div
+        className="fixed inset-0"
+        onClick={() => {
+          if (!busy) onDismiss(false);
+        }}
+      />
+      <div className="sheet nav-view-enter relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-[28px] sm:p-6">
+        <div className="flex items-start justify-between gap-3 border-b border-border/70 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-500/15 text-brand-400">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <h2
+                id="security-onboarding-title"
+                className="text-base font-bold tracking-tight"
+              >
+                Protect Your Chelav App
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Add biometrics or an app password for {userEmail}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onDismiss(false)}
+            aria-label="Skip security setup"
+            className="rounded-full p-2 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {setupDoneMessage ? (
+          <div className="mt-5 space-y-4 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500">
+              <CheckCircle2 className="h-6 w-6" />
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {setupDoneMessage}
+            </p>
+            <Button
+              type="button"
+              className="w-full"
+              onClick={() => onDismiss(true)}
+            >
+              Continue to Chelav
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-4">
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Lock the app when idle or when your phone locks, and require
+              verification before revealing hidden balances.
+            </p>
+
+            {webAuthnSupported === true && (
+              <div className="rounded-2xl border border-brand-500/25 bg-brand-500/5 p-3.5 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <Fingerprint className="h-4 w-4 text-brand-400" />
+                  <span>Biometric Lock (Recommended)</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Use Fingerprint, Face ID, or device passkey for instant
+                  unlock.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="w-full"
+                  loading={busy}
+                  onClick={() => void handleRegisterBiometric()}
+                >
+                  <Fingerprint className="h-4 w-4" />
+                  <span>Set Up Fingerprint / Face ID</span>
+                </Button>
+              </div>
+            )}
+
+            <form
+              onSubmit={handleSavePassword}
+              className="space-y-3 rounded-2xl border border-border/70 bg-secondary/20 p-3.5"
+            >
+              <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                <KeyRound className="h-4 w-4 text-brand-400" />
+                <span>
+                  {webAuthnSupported === true
+                    ? "Or Set an App Password / PIN"
+                    : "Set an App Password / PIN"}
+                </span>
+              </div>
+              <div className="relative">
+                <Input
+                  type={showPassword ? "text" : "password"}
+                  value={newPassword}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="Password or PIN (min 4 characters)"
+                  autoComplete="new-password"
+                  disabled={busy}
+                  className="pr-10 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+              <Input
+                type={showPassword ? "text" : "password"}
+                value={confirmPassword}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="Confirm password or PIN"
+                autoComplete="new-password"
+                disabled={busy}
+                className="text-xs"
+              />
+
+              <SaveStatusNotice
+                isPending={busy}
+                label="Saving security settings..."
+                error={error}
+              />
+
+              <Button
+                type="submit"
+                variant={webAuthnSupported === true ? "outline" : "default"}
+                size="sm"
+                className="w-full"
+                loading={busy}
+                disabled={!newPassword || !confirmPassword}
+              >
+                Save Password &amp; Enable Lock
+              </Button>
+            </form>
+
+            <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onDismiss(false)}
+                className="font-medium text-muted-foreground hover:text-foreground disabled:opacity-40"
+              >
+                Skip for now
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onDismiss(true)}
+                className="text-muted-foreground/75 hover:text-foreground disabled:opacity-40"
+              >
+                Don&apos;t ask again
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

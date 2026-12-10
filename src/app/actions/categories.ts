@@ -5,26 +5,45 @@ import { z } from "zod";
 import { budgets, categories, db, subscriptions, transactions } from "@/db";
 import { requireUserEmail } from "@/lib/auth";
 import { getCategoriesData } from "@/lib/data";
+import {
+  getDefaultCategoryIconKey,
+  isValidCategoryIconKey,
+} from "@/lib/category-icons";
 import { generateId } from "@/lib/utils";
 import type { CategoryItem, CategoryMasterType } from "@/types/finance";
 import { idSchema, invalidateUserCache } from "./_shared";
 
 const categoryTypeEnum = z.enum(["EXPENSE", "INCOME", "TRANSFER"]);
 const categoryNameSchema = z.string().trim().min(1).max(60);
+const categoryIconSchema = z.string().trim().max(40).optional().default("");
+
+function resolveSafeIcon(
+  iconInput: string,
+  name: string,
+  type: CategoryMasterType
+): string {
+  if (iconInput && isValidCategoryIconKey(iconInput)) {
+    return iconInput;
+  }
+  return getDefaultCategoryIconKey(name, type);
+}
 
 export async function addCategoryAction(input: {
   type: CategoryMasterType;
   name: string;
+  icon?: string;
 }): Promise<{ ok: true; category: CategoryItem }> {
   const userEmail = await requireUserEmail();
   const p = z
     .object({
       type: categoryTypeEnum,
       name: categoryNameSchema,
+      icon: categoryIconSchema,
     })
     .parse(input);
 
   const trimmed = p.name.trim();
+  const icon = resolveSafeIcon(p.icon, trimmed, p.type);
   const existingList = await getCategoriesData();
   const duplicate = existingList.find(
     (c) => c.type === p.type && c.name.toLowerCase() === trimmed.toLowerCase()
@@ -42,6 +61,7 @@ export async function addCategoryAction(input: {
     userEmail,
     type: p.type,
     name: trimmed,
+    icon,
     isDefault: false,
     createdAt: now,
   });
@@ -53,6 +73,7 @@ export async function addCategoryAction(input: {
       id,
       type: p.type,
       name: trimmed,
+      icon,
       is_default: false,
       created_at: now,
     },
@@ -61,11 +82,13 @@ export async function addCategoryAction(input: {
 
 export async function updateCategoryAction(
   id: string,
-  input: { name: string }
+  input: { name: string; icon?: string }
 ) {
   const userEmail = await requireUserEmail();
   const validId = idSchema.parse(id);
-  const p = z.object({ name: categoryNameSchema }).parse(input);
+  const p = z
+    .object({ name: categoryNameSchema, icon: categoryIconSchema })
+    .parse(input);
   const nextName = p.name.trim();
 
   const existingList = await getCategoriesData();
@@ -85,10 +108,13 @@ export async function updateCategoryAction(
   }
 
   const renamed = target.name !== nextName;
+  const nextIcon = p.icon
+    ? resolveSafeIcon(p.icon, nextName, target.type)
+    : target.icon || getDefaultCategoryIconKey(nextName, target.type);
   const ops: Promise<unknown>[] = [
     db
       .update(categories)
-      .set({ name: nextName })
+      .set({ name: nextName, icon: nextIcon })
       .where(
         and(eq(categories.id, validId), eq(categories.userEmail, userEmail))
       ),

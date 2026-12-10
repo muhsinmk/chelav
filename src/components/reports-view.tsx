@@ -17,6 +17,7 @@ import {
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
 import { ReportsContentSkeleton } from "./ui/page-skeletons";
+import { ConfirmDialog } from "./ui/confirm-dialog";
 import { useShell } from "./shell-context";
 import { useOptionSwitchSkeleton } from "./ui/use-option-skeleton";
 
@@ -38,6 +39,11 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
   const [customStart, setCustomStart] = useState(firstDayOfMonthISO);
   const [customEnd, setCustomEnd] = useState(todayISO);
   const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [pendingExport, setPendingExport] = useState<"pdf" | "csv" | null>(
+    null
+  );
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const { categories: shellCategories } = useShell();
   const expenseMaster = useMemo(() => {
@@ -146,16 +152,18 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
                 label: "Export PDF",
                 icon: FileText,
                 primary: true,
-                onClick: () => void exportReportToPDF(report),
+                onClick: () => {
+                  setExportError(null);
+                  setPendingExport("pdf");
+                },
               },
               {
                 label: "CSV",
                 icon: Download,
-                onClick: () =>
-                  exportTransactionsToCSV(
-                    report.transactions,
-                    `chelav-${period.toLowerCase()}.csv`
-                  ),
+                onClick: () => {
+                  setExportError(null);
+                  setPendingExport("csv");
+                },
               },
               common.expense,
               common.more,
@@ -226,6 +234,52 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
             </CardContent>
           </Card>
         </>
+      )}
+
+      {pendingExport && (
+        <ConfirmDialog
+          open
+          tone="brand"
+          icon={pendingExport === "pdf" ? FileText : Download}
+          title={
+            pendingExport === "pdf"
+              ? "Export PDF report?"
+              : "Export report transactions to CSV?"
+          }
+          description={
+            pendingExport === "pdf"
+              ? `Download the ${period.toLowerCase()} PDF report (${report.startDate} to ${report.endDate}) covering ${report.transactions.length} transaction(s)?`
+              : `Download "chelav-${period.toLowerCase()}.csv" containing ${report.transactions.length} transaction(s) from ${report.startDate} to ${report.endDate}?`
+          }
+          confirmLabel={pendingExport === "pdf" ? "Export PDF" : "Export CSV"}
+          pendingLabel="Exporting..."
+          isPending={isExporting}
+          error={exportError}
+          onCancel={() => {
+            if (!isExporting) setPendingExport(null);
+          }}
+          onConfirm={async () => {
+            setExportError(null);
+            setIsExporting(true);
+            try {
+              if (pendingExport === "pdf") {
+                await exportReportToPDF(report);
+              } else {
+                exportTransactionsToCSV(
+                  report.transactions,
+                  `chelav-${period.toLowerCase()}.csv`
+                );
+              }
+              setPendingExport(null);
+            } catch (err) {
+              setExportError(
+                err instanceof Error ? err.message : "Failed to generate export"
+              );
+            } finally {
+              setIsExporting(false);
+            }
+          }}
+        />
       )}
     </div>
   );

@@ -127,6 +127,7 @@ export interface CategoryItem {
   id: string;
   type: CategoryMasterType;
   name: string;
+  icon?: string;
   is_default: boolean;
   created_at: string;
 }

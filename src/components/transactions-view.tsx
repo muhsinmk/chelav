@@ -22,11 +22,16 @@ import {
   parseTransactionsCsv,
   type ParsedCsvTransaction,
 } from "@/lib/finance-logic";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import {
+  formatCurrency,
+  formatDate,
+  getTransactionAmountClass,
+} from "@/lib/utils";
 import type { CreditCard, DebitAccount, Transaction } from "@/types/finance";
 import { TransactionRowContent } from "./home/recent-transactions";
 import { TransactionFormModal } from "./quick-add-modal";
 import { BankLogo } from "./ui/bank-logo";
+import { CategoryIcon } from "./ui/category-icon";
 import {
   Badge,
   Button,
@@ -62,6 +67,8 @@ export function TransactionsView({
     errors: string[];
   } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [confirmExport, setConfirmExport] = useState(false);
+  const [confirmImport, setConfirmImport] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Transaction | null>(null);
   const [isPending, startTransition] = useTransition();
   const { isSwitching, triggerSwitch } = useOptionSwitchSkeleton(160);
@@ -161,6 +168,7 @@ export function TransactionsView({
 
   const handleCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setImportError(null);
+    setConfirmImport(false);
     const file = e.target.files?.[0];
     if (!file) return;
     const text = await file.text();
@@ -173,6 +181,7 @@ export function TransactionsView({
     startTransition(async () => {
       try {
         await importTransactionsAction(csvPreview.rows);
+        setConfirmImport(false);
         setShowImport(false);
         setCsvPreview(null);
       } catch (err) {
@@ -209,13 +218,14 @@ export function TransactionsView({
             onClick: () => {
               setCsvPreview(null);
               setImportError(null);
+              setConfirmImport(false);
               setShowImport(true);
             },
           },
           {
             label: "Export",
             icon: Download,
-            onClick: () => exportTransactionsToCSV(filtered),
+            onClick: () => setConfirmExport(true),
           },
           common.more,
         ]}
@@ -430,7 +440,14 @@ export function TransactionsView({
                           {formatDate(tx.date)}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-medium">{tx.category}</div>
+                          <div className="inline-flex items-center gap-1.5 font-medium">
+                            <CategoryIcon
+                              categoryName={tx.category}
+                              group={tx.type}
+                              className="h-3.5 w-3.5 shrink-0 text-brand-400"
+                            />
+                            <span>{tx.category}</span>
+                          </div>
                           {tx.type === "RENT" && (
                             <div className="text-[11px] text-brand-500">
                               Base: {formatCurrency(tx.base_rent_amount)} ·
@@ -482,9 +499,9 @@ export function TransactionsView({
                           </Badge>
                         </td>
                         <td
-                          className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
-                            tx.type === "INCOME" ? "text-emerald-500" : ""
-                          }`}
+                          className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${getTransactionAmountClass(
+                            tx.type
+                          )}`}
                         >
                           {tx.type === "INCOME"
                             ? "+"
@@ -565,7 +582,10 @@ export function TransactionsView({
               </div>
               <button
                 type="button"
-                onClick={() => setShowImport(false)}
+                onClick={() => {
+                  setConfirmImport(false);
+                  setShowImport(false);
+                }}
                 className="rounded-lg p-1.5 text-muted-foreground hover:bg-accent"
               >
                 <X className="h-4 w-4" />
@@ -638,7 +658,10 @@ export function TransactionsView({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setShowImport(false)}
+                onClick={() => {
+                  setConfirmImport(false);
+                  setShowImport(false);
+                }}
               >
                 Cancel
               </Button>
@@ -646,15 +669,56 @@ export function TransactionsView({
                 disabled={
                   isPending || !csvPreview || csvPreview.rows.length === 0
                 }
-                onClick={handleImportConfirm}
+                onClick={() => {
+                  setImportError(null);
+                  setConfirmImport(true);
+                }}
               >
-                {isPending
-                  ? "Importing..."
-                  : `Import ${csvPreview?.rows.length ?? 0} Rows`}
+                {`Import ${csvPreview?.rows.length ?? 0} Rows`}
               </Button>
             </div>
           </div>
         </div>
+      )}
+
+      {confirmExport && (
+        <ConfirmDialog
+          open
+          tone="brand"
+          icon={Download}
+          title="Export transactions to CSV?"
+          description={
+            filtered.length > 0
+              ? `Download a CSV file containing ${filtered.length} currently ${
+                  filtered.length === optimisticTransactions.length
+                    ? "recorded"
+                    : "filtered"
+                } transaction(s)?`
+              : "No transactions match the current filter. Only the CSV header row will be downloaded."
+          }
+          confirmLabel="Export CSV"
+          onCancel={() => setConfirmExport(false)}
+          onConfirm={() => {
+            exportTransactionsToCSV(filtered);
+            setConfirmExport(false);
+          }}
+        />
+      )}
+
+      {confirmImport && csvPreview && csvPreview.rows.length > 0 && (
+        <ConfirmDialog
+          open
+          tone="brand"
+          icon={Upload}
+          title={`Import ${csvPreview.rows.length} transaction(s)?`}
+          description="This will add the parsed CSV rows as new transactions in your ledger. Existing transactions and account/card balances will not be overwritten."
+          confirmLabel="Confirm Import"
+          pendingLabel="Importing..."
+          isPending={isPending}
+          error={importError}
+          onCancel={() => setConfirmImport(false)}
+          onConfirm={handleImportConfirm}
+        />
       )}
 
       {pendingDelete && (

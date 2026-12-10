@@ -210,6 +210,7 @@ export const categories = pgTable(
     userEmail: text("user_email").notNull(),
     type: text("type").notNull(), // "EXPENSE" | "INCOME" | "TRANSFER"
     name: text("name").notNull(),
+    icon: text("icon").notNull().default(""),
     isDefault: boolean("is_default").notNull().default(false),
     createdAt: text("created_at").notNull(),
   },

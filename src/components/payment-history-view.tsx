@@ -3,10 +3,15 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowLeft, History, Search } from "lucide-react";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import {
+  formatCurrency,
+  formatDate,
+  getTransactionAmountClass,
+} from "@/lib/utils";
 import type { CreditCard, DebitAccount, Transaction } from "@/types/finance";
 import { TransactionRowContent } from "./home/recent-transactions";
 import { BankLogo } from "./ui/bank-logo";
+import { CategoryIcon } from "./ui/category-icon";
 import { Badge, Card, CardContent, Input, Select } from "./ui/primitives";
 import { useShell } from "./shell-context";
 import { TransactionsResultsSkeleton } from "./ui/page-skeletons";
@@ -331,7 +336,14 @@ export function PaymentHistoryView({
                         {formatDate(tx.date)}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-medium">{tx.category}</div>
+                        <div className="inline-flex items-center gap-1.5 font-medium">
+                          <CategoryIcon
+                            categoryName={tx.category}
+                            group={tx.type}
+                            className="h-3.5 w-3.5 shrink-0 text-brand-400"
+                          />
+                          <span>{tx.category}</span>
+                        </div>
                         {tx.type === "RENT" && (
                           <div className="text-[11px] text-brand-500">
                             Base: {formatCurrency(tx.base_rent_amount)} ·
@@ -383,9 +395,9 @@ export function PaymentHistoryView({
                         </Badge>
                       </td>
                       <td
-                        className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
-                          tx.type === "INCOME" ? "text-emerald-500" : ""
-                        }`}
+                        className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${getTransactionAmountClass(
+                          tx.type
+                        )}`}
                       >
                         {tx.type === "INCOME"
                           ? "+"

@@ -77,6 +77,7 @@ export function InstallAppButton({ compact = false }: { compact?: boolean }) {
     const { outcome } = await deferredPrompt.userChoice;
     if (outcome === "accepted") {
       setDeferredPrompt(null);
+      window.dispatchEvent(new Event("chelav:pwa-installed"));
     }
   };
 

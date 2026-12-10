@@ -48,7 +48,7 @@ export function BalanceHero({
   const view = views.find((v) => v.key === viewKey) ?? views[0];
 
   return (
-    <section className="pt-3 text-center">
+    <section data-tour="balance-hero" className="pt-3 text-center">
       <HeroLabel>{view.label}</HeroLabel>
 
       {isSwitching ? (
@@ -153,15 +153,17 @@ export function CardActions({ card }: { card?: CreditCard }) {
         )}
       </Link>
 
-      <ActionPanel
-        className="relative -mt-3 bg-card shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.6)] dark:bg-transparent"
-        actions={[
-          { ...income, primary: true },
-          { ...expense, icon: Plus },
-          transfer,
-          more,
-        ]}
-      />
+      <div data-tour="quick-actions">
+        <ActionPanel
+          className="relative -mt-3 bg-card shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.6)] dark:bg-transparent"
+          actions={[
+            { ...income, primary: true },
+            { ...expense, icon: Plus },
+            transfer,
+            more,
+          ]}
+        />
+      </div>
     </section>
   );
 }

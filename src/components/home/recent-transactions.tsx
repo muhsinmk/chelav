@@ -1,44 +1,12 @@
 import Link from "next/link";
-import {
-  ArrowRightLeft,
-  Banknote,
-  Car,
-  ArrowDownToLine,
-  Film,
-  GraduationCap,
-  HeartPulse,
-  House,
-  Landmark,
-  type LucideIcon,
-  Receipt,
-  Repeat,
-  ShoppingBag,
-  ShoppingBasket,
-  Utensils,
-  Zap,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, getTransactionAmountClass } from "@/lib/utils";
 import type { CreditCard, DebitAccount, Transaction } from "@/types/finance";
+import { CategoryIcon } from "../ui/category-icon";
 import { Card } from "../ui/primitives";
 
 const LOCALE = process.env.NEXT_PUBLIC_LOCALE || "en-IN";
 const CURRENCY = process.env.NEXT_PUBLIC_CURRENCY || "INR";
 const TIME_ZONE = process.env.NEXT_PUBLIC_TIMEZONE || "Asia/Kolkata";
-
-const CATEGORY_ICONS: Record<string, LucideIcon> = {
-  "Food & Dining": Utensils,
-  Groceries: ShoppingBasket,
-  "Utilities & Bills": Zap,
-  Shopping: ShoppingBag,
-  "Travel & Fuel": Car,
-  "Health & Medical": HeartPulse,
-  Entertainment: Film,
-  Education: GraduationCap,
-  "Loan EMI": Landmark,
-  Subscription: Repeat,
-  Rent: House,
-  Salary: Banknote,
-};
 
 function formatWhen(tx: Transaction) {
   const day = new Date(`${tx.date}T00:00:00Z`);
@@ -72,11 +40,6 @@ export function TransactionRowContent({
 }) {
   const income = tx.type === "INCOME";
   const transfer = tx.type === "TRANSFER";
-  const Icon = income
-    ? ArrowDownToLine
-    : transfer
-      ? ArrowRightLeft
-      : (CATEGORY_ICONS[tx.category] ?? Receipt);
 
   return (
     <>
@@ -86,7 +49,11 @@ export function TransactionRowContent({
           income ? "text-emerald-400" : "text-muted-foreground"
         )}
       >
-        <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
+        <CategoryIcon
+          categoryName={tx.category}
+          group={tx.type}
+          className="h-[18px] w-[18px]"
+        />
       </span>
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate text-sm font-medium">
@@ -101,7 +68,7 @@ export function TransactionRowContent({
         <span
           className={cn(
             "block text-sm font-medium tabular-nums",
-            income && "text-emerald-400"
+            getTransactionAmountClass(tx.type)
           )}
         >
           {income ? "+" : transfer ? "" : "−"}

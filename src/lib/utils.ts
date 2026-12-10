@@ -63,3 +63,13 @@ export function todayISO(
     return `${y}-${m}-${d}`;
   }
 }
+
+export function getTransactionAmountClass(
+  type: "EXPENSE" | "INCOME" | "RENT" | "TRANSFER"
+): string {
+  if (type === "INCOME") return "text-emerald-600 dark:text-emerald-400";
+  if (type === "EXPENSE" || type === "RENT") {
+    return "text-brand-600 dark:text-brand-400";
+  }
+  return "text-foreground";
+}

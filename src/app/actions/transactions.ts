@@ -42,7 +42,7 @@ const transactionSchema = z.object({
 
 function validateTransferAccounts(parsed: z.infer<typeof transactionSchema>) {
   if (
-    parsed.type === "TRANSFER" &&
+    (parsed.type === "TRANSFER" || parsed.type === "RENT") &&
     parsed.account_id &&
     parsed.to_account_id &&
     parsed.account_id === parsed.to_account_id
@@ -77,14 +77,15 @@ function buildTransactionRecord(
       parsed.payment_mode === "CREDIT_CARD"
     ) || parsed.account_name;
 
-  const destLabel =
-    parsed.type === "TRANSFER"
-      ? resolveAccountLabel(lookup, parsed.to_account_id, false) ||
-        parsed.to_account_name
-      : "";
+  const hasDestination = parsed.type === "TRANSFER" || parsed.type === "RENT";
+
+  const destLabel = hasDestination
+    ? resolveAccountLabel(lookup, parsed.to_account_id, false) ||
+      parsed.to_account_name
+    : "";
 
   const displayAccountName =
-    parsed.type === "TRANSFER" && srcLabel && destLabel
+    hasDestination && srcLabel && destLabel
       ? `${srcLabel} → ${destLabel}`
       : srcLabel;
 
@@ -111,7 +112,7 @@ function buildTransactionRecord(
       tags: parsed.tags,
       notes: parsed.notes,
       createdAt,
-      toAccountId: parsed.type === "TRANSFER" ? parsed.to_account_id : "",
+      toAccountId: hasDestination ? parsed.to_account_id : "",
       toAccountName: destLabel,
     },
   };
@@ -144,9 +145,10 @@ export async function addTransactionAction(
     {
       type: parsed.type,
       amount: totalAmount,
+      baseRentAmount: values.baseRentAmount,
       paymentMode: parsed.payment_mode,
       accountId: parsed.account_id,
-      toAccountId: parsed.to_account_id,
+      toAccountId: values.toAccountId,
     },
     1,
     now
@@ -192,6 +194,7 @@ export async function updateTransactionAction(
     {
       type: existing.type as TransactionType,
       amount: existing.amount,
+      baseRentAmount: existing.baseRentAmount,
       paymentMode: existing.paymentMode as PaymentMode,
       accountId: existing.accountId,
       toAccountId: existing.toAccountId,
@@ -217,9 +220,10 @@ export async function updateTransactionAction(
     {
       type: parsed.type,
       amount: totalAmount,
+      baseRentAmount: values.baseRentAmount,
       paymentMode: parsed.payment_mode,
       accountId: parsed.account_id,
-      toAccountId: parsed.to_account_id,
+      toAccountId: values.toAccountId,
     },
     1,
     now

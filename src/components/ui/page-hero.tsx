@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
+import { useBiometricSecurity } from "../biometric-lock";
 import { useShell } from "../shell-context";
 
 const LOCALE = process.env.NEXT_PUBLIC_LOCALE || "en-IN";
@@ -54,10 +55,29 @@ export function useHiddenBalance() {
 
 export function HeroLabel({ children }: { children: React.ReactNode }) {
   const [hidden, toggle] = useHiddenBalance();
+  const { enabled, requestActionVerification } = useBiometricSecurity();
+
+  const handleToggle = () => {
+    if (!hidden) {
+      toggle();
+      return;
+    }
+    if (enabled) {
+      requestActionVerification({
+        title: "Show Hidden Balances",
+        subtitle:
+          "Verify with biometrics or your app password to reveal amounts.",
+        onSuccess: toggle,
+      });
+      return;
+    }
+    toggle();
+  };
+
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={handleToggle}
       aria-pressed={hidden}
       title={hidden ? "Show amounts" : "Hide amounts"}
       className="inline-flex items-center gap-2 text-[13px] text-muted-foreground"

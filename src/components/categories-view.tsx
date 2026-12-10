@@ -7,7 +7,9 @@ import {
   deleteCategoryAction,
   updateCategoryAction,
 } from "@/app/actions/finance";
+import { getDefaultCategoryIconKey } from "@/lib/category-icons";
 import type { CategoryItem, CategoryMasterType } from "@/types/finance";
+import { CategoryIcon, CategoryIconPicker } from "./ui/category-icon";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import { CategoriesGridSkeleton } from "./ui/page-skeletons";
 import {
@@ -19,6 +21,11 @@ import {
   Input,
 } from "./ui/primitives";
 import { useOptionSwitchSkeleton } from "./ui/use-option-skeleton";
+import {
+  getActionErrorMessage,
+  isOfflineNow,
+  SaveStatusNotice,
+} from "./ui/save-status";
 
 const TYPE_TABS: Array<{
   key: CategoryMasterType;
@@ -37,8 +44,12 @@ const TYPE_TABS: Array<{
 export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
   const [activeType, setActiveType] = useState<CategoryMasterType>("EXPENSE");
   const [newName, setNewName] = useState("");
+  const [newIcon, setNewIcon] = useState(() =>
+    getDefaultCategoryIconKey("", "EXPENSE")
+  );
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
+  const [editingIcon, setEditingIcon] = useState("");
   const [pendingDelete, setPendingDelete] = useState<CategoryItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -55,33 +66,47 @@ export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newName.trim();
-    if (!trimmed) return;
+    if (!trimmed || isPending) return;
+    if (isOfflineNow()) {
+      setError(
+        "You appear to be offline. Reconnect to the internet and try again."
+      );
+      return;
+    }
     setError(null);
     startTransition(async () => {
       try {
-        await addCategoryAction({ type: activeType, name: trimmed });
+        await addCategoryAction({
+          type: activeType,
+          name: trimmed,
+          icon: newIcon,
+        });
         setNewName("");
+        setNewIcon(getDefaultCategoryIconKey("", activeType));
       } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Could not add category."
-        );
+        setError(getActionErrorMessage(err, "Could not add category."));
       }
     });
   };
 
   const handleSaveEdit = (id: string) => {
     const trimmed = editingName.trim();
-    if (!trimmed) return;
+    if (!trimmed || isPending) return;
+    if (isOfflineNow()) {
+      setError(
+        "You appear to be offline. Reconnect to the internet and try again."
+      );
+      return;
+    }
     setError(null);
     startTransition(async () => {
       try {
-        await updateCategoryAction(id, { name: trimmed });
+        await updateCategoryAction(id, { name: trimmed, icon: editingIcon });
         setEditingId(null);
         setEditingName("");
+        setEditingIcon("");
       } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Could not update category."
-        );
+        setError(getActionErrorMessage(err, "Could not update category."));
       }
     });
   };
@@ -107,6 +132,7 @@ export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
                   if (t.key !== activeType) {
                     setEditingId(null);
                     setError(null);
+                    setNewIcon(getDefaultCategoryIconKey("", t.key));
                     triggerSwitch(() => setActiveType(t.key));
                   }
                 }}
@@ -130,33 +156,38 @@ export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
             onSubmit={handleAdd}
             className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
           >
-            <Input
-              placeholder={`Add extra ${activeMeta.label.toLowerCase()} category (e.g. ${
-                activeType === "EXPENSE"
-                  ? "Pet Care, Home Office"
-                  : activeType === "INCOME"
-                    ? "Consulting, Rental Income"
-                    : "Brokerage Sweep"
-              })`}
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              maxLength={60}
-              required
-            />
+            <div className="flex flex-1 items-center gap-2">
+              <CategoryIconPicker value={newIcon} onChange={setNewIcon} />
+              <Input
+                placeholder={`Add extra ${activeMeta.label.toLowerCase()} category (e.g. ${
+                  activeType === "EXPENSE"
+                    ? "Pet Care, Home Office"
+                    : activeType === "INCOME"
+                      ? "Consulting, Rental Income"
+                      : "Brokerage Sweep"
+                })`}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                maxLength={60}
+                required
+              />
+            </div>
             <Button
               type="submit"
-              disabled={isPending || !newName.trim()}
+              loading={isPending}
+              disabled={!newName.trim()}
               className="shrink-0"
             >
-              <Plus className="h-4 w-4" />
-              <span>Add Category</span>
+              {!isPending && <Plus className="h-4 w-4" />}
+              <span>{isPending ? "Saving..." : "Add Category"}</span>
             </Button>
           </form>
-          {error && (
-            <p className="mt-2.5 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {error}
-            </p>
-          )}
+          <SaveStatusNotice
+            className="mt-2.5"
+            isPending={isPending}
+            label="Saving category..."
+            error={error}
+          />
         </CardContent>
       </Card>
 
@@ -176,6 +207,11 @@ export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
               <Card key={cat.id} className="p-4">
                 {isEditing ? (
                   <div className="flex items-center gap-2">
+                    <CategoryIconPicker
+                      value={editingIcon}
+                      onChange={setEditingIcon}
+                      compact
+                    />
                     <Input
                       value={editingName}
                       onChange={(e) => setEditingName(e.target.value)}
@@ -188,6 +224,7 @@ export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
                         } else if (e.key === "Escape") {
                           setEditingId(null);
                           setEditingName("");
+                          setEditingIcon("");
                         }
                       }}
                     />
@@ -208,6 +245,7 @@ export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
                       onClick={() => {
                         setEditingId(null);
                         setEditingName("");
+                        setEditingIcon("");
                       }}
                       title="Cancel edit"
                     >
@@ -216,11 +254,23 @@ export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
                   </div>
                 ) : (
                   <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0 space-y-1">
-                      <p className="truncate text-sm font-medium">{cat.name}</p>
-                      <Badge tone={cat.is_default ? "neutral" : "success"}>
-                        {cat.is_default ? "Master Default" : "Custom"}
-                      </Badge>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.07] text-brand-400">
+                        <CategoryIcon
+                          categoryName={cat.name}
+                          iconKey={cat.icon}
+                          group={cat.type}
+                          className="h-4 w-4"
+                        />
+                      </span>
+                      <div className="min-w-0 space-y-1">
+                        <p className="truncate text-sm font-medium">
+                          {cat.name}
+                        </p>
+                        <Badge tone={cat.is_default ? "neutral" : "success"}>
+                          {cat.is_default ? "Master Default" : "Custom"}
+                        </Badge>
+                      </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <Button
@@ -232,8 +282,12 @@ export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
                           setError(null);
                           setEditingId(cat.id);
                           setEditingName(cat.name);
+                          setEditingIcon(
+                            cat.icon ||
+                              getDefaultCategoryIconKey(cat.name, cat.type)
+                          );
                         }}
-                        title={`Rename ${cat.name}`}
+                        title={`Edit ${cat.name}`}
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>

@@ -95,6 +95,7 @@ export async function deleteRecordAction(tabName: string, id: string) {
       {
         type: tx.type as TransactionType,
         amount: tx.amount,
+        baseRentAmount: tx.baseRentAmount,
         paymentMode: tx.paymentMode as PaymentMode,
         accountId: tx.accountId,
         toAccountId: tx.toAccountId,

@@ -27,6 +27,11 @@ import {
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
 import { ConfirmDialog } from "./ui/confirm-dialog";
+import {
+  getActionErrorMessage,
+  isOfflineNow,
+  SaveStatusNotice,
+} from "./ui/save-status";
 
 export function RewardsView({
   rewards,
@@ -44,6 +49,7 @@ export function RewardsView({
   const [pendingDelete, setPendingDelete] = useState<RewardCashback | null>(
     null
   );
+  const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const [date, setDate] = useState(todayISO());
@@ -81,6 +87,7 @@ export function RewardsView({
     setExpiryDate("");
     setStatus("ACTIVE");
     setNotes("");
+    setFormError(null);
   };
 
   const startEdit = (r: RewardCashback) => {
@@ -96,11 +103,20 @@ export function RewardsView({
     setExpiryDate(r.expiry_date);
     setStatus(r.status);
     setNotes(r.notes);
+    setFormError(null);
     setShowForm(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPending) return;
+    if (isOfflineNow()) {
+      setFormError(
+        "You appear to be offline. Reconnect to the internet and try again."
+      );
+      return;
+    }
+    setFormError(null);
     const payload = {
       date,
       reward_type: rewardType,
@@ -116,12 +132,16 @@ export function RewardsView({
     };
 
     startTransition(async () => {
-      if (editingId) {
-        await updateRewardAction(editingId, payload);
-      } else {
-        await addRewardAction(payload);
+      try {
+        if (editingId) {
+          await updateRewardAction(editingId, payload);
+        } else {
+          await addRewardAction(payload);
+        }
+        resetForm();
+      } catch (err) {
+        setFormError(getActionErrorMessage(err, "Failed to save reward."));
       }
-      resetForm();
     });
   };
 
@@ -300,6 +320,12 @@ export function RewardsView({
                   </Select>
                 </div>
               )}
+              <SaveStatusNotice
+                className="sm:col-span-2 lg:col-span-4"
+                isPending={isPending}
+                label={editingId ? "Updating reward..." : "Saving reward..."}
+                error={formError}
+              />
               <div className="sm:col-span-2 lg:col-span-4 flex items-center justify-between pt-1">
                 <span className="text-xs text-muted-foreground tabular-nums">
                   Net Effective Spend:{" "}
@@ -313,10 +339,15 @@ export function RewardsView({
                   </strong>
                 </span>
                 <div className="flex gap-2">
-                  <Button type="button" variant="outline" onClick={resetForm}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isPending}
+                    onClick={resetForm}
+                  >
                     Cancel
                   </Button>
-                  <Button type="submit" disabled={isPending}>
+                  <Button type="submit" loading={isPending}>
                     {isPending
                       ? "Saving..."
                       : editingId

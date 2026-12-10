@@ -8,10 +8,12 @@ import {
   upsertBudgetAction,
 } from "@/app/actions/finance";
 import { EXPENSE_CATEGORIES } from "@/lib/constants";
+import { getDefaultCategoryIconKey } from "@/lib/category-icons";
 import { computeMonthlyBudgetProgress } from "@/lib/finance-logic";
 import { formatCurrency } from "@/lib/utils";
 import type { Budget, Transaction } from "@/types/finance";
 import { useShell } from "./shell-context";
+import { CategoryIcon, CategoryIconPicker } from "./ui/category-icon";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import { PageHero, useCommonActions } from "./ui/page-hero";
 import { BudgetsListSkeleton } from "./ui/page-skeletons";
@@ -28,6 +30,11 @@ import {
   Select,
 } from "./ui/primitives";
 import { useOptionSwitchSkeleton } from "./ui/use-option-skeleton";
+import {
+  getActionErrorMessage,
+  isOfflineNow,
+  SaveStatusNotice,
+} from "./ui/save-status";
 
 type BudgetFilter = "ALL" | "OK" | "WARN" | "OVER";
 
@@ -73,11 +80,15 @@ export function BudgetsView({
   const [statusFilter, setStatusFilter] = useState<BudgetFilter>("ALL");
   const [addingCat, setAddingCat] = useState(false);
   const [newCatName, setNewCatName] = useState("");
+  const [newCatIcon, setNewCatIcon] = useState(() =>
+    getDefaultCategoryIconKey("", "EXPENSE")
+  );
   const [catError, setCatError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{
     id: string;
     category: string;
   } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const { isSwitching, triggerSwitch } = useOptionSwitchSkeleton(150);
 
@@ -102,13 +113,25 @@ export function BudgetsView({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPending) return;
+    if (isOfflineNow()) {
+      setFormError(
+        "You appear to be offline. Reconnect to the internet and try again."
+      );
+      return;
+    }
+    setFormError(null);
     startTransition(async () => {
-      await upsertBudgetAction({
-        category,
-        monthly_limit: Number(monthlyLimit),
-      });
-      setMonthlyLimit("");
-      setShowForm(false);
+      try {
+        await upsertBudgetAction({
+          category,
+          monthly_limit: Number(monthlyLimit),
+        });
+        setMonthlyLimit("");
+        setShowForm(false);
+      } catch (err) {
+        setFormError(getActionErrorMessage(err, "Failed to save budget."));
+      }
     });
   };
 
@@ -155,6 +178,11 @@ export function BudgetsView({
             {addingCat && (
               <div className="space-y-1.5 rounded-2xl border border-border/70 bg-background/40 p-3">
                 <div className="flex items-center gap-2">
+                  <CategoryIconPicker
+                    value={newCatIcon}
+                    onChange={setNewCatIcon}
+                    compact
+                  />
                   <Input
                     placeholder="New expense category name"
                     value={newCatName}
@@ -174,9 +202,13 @@ export function BudgetsView({
                           const res = await addCategoryAction({
                             type: "EXPENSE",
                             name: trimmed,
+                            icon: newCatIcon,
                           });
                           setCategory(res.category.name);
                           setNewCatName("");
+                          setNewCatIcon(
+                            getDefaultCategoryIconKey("", "EXPENSE")
+                          );
                           setAddingCat(false);
                         } catch (err) {
                           setCatError(
@@ -242,14 +274,21 @@ export function BudgetsView({
                   required
                 />
               </div>
+              <SaveStatusNotice
+                className="sm:col-span-3"
+                isPending={isPending}
+                label="Saving monthly budget..."
+                error={formError}
+              />
               <div className="flex gap-2">
-                <Button type="submit" className="flex-1" disabled={isPending}>
+                <Button type="submit" className="flex-1" loading={isPending}>
                   {isPending ? "Saving..." : "Save Budget"}
                 </Button>
                 {budgets.length > 0 && (
                   <Button
                     type="button"
                     variant="outline"
+                    disabled={isPending}
                     onClick={() => setShowForm(false)}
                   >
                     Cancel
@@ -327,15 +366,24 @@ export function BudgetsView({
           {filtered.map((b) => (
             <Card key={b.id} className="p-5 space-y-3">
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className="truncate text-sm font-semibold">
-                    {b.category}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                    {b.remaining >= 0
-                      ? `${formatCurrency(b.remaining)} left`
-                      : `${formatCurrency(Math.abs(b.remaining))} over limit`}
-                  </p>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.07] text-brand-400">
+                    <CategoryIcon
+                      categoryName={b.category}
+                      group="EXPENSE"
+                      className="h-4 w-4"
+                    />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="truncate text-sm font-semibold">
+                      {b.category}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                      {b.remaining >= 0
+                        ? `${formatCurrency(b.remaining)} left`
+                        : `${formatCurrency(Math.abs(b.remaining))} over limit`}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <Badge

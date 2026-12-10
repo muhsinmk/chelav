@@ -45,6 +45,11 @@ import {
 import { PageHero, useCommonActions } from "./ui/page-hero";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import { useShell } from "./shell-context";
+import {
+  getActionErrorMessage,
+  isOfflineNow,
+  SaveStatusNotice,
+} from "./ui/save-status";
 
 export function SubscriptionsView({
   subscriptions,
@@ -62,6 +67,7 @@ export function SubscriptionsView({
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Subscription | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const [serviceName, setServiceName] = useState("");
@@ -107,6 +113,7 @@ export function SubscriptionsView({
     setRenewalDate(todayISO());
     setAutoDebit(true);
     setStatus("ACTIVE");
+    setFormError(null);
   };
 
   const startEdit = (sub: Subscription) => {
@@ -120,11 +127,20 @@ export function SubscriptionsView({
     setRenewalDate(sub.next_renewal_date || todayISO());
     setAutoDebit(sub.auto_debit);
     setStatus(sub.status);
+    setFormError(null);
     setShowForm(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPending) return;
+    if (isOfflineNow()) {
+      setFormError(
+        "You appear to be offline. Reconnect to the internet and try again."
+      );
+      return;
+    }
+    setFormError(null);
     const payload = {
       service_name: serviceName,
       category,
@@ -138,12 +154,18 @@ export function SubscriptionsView({
     };
 
     startTransition(async () => {
-      if (editingId) {
-        await updateSubscriptionAction(editingId, payload);
-      } else {
-        await addSubscriptionAction(payload);
+      try {
+        if (editingId) {
+          await updateSubscriptionAction(editingId, payload);
+        } else {
+          await addSubscriptionAction(payload);
+        }
+        resetForm();
+      } catch (err) {
+        setFormError(
+          getActionErrorMessage(err, "Failed to save subscription.")
+        );
       }
-      resetForm();
     });
   };
 
@@ -306,6 +328,16 @@ export function SubscriptionsView({
                   </Select>
                 </div>
               )}
+              <SaveStatusNotice
+                className="sm:col-span-2 lg:col-span-4"
+                isPending={isPending}
+                label={
+                  editingId
+                    ? "Updating subscription..."
+                    : "Saving subscription..."
+                }
+                error={formError}
+              />
               <div className="sm:col-span-2 lg:col-span-4 flex items-center justify-between gap-2">
                 <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
                   <input
@@ -317,10 +349,15 @@ export function SubscriptionsView({
                   Auto-Debit Enabled
                 </label>
                 <div className="flex gap-2">
-                  <Button type="button" variant="outline" onClick={resetForm}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isPending}
+                    onClick={resetForm}
+                  >
                     Cancel
                   </Button>
-                  <Button type="submit" disabled={isPending}>
+                  <Button type="submit" loading={isPending}>
                     {isPending ? "Saving..." : editingId ? "Update" : "Save"}
                   </Button>
                 </div>

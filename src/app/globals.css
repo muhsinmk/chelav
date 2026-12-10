@@ -387,6 +387,19 @@
     animation: nav-view-enter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
+  @keyframes save-progress-slide {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(260%);
+    }
+  }
+
+  .save-progress-bar {
+    animation: save-progress-slide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .logo-tile-enter,
     .logo-c-draw,
@@ -395,7 +408,8 @@
     .login-char,
     .login-fade-up,
     .login-orb-float,
-    .nav-view-enter {
+    .nav-view-enter,
+    .save-progress-bar {
       animation: none !important;
       opacity: 1 !important;
       transform: none !important;

@@ -43,89 +43,101 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "federal":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <defs>
-            <linearGradient id="fed-bg" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#0055B8" />
-              <stop offset="100%" stopColor="#00357A" />
-            </linearGradient>
-          </defs>
-          <rect width="64" height="64" rx="14" fill="url(#fed-bg)" />
-          {/* FedMobile bold F / swoosh & gold underline */}
-          <path
-            d="M21 17h23l-2.5 7.5H28.5v5.5h11l-2.2 7H28.5v9.5H20L21 17Z"
-            fill="#FFFFFF"
-          />
-          <rect x="18" y="49" width="28" height="4.5" rx="2.2" fill="#FF9C00" />
+          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
+          {/* Official 2025/2026 Federal Bank refreshed Federal Blue (#004CBE) F & #FF9C00 wave underline */}
+          <g transform="translate(8 6) scale(1.02)">
+            <path
+              d="m 20.39,12.43 h 18.31 l 1.76,-8.92 H 22.13 17.1 11.95 L 3.41,47.47 H 13.59 l 3.2,-16.45 H 32.42 l 1.76,-8.92 H 18.52 Z"
+              fill="#004CBE"
+            />
+            <path d="M 39,51.5 H 7 l -1.16,5.5 H 37.84 Z" fill="#FF9C00" />
+          </g>
         </svg>
       );
 
     case "canara":
       return (
-        <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
-          {/* Canara ai1 interlocking blue & yellow-gold triangles emblem */}
-          <polygon
-            points="35,13 51,42 25,42"
-            fill="none"
-            stroke="#0095DA"
-            strokeWidth="5.2"
-            strokeLinejoin="round"
-          />
-          <polygon
-            points="12,35 37,26 24,50"
-            fill="none"
-            stroke="#FDB813"
-            strokeWidth="5.2"
-            strokeLinejoin="round"
+        <svg viewBox="82 -8 86 68" className="h-full w-full" aria-hidden="true">
+          <rect x="82" y="-8" width="86" height="68" rx="15" fill="#FFFFFF" />
+          {/* Official Canara Bank interlocking Azure Blue (#019EEC) & Gold (#FFB600) triangles emblem */}
+          <path
+            d="m 120.89,55.50 8.89,-11.73 -6.68,-0.92 -3.76,4.53 c -0.82,0.99 -2.18,0.39 -2.89,-0.11 L 97.19,33.53 c -0.73,-0.52 -0.11,-1.43 0.64,-1.56 l 19.29,-3.18 2.31,-3.93 -30.12,4.96 c -1.12,0.18 -1.98,1.46 -0.95,2.30 l 28.25,23.20 c 1.00,0.82 3.14,1.68 4.28,0.17"
+            fill="#FFB600"
           />
           <path
-            d="M31.5 23.5 25 42h9"
-            fill="none"
-            stroke="#0095DA"
-            strokeWidth="5.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            d="m 139.68,-2.72 23.18,42.24 c 2.36,4.31 -0.01,8.79 -4.07,8.23 l -26.87,-3.69 2.67,-4.55 19.39,2.51 c 2.02,0.28 1.80,-1.11 0.95,-2.66 L 138.58,5.26 C 138.24,4.63 137.07,4.30 136.67,4.98 L 118.57,35.82 c -0.54,0.91 -0.69,1.52 0.48,1.68 l 7.66,0.99 -3.61,4.35 -9.72,-1.34 c -1.81,-0.25 -2.61,-1.88 -1.53,-3.71 l 23.32,-39.73 c 1.05,-1.79 3.05,-3.46 4.52,-0.79"
+            fill="#019EEC"
+          />
+          <path
+            d="m 133.14,39.32 1.88,-2.48 8.29,-10.95 c 1.85,-2.43 1.46,-5.19 -1.05,-4.78 l -14.63,2.41 -1.86,3.85 7.84,-1.29 c 1.69,-0.28 2.03,1.64 0.71,3.23 l -5.32,6.41 -2.30,2.77 -6.36,7.67 5.23,3.15 7.56,-9.98"
+            fill="#FFB500"
           />
         </svg>
       );
 
     case "sbi":
       return (
-        <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
-          {/* Iconic SBI keyhole disc */}
-          <circle cx="32" cy="32" r="22" fill="#00A9E0" />
-          <circle cx="32" cy="27" r="6" fill="#FFFFFF" />
-          <rect x="29.3" y="30" width="5.4" height="24" fill="#FFFFFF" />
+        <svg
+          viewBox="-70 -70 640 640"
+          className="h-full w-full"
+          aria-hidden="true"
+        >
+          <rect
+            x="-70"
+            y="-70"
+            width="640"
+            height="640"
+            rx="140"
+            fill="#FFFFFF"
+          />
+          {/* Official State Bank of India keyhole disc (#1166DD) */}
+          <path
+            fill="#1166DD"
+            d="m234,499a249,249 0 1,1 32,0V295a45,45 0 1,0-32,0"
+          />
         </svg>
       );
 
     case "sib":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#9F1D2C" />
-          {/* SIB Mirror+ curved wing emblem */}
-          <path
-            d="M21 14c12 1.5 23 9 25 17-10 0-19-2-27-5 4-4.5 5-8 2-12Z"
-            fill="#FFFFFF"
+          <rect width="64" height="64" rx="14" fill="#C8102E" />
+          {/* Official South Indian Bank red/white bold SIB emblem */}
+          <rect
+            x="9"
+            y="18"
+            width="46"
+            height="28"
+            rx="7"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeOpacity="0.35"
+            strokeWidth="2"
           />
-          <path
-            d="M19 30c9 3 18 4.5 27 4.5-2.5 8.5-13 15.5-25 17.5 3-4.5 2-9-2-13.5 0 0 3.5-4.5 0-8.5Z"
+          <text
+            x="32"
+            y="38.5"
+            textAnchor="middle"
             fill="#FFFFFF"
-            fillOpacity="0.88"
-          />
+            fontSize="19"
+            fontWeight="900"
+            fontFamily="system-ui, -apple-system, sans-serif"
+            letterSpacing="1"
+          >
+            SIB
+          </text>
         </svg>
       );
 
     case "hdfc":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#004C8F" />
-          {/* Classic HDFC corner frame & center square */}
-          <rect x="13" y="13" width="38" height="38" rx="2" fill="#ED232A" />
-          <rect x="21.5" y="21.5" width="21" height="21" fill="#FFFFFF" />
-          <rect x="29.5" y="13" width="5" height="38" fill="#FFFFFF" />
-          <rect x="13" y="29.5" width="38" height="5" fill="#FFFFFF" />
+          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
+          {/* Official HDFC Bank (#ED232A red & #004C8F blue) square mark */}
+          <rect x="11" y="11" width="42" height="42" fill="#ED232A" />
+          <rect x="20" y="20" width="24" height="24" fill="#FFFFFF" />
+          <rect x="29.5" y="11" width="5" height="42" fill="#FFFFFF" />
+          <rect x="11" y="29.5" width="42" height="5" fill="#FFFFFF" />
           <rect x="25.5" y="25.5" width="13" height="13" fill="#004C8F" />
         </svg>
       );
@@ -136,24 +148,23 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
           <defs>
             <linearGradient id="icici-bg" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#F37E20" />
-              <stop offset="100%" stopColor="#B02A24" />
+              <stop offset="100%" stopColor="#9E2A2B" />
             </linearGradient>
           </defs>
           <rect width="64" height="64" rx="14" fill="url(#icici-bg)" />
-          {/* iMobile oval & 'i' glyph */}
-          <ellipse
+          {/* Official ICICI orange/maroon circle & italicized lowercase 'i' mark */}
+          <circle
             cx="32"
             cy="32"
-            rx="18"
-            ry="22"
-            transform="rotate(20 32 32)"
-            fill="#9E2A2B"
+            r="22"
+            fill="#B02A24"
             stroke="#FFB26B"
-            strokeWidth="2.5"
+            strokeOpacity="0.65"
+            strokeWidth="2"
           />
-          <circle cx="35.5" cy="19.5" r="3.8" fill="#FFFFFF" />
+          <circle cx="36" cy="18.5" r="3.8" fill="#FFFFFF" />
           <path
-            d="M27.5 29.5h8l-3.8 18h-6.5l3.2-13h-3.8l2.9-5Z"
+            d="M27 27.5h8.2l-3.9 19.5h-6.6l3.3-14.2h-4l3-5.3Z"
             fill="#FFFFFF"
           />
         </svg>
@@ -163,31 +174,35 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
           <rect width="64" height="64" rx="14" fill="#FFFFFF" />
-          {/* Axis folded burgundy A ribbon */}
-          <polygon points="32,12 13,50 24,50 37.5,23" fill="#97144D" />
-          <polygon points="32,33 41,50 51,50 42,33" fill="#AE275F" />
+          {/* Official Axis Bank folded burgundy (#97144D) 'A' mark */}
+          <path d="M32 11 11 49h12.6L38.3 22.1 32 11Z" fill="#97144D" />
+          <path d="M34.2 35.8 41.8 49H53L45.4 35.8H34.2Z" fill="#AE275F" />
         </svg>
       );
 
     case "kerala-bank":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <defs>
-            <linearGradient id="kb-bg" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#8B1E24" />
-              <stop offset="100%" stopColor="#5C0D12" />
-            </linearGradient>
-          </defs>
-          <rect width="64" height="64" rx="14" fill="url(#kb-bg)" />
-          {/* KB diamond arch + symbolic district dots */}
-          <circle cx="22" cy="17" r="2.2" fill="#FBBF24" />
-          <circle cx="28.5" cy="14" r="2.2" fill="#FBBF24" />
-          <circle cx="35.5" cy="14" r="2.2" fill="#FBBF24" />
-          <circle cx="42" cy="17" r="2.2" fill="#FBBF24" />
-          <circle cx="17" cy="23" r="2.2" fill="#FB923C" />
-          <circle cx="47" cy="23" r="2.2" fill="#FB923C" />
-          <polygon points="32,21 46,35 32,49 18,35" fill="#F59E0B" />
-          <polygon points="32,27 40,35 32,43 24,35" fill="#7F1D1D" />
+          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
+          {/* Official Kerala Bank circle of 14 district dots + pitched roof & green agriculture leaf */}
+          <g fill="#B91C1C">
+            <circle cx="32" cy="10.5" r="2.2" />
+            <circle cx="41.4" cy="12.6" r="2.2" />
+            <circle cx="48.8" cy="18.5" r="2.2" />
+            <circle cx="52.9" cy="27.2" r="2.2" />
+            <circle cx="52.9" cy="36.8" r="2.2" />
+            <circle cx="48.8" cy="45.5" r="2.2" />
+            <circle cx="41.4" cy="51.4" r="2.2" />
+            <circle cx="32" cy="53.5" r="2.2" />
+            <circle cx="22.6" cy="51.4" r="2.2" />
+            <circle cx="15.2" cy="45.5" r="2.2" />
+            <circle cx="11.1" cy="36.8" r="2.2" />
+            <circle cx="11.1" cy="27.2" r="2.2" />
+            <circle cx="15.2" cy="18.5" r="2.2" />
+            <circle cx="22.6" cy="12.6" r="2.2" />
+          </g>
+          <path d="M19 30 32 19l13 11h-3.5v12h-19V30H19Z" fill="#D97706" />
+          <path d="M25 42c0-6 4.5-10 12-10-1 6-5.5 10-12 10Z" fill="#15803D" />
         </svg>
       );
 
@@ -209,44 +224,67 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
 
     case "csb":
       return (
-        <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#00529B" />
-          {/* CSB Mobile orange/white geometric C ring */}
+        <svg
+          viewBox="62 60 100 100"
+          className="h-full w-full"
+          aria-hidden="true"
+        >
+          <rect x="62" y="60" width="100" height="100" rx="22" fill="#03428E" />
+          {/* Official CSB Bank 3 interlocking Tangelo Orange (#F37024) crescents */}
           <path
-            d="M44 21a16 16 0 1 0 0 22"
-            fill="none"
-            stroke="#FFFFFF"
-            strokeWidth="7.5"
-            strokeLinecap="round"
+            fill="#F37024"
+            d="M109.72,99.41a25.14,25.14,0,0,0-20.83,11.06,18.85,18.85,0,1,1,0,28.2,25.16,25.16,0,1,0,20.83-39.26"
           />
-          <circle cx="43" cy="32" r="5" fill="#F36F21" />
+          <path
+            fill="#F37024"
+            d="M112.51,74.77A25.16,25.16,0,0,0,110,98.21,18.88,18.88,0,1,1,133.34,114a25.16,25.16,0,1,0-20.83-39.26"
+          />
+          <path
+            fill="#F37024"
+            d="M95.78,133a25.1,25.1,0,0,0,17.5-15.8,18.86,18.86,0,1,1-6.85-27.36A25.16,25.16,0,1,0,95.78,133"
+          />
         </svg>
       );
 
     case "dhanlaxmi":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#0F4C5C" />
-          {/* Dhanlaxmi lotus/diamond petals */}
-          <path d="M32 13 43 32 32 51 21 32Z" fill="#F4A261" />
+          <rect width="64" height="64" rx="14" fill="#5B1A5C" />
+          {/* Official Dhanlaxmi Bank purple & gold lotus prosperity emblem */}
+          <path d="M32 13c4 7 6 14 0 23-6-9-4-16 0-23Z" fill="#F4B41A" />
           <path
-            d="M15 32c5-6 12-8 17-8-3 5-3 11 0 16-5 0-12-2-17-8Zm34 0c-5-6-12-8-17-8 3 5 3 11 0 16 5 0 12-2 17-8Z"
+            d="M16 33c5-5 11-6 15-2-2 6-6 9-12 9-2-2-3-4-3-7Zm32 0c-5-5-11-6-15-2 2 6 6 9 12 9 2-2 3-4 3-7Z"
             fill="#FFFFFF"
-            fillOpacity="0.9"
+            fillOpacity="0.92"
           />
+          <path d="M21 44h22l-3 5H24l-3-5Z" fill="#F4B41A" />
         </svg>
       );
 
     case "esaf":
       return (
-        <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#1D4ED8" />
-          {/* ESAF radiant orange arc & soaring wing */}
-          <path
-            d="M16 42c6-13 18-20 33-20-7 8-12 14-14 23H16Z"
-            fill="#F97316"
+        <svg
+          viewBox="0 -100 757 757"
+          className="h-full w-full"
+          aria-hidden="true"
+        >
+          <rect
+            x="0"
+            y="-100"
+            width="757"
+            height="757"
+            rx="165"
+            fill="#243B77"
           />
-          <circle cx="42" cy="18" r="5" fill="#FDE047" />
+          {/* Official ESAF Small Finance Bank Royal Blue twin white figures emblem */}
+          <g fill="#FFFFFF">
+            <polygon points="270,172 171,172 171,74 270,74" />
+            <polygon points="360,302 81,302 81,204 360,204" />
+            <polygon points="171,483 171,204 270,204 270,483" />
+            <polygon points="585,172 487,172 487,74 585,74" />
+            <polygon points="676,302 397,302 397,204 676,204" />
+            <polygon points="487,483 487,204 585,204 585,483" />
+          </g>
         </svg>
       );
 
@@ -254,36 +292,36 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
           <rect width="64" height="64" rx="14" fill="#FFFFFF" />
-          {/* Union Bank Vyom interlocking U & ribbon */}
-          <path
-            d="M18 16v18a14 14 0 0 0 28 0V16"
-            fill="none"
-            stroke="#D71920"
-            strokeWidth="7.5"
-            strokeLinecap="round"
-          />
-          <path
-            d="M25 18v14a7 7 0 0 0 14 0V18"
-            fill="none"
-            stroke="#003B73"
-            strokeWidth="4.5"
-            strokeLinecap="round"
-          />
+          {/* Official Union Bank of India interlocking blue (#00579C) & red (#DA251C) loops */}
+          <g transform="translate(8 9) scale(0.0422)">
+            <path
+              d="m 772.82,0 51.35,0 c 62.71,6.09 124.63,23.63 179.04,56.78 58.96,38.1 102.75,93.78 124.21,160.38 11.4,41.61 12.6,85.44 4.2,127.71 -26.43,108.55 -53.21,217.02 -79.91,325.49 -12.65,50.56 -24.19,102.09 -52.87,145.65 -26.55,34.81 -72.97,46.07 -114.23,35.6 -27.73,-10.22 -46.81,-38.89 -41.93,-68.75 21.65,-86.34 43.33,-172.68 65.01,-259.01 16.79,-67.2 33.62,-134.39 50.39,-201.59 10.67,-43.21 6.72,-91.47 -17.4,-129.62 -29.68,-44.11 -80.42,-66.33 -131.69,-71.36 -56.9,-4.5 -114.99,9.34 -163.93,38.4 -39.5,24.08 -74.34,58.65 -93.83,100.78 -25.63,91.81 -48.62,184.42 -73.03,276.6 -9.05,28.98 -17.7,58.13 -27.51,86.84 -15.32,33.54 -53.49,54.99 -90.47,53.36 -30.58,-0.83 -58.99,-19.83 -70.48,-48.03 -6.8,-17.85 -3.77,-37.41 2.27,-55.14 28.45,-97.02 52.66,-195.21 80.17,-292.54 11.17,-41.73 30.88,-80.93 58.96,-113.97 46.8,-51.01 103.52,-93.36 167.26,-121.65 55.66,-24.99 115.65,-38.94 176.23,-44.91 z"
+              fill="#00579C"
+            />
+            <path
+              d="m 176.12,146.24 c 25.07,-1.05 51.63,4.28 70.72,21.56 17.56,17.07 15.96,43.88 10.22,66.22 -24.16,95.73 -48.55,191.41 -72.52,287.19 -14.78,61.67 -35.81,125.05 -32.96,189.07 2.41,51.66 28.59,101.66 69.92,132.78 46.51,34.47 106.79,48.13 164.08,43.24 67.3,-5.45 132.02,-34.96 181.29,-80.92 17.64,-18.06 34.43,-38.28 43.26,-62.29 27.64,-98.06 52.64,-196.83 79.48,-295.11 9.07,-31.1 21.45,-63.26 48.01,-83.3 25.81,-19.86 60.53,-25.67 91.61,-15.92 26.86,8.01 48.27,32.51 48.46,60.96 -1.5,27.09 -12.39,52.86 -18.78,79.02 -23.1,88.8 -44.8,177.99 -71.56,265.79 -24.3,63.27 -68.93,117.85 -122.42,158.65 -60.5,45.67 -133.24,71.26 -207.29,84.42 -58.02,8.42 -118.21,7.38 -175.04,-7.07 C 138.86,964.26 42.19,886.93 10.08,770.86 -1.36,728.08 -4.02,683.06 1.22,639.12 22.8,540.3 48.3,442.34 73.17,344.29 85.44,295.44 96.3,246.2 110.97,198.03 c 14.37,-27.95 43.09,-47.37 74.15,-51.79 z"
+              fill="#DA251C"
+            />
+          </g>
         </svg>
       );
 
     case "bob":
       return (
-        <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#F26522" />
-          {/* bob World white Baroda Sun B glyph */}
+        <svg viewBox="-6 -6 66 58" className="h-full w-full" aria-hidden="true">
+          <rect x="-6" y="-6" width="66" height="58" rx="14" fill="#F26522" />
+          {/* Official 2026 Bank of Baroda "Baroda Sun" dual-B sunburst emblem from bankofbaroda.bank.in */}
           <path
-            d="M20 16h14c7 0 12 4 12 10 0 3.8-2.2 6.8-5.5 8 4 1.3 6.5 4.7 6.5 9 0 6.5-5 11-13 11H20V16Z"
+            fillRule="evenodd"
+            clipRule="evenodd"
+            d="m28.909 44.1-21.14.018.154-.747 15.402-.445c2.955-.11 5.82-.273 8.593-1.22 5.693-1.911 10.226-5.797 11.559-10.611 1.432-5.16-1.859-10.183-8.06-10.62 5.25-1.547 9.728-4.887 10.915-9.183 1.55-5.587-1.25-8.408-5.983-9.437 7.869-.127 14.015 2.53 11.921 10.084-1.188 4.304-5.775 7.571-10.996 9 6.128.455 9.482 6.316 7.86 11.421-1.696 5.315-5.966 8.618-11.65 10.52-2.773.947-5.647 1.11-8.593 1.22h.018Z"
             fill="#FFFFFF"
           />
           <path
-            d="M27 23v9h6.5c3 0 5-1.8 5-4.5S36.5 23 33.5 23H27Zm0 15v9h7.5c3.5 0 5.5-1.8 5.5-4.5S38 38 34.5 38H27Z"
-            fill="#F26522"
+            fillRule="evenodd"
+            clipRule="evenodd"
+            d="m17.813 41.433-9.917.492c0-.255.009-.2-.018-.446l25.129-7.463.081-.91-25.664 6.662c-.081-.246-.09-.173-.19-.41l26.86-14.934-.272-.746L6.372 37.92c-.162-.236-.09-.136-.29-.346L38.02 7.634l-.39-.81L4.913 36.51c-.154-.11-.253-.191-.417-.291L27.912 2.392h-.988L2.964 35.518a7.283 7.283 0 0 0-.417-.128L16.462 2.338h-.888L.607 35.136H0L9.69.008l18.095.055c8.558-.492 15.32 1.829 13.1 9.855-1.188 4.305-5.666 7.645-10.888 9.073l-.027.119c6.2.437 9.69 5.442 8.258 10.602-1.332 4.814-6.1 8.581-11.794 10.483-2.774.947-5.647 1.11-8.594 1.22l-.027.018Z"
+            fill="#FFFFFF"
           />
         </svg>
       );
@@ -291,15 +329,17 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "kotak":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#003366" />
-          {/* Kotak infinity loop & red vertical bar */}
+          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
+          {/* Official Kotak Mahindra Bank red (#ED1C24) & deep blue (#003366) "Infinity Ka" */}
+          <rect x="6" y="6" width="52" height="52" rx="11" fill="#ED1C24" />
           <path
-            d="M23 23c-5.5 0-9.5 4-9.5 9s4 9 9.5 9c7.5 0 10.5-18 18-18 5.5 0 9.5 4 9.5 9s-4 9-9.5 9c-7.5 0-10.5-18-18-18Z"
+            d="M23.5 23.5c-5.2 0-8.8 3.8-8.8 8.5s3.6 8.5 8.8 8.5c7 0 10-17 17-17 5.2 0 8.8 3.8 8.8 8.5s-3.6 8.5-8.8 8.5c-7 0-10-17-17-17Z"
             fill="none"
             stroke="#FFFFFF"
-            strokeWidth="5.2"
+            strokeWidth="5"
+            strokeLinejoin="round"
           />
-          <rect x="29.5" y="14" width="5" height="36" rx="2" fill="#E31837" />
+          <rect x="29.5" y="15" width="5" height="34" rx="2.5" fill="#003366" />
         </svg>
       );
 
@@ -307,119 +347,135 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
           <rect width="64" height="64" rx="14" fill="#1E3A8A" />
-          {/* Golden flame / lotus mark */}
+          {/* Official Indian Bank Banyan Tree / prosperity emblem */}
           <path
-            d="M32 13c7 9 11 17 11 24a11 11 0 1 1-22 0c0-7 4-15 11-24Z"
+            d="M32 13c9 0 16 5.5 16 12.5 0 4.5-3.2 8-7.5 9.2H23.5C19.2 33.5 16 30 16 25.5 16 18.5 23 13 32 13Z"
             fill="#F59E0B"
           />
           <path
-            d="M32 25c3.5 5 5.5 9.5 5.5 13a5.5 5.5 0 1 1-11 0c0-3.5 2-8 5.5-13Z"
+            d="M28.5 34h7v14h-7V34Zm-9 0h3.5v11h-3.5V34Zm21.5 0h3.5v11H41V34Z"
             fill="#FFFFFF"
+          />
+          <rect
+            x="18"
+            y="48"
+            width="28"
+            height="3.5"
+            rx="1.75"
+            fill="#F59E0B"
           />
         </svg>
       );
 
     case "iob":
       return (
-        <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#004B87" />
-          <circle
-            cx="32"
-            cy="32"
-            r="17"
-            fill="none"
-            stroke="#38BDF8"
-            strokeWidth="4.5"
+        <svg
+          viewBox="-40 -50 560 400"
+          className="h-full w-full"
+          aria-hidden="true"
+        >
+          <rect
+            x="-40"
+            y="-50"
+            width="560"
+            height="400"
+            rx="90"
+            fill="#FFFFFF"
           />
-          <circle cx="32" cy="32" r="8" fill="#FFFFFF" />
+          {/* Official Indian Overseas Bank stepped Royal Blue (#013CC8) chevron peaks */}
           <path
-            d="M15 41c9-4 25-4 34 0"
-            fill="none"
-            stroke="#FFFFFF"
-            strokeWidth="3.5"
-            strokeLinecap="round"
+            d="m 245,15 112.5,106.3 -10.3,10.4 -102,-96.3 -99.9,99.4 -10.7,-10.2 L 245,15 Z"
+            fill="#013CC8"
+          />
+          <path
+            d="m 125,130 112.5,106.4 -10.3,10.3 -101.9,-96.3 -100.2,99.3 -10.6,-10 L 125,130 Z"
+            fill="#013CC8"
+          />
+          <path
+            d="m 363,161 94.3,88.5 -10.4,10.5 -83.5,-78.8 -82.4,81.3 -10.8,-10.1 L 363,161 Z"
+            fill="#013CC8"
           />
         </svg>
       );
 
     case "pnb":
       return (
-        <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#9F1239" />
+        <svg viewBox="-3 -3 68 68" className="h-full w-full" aria-hidden="true">
+          {/* Official Punjab National Bank maroon (#9E173B) & gold (#FAB90C) "प" monogram */}
           <path
-            d="M32 13 46 23l-5 19H23l-5-19 14-10Z"
-            fill="none"
-            stroke="#FBBF24"
-            strokeWidth="4.5"
-            strokeLinejoin="round"
+            d="m53.114.795h-44.707c-4.178 0-7.613 3.47-7.613 7.71v44.511c0 4.238 3.435 7.709 7.613 7.709h44.707c4.203 0 7.615-3.471 7.615-7.709v-44.51c0-4.24-3.412-7.71-7.615-7.71"
+            fill="#9E173B"
           />
-          <circle cx="32" cy="30" r="6" fill="#FFFFFF" />
+          <path
+            d="m42 8.622h10.913v44.286h-10.913v-12.54c-9.613 3.515-18.602 3.825-26.86-4.266-3.421-3.56-5.35-8.41-4.543-16.86.138-1.294-.467-7.296-1.986-10.632h9.693c4.541 7.21-1.41 16.412 5.547 22.286 9.482 6.138 17.749-1.202 18.149-7.829zm-10.873 4.57c5.168 0 9.343 4.181 9.343 9.249 0 5.115-4.175 9.255-9.343 9.255-5.167 0-9.387-4.14-9.387-9.255 0-5.068 4.22-9.249 9.387-9.249"
+            fill="#FAB90C"
+            fillRule="evenodd"
+          />
         </svg>
       );
 
     case "idfc":
       return (
-        <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#9E1C37" />
-          <rect
-            x="16"
-            y="16"
-            width="32"
-            height="32"
-            rx="6"
-            fill="none"
-            stroke="#FFFFFF"
-            strokeWidth="4"
+        <svg viewBox="0 0 71 71" className="h-full w-full" aria-hidden="true">
+          <rect width="71" height="71" rx="15" fill="#9D1D27" />
+          {/* Official IDFC FIRST Bank burgundy & white square stacked bars emblem */}
+          <path
+            fillRule="evenodd"
+            fill="#FFFFFF"
+            d="M 15.37 15.37 L 55.63 15.37 L 55.63 55.64 L 15.36 55.64 Z M 59.02 11.98 L 11.97 11.98 L 11.97 59.02 L 59.02 59.02 Z"
           />
-          <path d="M25 40V24h14v4.5h-9v2.8h7.5V35.5H30V40h-5Z" fill="#FFFFFF" />
+          <path
+            fill="#FFFFFF"
+            d="M 19.67 27.38 H 51.32 V 19.68 H 19.67 Z M 19.67 51.32 H 27.37 V 43.63 H 19.67 Z M 19.67 39.35 H 39.34 V 31.65 H 19.67 Z"
+          />
         </svg>
       );
 
     case "indusind":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#881337" />
-          <path
-            d="M21 44c0-13 5-22 11-28 6 6 11 15 11 28"
+          <rect width="64" height="64" rx="14" fill="#98272A" />
+          {/* IndusInd Bank emblem sphere & crest */}
+          <circle
+            cx="32"
+            cy="32"
+            r="19"
             fill="none"
             stroke="#F59E0B"
-            strokeWidth="5"
-            strokeLinecap="round"
+            strokeWidth="3.5"
           />
-          <circle cx="32" cy="39" r="5" fill="#FFFFFF" />
+          <path
+            d="M21 37c2.5-6 7-10 11-10s8.5 4 11 10H21Zm4-14 4 4M43 23l-4 4"
+            fill="#FFFFFF"
+            stroke="#FFFFFF"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="32" cy="34" r="3" fill="#98272A" />
         </svg>
       );
 
     case "boi":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#0369A1" />
+          <rect width="64" height="64" rx="14" fill="#004B8D" />
+          {/* Official Bank of India saffron-orange (#F37021) 5-point Star */}
           <polygon
-            points="32,14 37,26 50,27 40,35 43,48 32,41 21,48 24,35 14,27 27,26"
-            fill="#FB923C"
+            points="32,12 37.2,25.5 51.5,26.3 40.3,35.4 44,49.5 32,41.6 20,49.5 23.7,35.4 12.5,26.3 26.8,25.5"
+            fill="#F37021"
           />
-          <circle cx="32" cy="33" r="5.5" fill="#FFFFFF" />
+          <circle cx="32" cy="32.5" r="5" fill="#004B8D" />
         </svg>
       );
 
     case "yes":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#1D4ED8" />
-          <path
-            d="M18 20l14 14 14-14"
-            fill="none"
-            stroke="#FFFFFF"
-            strokeWidth="6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M32 34v15"
-            stroke="#EF4444"
-            strokeWidth="6"
-            strokeLinecap="round"
-          />
+          <rect width="64" height="64" rx="14" fill="#005192" />
+          {/* Official Yes Bank deep blue (#005192), crimson ribbon (#C4261B) & tick wing */}
+          <path d="M14 21h10l8 12 10-16h10L34 45h-8L14 21Z" fill="#FFFFFF" />
+          <path d="M35 16 49 12 33 48h-8l10-32Z" fill="#C4261B" />
         </svg>
       );
 
@@ -481,7 +537,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
           <rect width="64" height="64" rx="14" fill="#FFFFFF" />
-          {/* Official UPI inspired orange & green dual chevrons */}
+          {/* Official NPCI UPI orange & green dual chevrons */}
           <polygon points="20,16 36,32 20,48 26,32" fill="#F37021" />
           <polygon points="31,16 47,32 31,48 37,32" fill="#008B45" />
         </svg>

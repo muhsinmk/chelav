@@ -33,6 +33,11 @@ import {
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
 import { ConfirmDialog } from "./ui/confirm-dialog";
+import {
+  getActionErrorMessage,
+  isOfflineNow,
+  SaveStatusNotice,
+} from "./ui/save-status";
 
 const ACCOUNT_TYPE_LABELS: Record<DebitAccount["account_type"], string> = {
   SAVINGS: "Savings",
@@ -44,6 +49,7 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<DebitAccount | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const [accountName, setAccountName] = useState("");
@@ -67,6 +73,7 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
     setBalance("");
     setLogoKey("");
     setIsPrimary(false);
+    setFormError(null);
   };
 
   const startEdit = (acc: DebitAccount) => {
@@ -78,11 +85,20 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
     setBalance(String(acc.current_balance));
     setLogoKey(acc.logo_key || "");
     setIsPrimary(Boolean(acc.is_primary));
+    setFormError(null);
     setShowForm(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPending) return;
+    if (isOfflineNow()) {
+      setFormError(
+        "You appear to be offline. Reconnect to the internet and try again."
+      );
+      return;
+    }
+    setFormError(null);
     const payload = {
       account_name: accountName,
       bank_name: bankName,
@@ -94,12 +110,18 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
     };
 
     startTransition(async () => {
-      if (editingId) {
-        await updateDebitAccountAction(editingId, payload);
-      } else {
-        await addDebitAccountAction(payload);
+      try {
+        if (editingId) {
+          await updateDebitAccountAction(editingId, payload);
+        } else {
+          await addDebitAccountAction(payload);
+        }
+        resetForm();
+      } catch (err) {
+        setFormError(
+          getActionErrorMessage(err, "Failed to save bank account.")
+        );
       }
-      resetForm();
     });
   };
 
@@ -253,11 +275,26 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
                   />
                 </label>
               </div>
+              <SaveStatusNotice
+                className="sm:col-span-2 lg:col-span-3"
+                isPending={isPending}
+                label={
+                  editingId
+                    ? "Updating bank account..."
+                    : "Saving bank account..."
+                }
+                error={formError}
+              />
               <div className="sm:col-span-2 lg:col-span-3 flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={resetForm}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isPending}
+                  onClick={resetForm}
+                >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={isPending}>
+                <Button type="submit" loading={isPending}>
                   {isPending
                     ? "Saving..."
                     : editingId
