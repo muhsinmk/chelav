@@ -1,12 +1,17 @@
 import { AccountsView } from "@/components/accounts-view";
 import { requirePageAuth } from "@/lib/auth";
-import { getCardsAndAccountsData } from "@/lib/data";
+import { getTransactionsPageData } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
 export default async function AccountsPage() {
   await requirePageAuth();
-  const data = await getCardsAndAccountsData();
+  const data = await getTransactionsPageData();
 
-  return <AccountsView accounts={data.debitAccounts} />;
+  return (
+    <AccountsView
+      accounts={data.debitAccounts}
+      transactions={data.transactions}
+    />
+  );
 }

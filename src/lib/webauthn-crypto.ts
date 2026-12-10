@@ -374,3 +374,138 @@ export function parseDeviceNameFromUserAgent(
 
   return browser ? `${os} · ${browser}` : os;
 }
+
+export const RECENT_OAUTH_RECOVERY_WINDOW_MS = 5 * 60 * 1000;
+
+export function isRecentOAuthTimestamp(
+  oauthAt?: number | null,
+  now = Date.now()
+): boolean {
+  if (typeof oauthAt !== "number" || !Number.isFinite(oauthAt)) return false;
+  return (
+    oauthAt <= now + 30_000 && now - oauthAt <= RECENT_OAUTH_RECOVERY_WINDOW_MS
+  );
+}
+
+export function validateBiometricBackupPinPolicy(input: {
+  nextBiometricEnabled: boolean;
+  hasPasswordAfter: boolean;
+  requestedPasswordEnabled?: boolean;
+  removePassword?: boolean;
+}):
+  | { ok: true; enforcedPasswordEnabled?: boolean }
+  | { ok: false; error: string } {
+  if (input.removePassword && input.nextBiometricEnabled) {
+    return {
+      ok: false,
+      error:
+        "Turn off Biometric Lock before removing your backup App PIN / Password.",
+    };
+  }
+  if (input.nextBiometricEnabled && !input.hasPasswordAfter) {
+    return {
+      ok: false,
+      error:
+        "Set a backup App PIN / Password (4–64 characters) along with Biometric Lock so you can still unlock on PC or other devices.",
+    };
+  }
+  if (input.nextBiometricEnabled && input.requestedPasswordEnabled === false) {
+    return {
+      ok: false,
+      error:
+        "Backup App PIN / Password must stay active while Biometric Lock is enabled for PC fallback.",
+    };
+  }
+  if (input.nextBiometricEnabled && input.hasPasswordAfter) {
+    return { ok: true, enforcedPasswordEnabled: true };
+  }
+  return { ok: true, enforcedPasswordEnabled: input.requestedPasswordEnabled };
+}
+
+export const PASSWORD_VERIFY_MAX_FAILURES = 6;
+export const PASSWORD_VERIFY_WINDOW_MS = 5 * 60 * 1000;
+export const PASSWORD_VERIFY_LOCKOUT_MS = 5 * 60 * 1000;
+
+interface FailureBucket {
+  timestamps: number[];
+  lockedUntil: number;
+}
+
+const passwordFailuresByUser = new Map<string, FailureBucket>();
+const MAX_TRACKED_RATE_USERS = 500;
+
+function prunePasswordFailureBuckets(now: number) {
+  for (const [k, b] of passwordFailuresByUser.entries()) {
+    const fresh = b.timestamps.filter(
+      (ts) => now - ts < PASSWORD_VERIFY_WINDOW_MS
+    );
+    if (fresh.length === 0 && b.lockedUntil <= now) {
+      passwordFailuresByUser.delete(k);
+    } else {
+      b.timestamps = fresh;
+    }
+  }
+  while (passwordFailuresByUser.size > MAX_TRACKED_RATE_USERS) {
+    const oldest = passwordFailuresByUser.keys().next().value;
+    if (!oldest) break;
+    passwordFailuresByUser.delete(oldest);
+  }
+}
+
+export function checkPasswordVerifyRateLimit(
+  userEmail: string,
+  now = Date.now()
+): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
+  const key = userEmail.trim().toLowerCase();
+  const bucket = passwordFailuresByUser.get(key);
+  if (!bucket) return { allowed: true };
+
+  if (bucket.lockedUntil > now) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(
+        1,
+        Math.ceil((bucket.lockedUntil - now) / 1000)
+      ),
+    };
+  }
+  return { allowed: true };
+}
+
+export function recordPasswordVerifyFailure(
+  userEmail: string,
+  now = Date.now()
+): { locked: boolean; retryAfterSeconds: number; remainingAttempts: number } {
+  prunePasswordFailureBuckets(now);
+  const key = userEmail.trim().toLowerCase();
+  const bucket = passwordFailuresByUser.get(key) ?? {
+    timestamps: [],
+    lockedUntil: 0,
+  };
+  bucket.timestamps = bucket.timestamps.filter(
+    (ts) => now - ts < PASSWORD_VERIFY_WINDOW_MS
+  );
+  bucket.timestamps.push(now);
+
+  if (bucket.timestamps.length >= PASSWORD_VERIFY_MAX_FAILURES) {
+    bucket.lockedUntil = now + PASSWORD_VERIFY_LOCKOUT_MS;
+    bucket.timestamps = [];
+    passwordFailuresByUser.set(key, bucket);
+    return {
+      locked: true,
+      retryAfterSeconds: Math.ceil(PASSWORD_VERIFY_LOCKOUT_MS / 1000),
+      remainingAttempts: 0,
+    };
+  }
+
+  passwordFailuresByUser.set(key, bucket);
+  return {
+    locked: false,
+    retryAfterSeconds: 0,
+    remainingAttempts: PASSWORD_VERIFY_MAX_FAILURES - bucket.timestamps.length,
+  };
+}
+
+export function clearPasswordVerifyFailures(userEmail: string) {
+  passwordFailuresByUser.delete(userEmail.trim().toLowerCase());
+}

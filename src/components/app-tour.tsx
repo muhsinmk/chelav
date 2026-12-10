@@ -34,7 +34,7 @@ const TOUR_STEPS: TourStep[] = [
     title: "Your Balance & Privacy Lock",
     badge: "Step 1 · Overview",
     description:
-      "Tap the label or currency dropdown to switch between Total balance, Credit available, and Net cash flow.",
+      "Tap the dropdown button beside your balance to switch between Total balance, Credit available, and Net cash flow.",
     tip: "Tap the eye icon to hide amounts anytime. When App Lock is enabled, revealing balances requires biometric or password verification.",
     icon: Eye,
     target: "balance-hero",

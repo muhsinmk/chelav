@@ -15,7 +15,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { CreditCard } from "@/types/finance";
-import { CardNetworkLogo, resolveCardNetwork } from "../ui/card-network-logo";
+import { BankLogo } from "../ui/bank-logo";
+import { CurrencyAmount } from "../ui/currency";
 import {
   ActionPanel,
   HeroAmount,
@@ -25,21 +26,25 @@ import {
 import { Skeleton } from "../ui/primitives";
 import { useOptionSwitchSkeleton } from "../ui/use-option-skeleton";
 
-const CURRENCY = process.env.NEXT_PUBLIC_CURRENCY || "INR";
-
 export function BalanceHero({
   spendable,
   creditAvailable,
   cashFlow,
+  periodLabel,
 }: {
   spendable: number;
   creditAvailable: number;
   cashFlow: number;
+  periodLabel?: string;
 }) {
   const views = [
     { key: "spendable", label: "Total balance", value: spendable },
     { key: "credit", label: "Credit available", value: creditAvailable },
-    { key: "flow", label: "Net cash flow", value: cashFlow },
+    {
+      key: "flow",
+      label: periodLabel ? `Net cash flow · ${periodLabel}` : "Net cash flow",
+      value: cashFlow,
+    },
   ];
   const [viewKey, setViewKey] = useState("spendable");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -64,10 +69,15 @@ export function BalanceHero({
                 onClick={() => setMenuOpen((v) => !v)}
                 aria-expanded={menuOpen}
                 aria-label="Choose which balance to show"
-                className="inline-flex items-center gap-1 text-[15px] font-medium"
+                title="Switch balance view"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border/60 bg-foreground/[0.06] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
-                {CURRENCY}
-                <ChevronDown className="h-4 w-4" />
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 transition-transform duration-150",
+                    menuOpen && "rotate-180"
+                  )}
+                />
               </button>
               {menuOpen && (
                 <>
@@ -105,47 +115,187 @@ export function BalanceHero({
   );
 }
 
-export function CardActions({ card }: { card?: CreditCard }) {
+export function CardActions({
+  card,
+  cards,
+}: {
+  card?: CreditCard;
+  cards?: CreditCard[];
+}) {
   const { income, expense, transfer, more } = useCommonActions();
+  const cardList = cards && cards.length > 0 ? cards : card ? [card] : [];
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const activeCard =
+    cardList.find((c) => c.id === selectedId) ?? cardList[0] ?? undefined;
+  const hasMultiple = cardList.length > 1;
+  const stackedCards = cardList.slice(0, 3);
+
+  const renderRoundBadge = (c: CreditCard, highlighted = false) => {
+    return (
+      <span
+        key={c.id}
+        className={cn(
+          "inline-flex rounded-full transition-transform",
+          highlighted && "ring-2 ring-white/80"
+        )}
+      >
+        <BankLogo
+          logoKey={c.logo_key}
+          hint={`${c.issuer} ${c.card_name}`}
+          kind="card"
+          size="xs"
+          className="h-5 w-5 rounded-full bg-white/95 p-0.5 ring-1 ring-black/10"
+        />
+      </span>
+    );
+  };
 
   return (
-    <section>
-      {/* Card peeking out from behind the action panel */}
-      <Link
-        href="/cards"
-        className="relative mx-[11px] flex h-[54px] items-start justify-between gap-3 overflow-hidden rounded-t-2xl px-3 pt-3 text-sm font-medium text-white"
+    <section className="relative">
+      {/* Card(s) peeking out from behind the action panel */}
+      <div
+        className="relative mx-[11px] flex h-[54px] items-start justify-between gap-2 overflow-hidden rounded-t-2xl px-3 pt-3 text-sm font-medium text-white"
         style={{
           background:
             "radial-gradient(80% 160% at 30% 0%, #a84552 0%, transparent 70%), linear-gradient(90deg, #6d202c, #2a0b10)",
         }}
       >
-        <span className="flex min-w-0 items-center gap-1">
-          <span className="truncate">{card ? "My card" : "Add card"}</span>
-          <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
-        </span>
-        {card ? (
-          <div className="flex min-w-0 shrink-0 items-center gap-2">
-            <span className="truncate whitespace-nowrap text-xs font-medium tracking-wide text-white/90 tabular-nums sm:text-sm">
-              {card.last4 ? `•••• ${card.last4}` : card.issuer}
+        <Link
+          href="/cards"
+          className="flex min-w-0 shrink items-center gap-1.5 hover:opacity-90"
+        >
+          <span className="truncate">
+            {cardList.length === 0
+              ? "Add card"
+              : hasMultiple
+                ? "My cards"
+                : "My card"}
+          </span>
+          {hasMultiple && (
+            <span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white tabular-nums">
+              {cardList.length}
             </span>
-            <CardNetworkLogo
-              network={resolveCardNetwork(
-                card.card_network,
-                card.card_name,
-                card.issuer
-              )}
-              size="xs"
-            />
-          </div>
+          )}
+          <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
+        </Link>
+
+        {activeCard ? (
+          hasMultiple ? (
+            <button
+              type="button"
+              onClick={() => setPickerOpen((v) => !v)}
+              aria-expanded={pickerOpen}
+              aria-label="Switch credit card"
+              className="flex min-w-0 items-center gap-2 rounded-full bg-white/10 py-0.5 pl-2.5 pr-1.5 transition-colors hover:bg-white/20"
+            >
+              <span className="max-w-[115px] truncate text-xs font-medium text-white/95 sm:max-w-[140px]">
+                {activeCard.last4
+                  ? `•••• ${activeCard.last4}`
+                  : activeCard.card_name || activeCard.issuer}
+              </span>
+              <span className="flex items-center -space-x-1.5">
+                {stackedCards.map((c) =>
+                  renderRoundBadge(c, c.id === activeCard.id)
+                )}
+              </span>
+              <ChevronDown
+                className={cn(
+                  "h-3.5 w-3.5 shrink-0 opacity-75 transition-transform duration-150",
+                  pickerOpen && "rotate-180"
+                )}
+              />
+            </button>
+          ) : (
+            <Link
+              href="/cards"
+              className="flex min-w-0 shrink items-center gap-2 hover:opacity-90"
+            >
+              <span className="truncate whitespace-nowrap text-xs font-medium tracking-wide text-white/90 tabular-nums sm:text-sm">
+                {activeCard.last4
+                  ? `•••• ${activeCard.last4}`
+                  : activeCard.issuer || activeCard.card_name}
+              </span>
+              {renderRoundBadge(activeCard)}
+            </Link>
+          )
         ) : (
-          <div className="flex shrink-0 items-center gap-1.5">
+          <Link
+            href="/cards"
+            className="flex shrink-0 items-center gap-1.5 hover:opacity-90"
+          >
             <span className="whitespace-nowrap text-xs tracking-wide text-white/80 tabular-nums">
               •••• 0000
             </span>
             <Plus className="h-4 w-4 opacity-70" />
-          </div>
+          </Link>
         )}
-      </Link>
+      </div>
+
+      {pickerOpen && hasMultiple && (
+        <>
+          <div
+            className="fixed inset-0 z-30"
+            onClick={() => setPickerOpen(false)}
+          />
+          <div className="sheet absolute right-3 top-11 z-40 w-[min(19rem,calc(100vw-2rem))] rounded-2xl p-2 text-left">
+            <div className="flex items-center justify-between px-2 py-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Your Cards ({cardList.length})
+              </span>
+              <Link
+                href="/cards"
+                onClick={() => setPickerOpen(false)}
+                className="text-[11px] font-semibold text-brand-400 hover:underline"
+              >
+                Manage all
+              </Link>
+            </div>
+            <div className="app-scroll max-h-60 space-y-1 overflow-y-auto pt-1">
+              {cardList.map((c) => {
+                const selected = c.id === activeCard?.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(c.id);
+                      setPickerOpen(false);
+                    }}
+                    className={cn(
+                      "flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors",
+                      selected ? "bg-brand-500/15" : "hover:bg-accent"
+                    )}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      {renderRoundBadge(c, selected)}
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-foreground">
+                          {c.card_name}
+                        </p>
+                        <p className="truncate text-[10px] text-muted-foreground">
+                          {c.issuer}
+                          {c.last4 ? ` ··${c.last4}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <CurrencyAmount
+                        value={c.available_balance}
+                        className="block text-xs font-semibold text-emerald-500"
+                      />
+                      <span className="block text-[10px] text-muted-foreground">
+                        avail
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
 
       <div data-tour="quick-actions">
         <ActionPanel

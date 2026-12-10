@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
   Building2,
+  ChevronRight,
   Pencil,
   Plus,
   Star,
@@ -16,8 +17,13 @@ import {
   setPrimaryDebitAccountAction,
   updateDebitAccountAction,
 } from "@/app/actions/finance";
+import { getTransactionsForAsset } from "@/lib/finance-logic";
 import { cn, formatCurrency } from "@/lib/utils";
-import type { DebitAccount } from "@/types/finance";
+import type { DebitAccount, Transaction } from "@/types/finance";
+import {
+  AssetTransactionsModal,
+  type SelectedAssetMeta,
+} from "./asset-transactions-modal";
 import { BankLogo, BankLogoPicker } from "./ui/bank-logo";
 import {
   Badge,
@@ -45,7 +51,16 @@ const ACCOUNT_TYPE_LABELS: Record<DebitAccount["account_type"], string> = {
   WALLET: "UPI Wallet",
 };
 
-export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
+export function AccountsView({
+  accounts,
+  transactions = [],
+}: {
+  accounts: DebitAccount[];
+  transactions?: Transaction[];
+}) {
+  const [selectedAsset, setSelectedAsset] = useState<SelectedAssetMeta | null>(
+    null
+  );
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<DebitAccount | null>(null);
@@ -62,6 +77,17 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
   const [isPrimary, setIsPrimary] = useState(false);
 
   const common = useCommonActions();
+
+  const txCountByAccountId = useMemo(
+    () =>
+      new Map(
+        accounts.map((a) => [
+          a.id,
+          getTransactionsForAsset(transactions, a.id).length,
+        ])
+      ),
+    [accounts, transactions]
+  );
 
   const resetForm = () => {
     setShowForm(false);
@@ -322,6 +348,7 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {accounts.map((acc) => {
             const isNegative = acc.current_balance < 0;
+            const accTxCount = txCountByAccountId.get(acc.id) ?? 0;
             return (
               <Card
                 key={acc.id}
@@ -342,7 +369,22 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
                   )}
                 />
 
-                <div className="relative space-y-3.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedAsset({
+                      id: acc.id,
+                      kind: "bank",
+                      title: acc.account_name,
+                      subtitle: `${acc.bank_name}${acc.last4 ? ` · •••• ${acc.last4}` : ""} · ${ACCOUNT_TYPE_LABELS[acc.account_type]}`,
+                      logoKey: acc.logo_key,
+                      bankHint: `${acc.bank_name} ${acc.account_name}`,
+                      last4: acc.last4,
+                    })
+                  }
+                  aria-label={`View transactions for ${acc.account_name}`}
+                  className="relative block w-full cursor-pointer space-y-3.5 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60"
+                >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <BankLogo
@@ -362,7 +404,7 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
                       {acc.is_primary && (
                         <Badge
                           tone="info"
@@ -383,11 +425,15 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
                       <span className="text-[11px] font-medium text-muted-foreground">
                         Balance
                       </span>
-                      {isNegative && (
-                        <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-400">
-                          Overdrawn
-                        </span>
-                      )}
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-400">
+                        {isNegative && (
+                          <span className="mr-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-400">
+                            Overdrawn
+                          </span>
+                        )}
+                        {accTxCount} txn{accTxCount === 1 ? "" : "s"}
+                        <ChevronRight className="h-3 w-3 opacity-80" />
+                      </span>
                     </div>
                     <p
                       className={cn(
@@ -419,9 +465,9 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
                       </span>
                     </div>
                   </div>
-                </div>
+                </button>
 
-                <div className="relative mt-3 flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                <div className="relative mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
                   <button
                     type="button"
                     disabled={isPending}
@@ -475,6 +521,13 @@ export function AccountsView({ accounts }: { accounts: DebitAccount[] }) {
           })}
         </div>
       )}
+
+      <AssetTransactionsModal
+        key={selectedAsset?.id ?? "none"}
+        asset={selectedAsset}
+        transactions={transactions}
+        onClose={() => setSelectedAsset(null)}
+      />
 
       {pendingDelete && (
         <ConfirmDialog

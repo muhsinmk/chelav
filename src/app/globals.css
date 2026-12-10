@@ -166,11 +166,13 @@
   html {
     background-color: hsl(var(--background));
     min-height: 100%;
+    overflow-x: clip;
   }
 
   body {
     background-color: transparent;
     min-height: 100dvh;
+    overflow-x: clip;
   }
 }
 

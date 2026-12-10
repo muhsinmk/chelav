@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown, Plus, Search, Tag, X } from "lucide-react";
 import { TRANSACTION_TAGS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { Button, Input } from "./primitives";
 
 function parseTagList(raw: string): string[] {
   const seen = new Set<string>();
@@ -41,16 +42,6 @@ export function TagMultiSelect({
 
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
-  const [coords, setCoords] = React.useState<{
-    left: number;
-    width: number;
-    top?: number;
-    bottom?: number;
-    maxHeight: number;
-  } | null>(null);
-
-  const triggerRef = React.useRef<HTMLDivElement>(null);
-  const menuRef = React.useRef<HTMLDivElement>(null);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
 
   const allOptions = React.useMemo(() => {
@@ -78,91 +69,26 @@ export function TagMultiSelect({
     cleanSearch.length > 0 &&
     !allOptions.some((t) => t.toLowerCase() === cleanSearch.toLowerCase());
 
-  const computeCoords = React.useCallback(() => {
-    const el = triggerRef.current;
-    if (!el) return null;
-    const rect = el.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom - 10;
-    const spaceAbove = rect.top - 10;
-    const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
-    const width = Math.min(Math.max(rect.width, 220), window.innerWidth - 16);
-    const left = Math.max(
-      8,
-      Math.min(rect.left, window.innerWidth - width - 8)
-    );
-    const maxHeight = Math.max(
-      140,
-      Math.min(260, openUp ? spaceAbove : spaceBelow)
-    );
-
-    if (openUp) {
-      return {
-        left,
-        width,
-        bottom: window.innerHeight - rect.top + 6,
-        maxHeight,
-      };
-    }
-    return {
-      left,
-      width,
-      top: rect.bottom + 6,
-      maxHeight,
-    };
-  }, []);
-
   React.useEffect(() => {
     if (!open) return;
-    const updatePosition = () => {
-      const next = computeCoords();
-      if (next) setCoords(next);
-    };
-
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
-    const onPointerDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (
-        triggerRef.current?.contains(target) ||
-        menuRef.current?.contains(target)
-      ) {
-        return;
-      }
-      setOpen(false);
-    };
-    const onScroll = (e: Event) => {
-      if (
-        menuRef.current &&
-        e.target instanceof Node &&
-        menuRef.current.contains(e.target)
-      ) {
-        return;
-      }
-      updatePosition();
-    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
 
-    document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", onScroll, true);
-
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", onScroll, true);
-    };
-  }, [open, computeCoords]);
-
-  const toggleOpen = () => {
-    if (!open) {
-      setSearch("");
-      setCoords(computeCoords());
-      setOpen(true);
-      requestAnimationFrame(() => searchInputRef.current?.focus());
-    } else {
-      setOpen(false);
+  const openPicker = () => {
+    setSearch("");
+    setOpen(true);
+    // Avoid popping open the soft keyboard automatically on touch devices
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(pointer: fine)").matches
+    ) {
+      requestAnimationFrame(() =>
+        searchInputRef.current?.focus({ preventScroll: true })
+      );
     }
   };
 
@@ -185,14 +111,15 @@ export function TagMultiSelect({
   return (
     <div className={cn("relative w-full", className)}>
       <div
-        ref={triggerRef}
         role="button"
         tabIndex={0}
-        onClick={toggleOpen}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={openPicker}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            toggleOpen();
+            openPicker();
           }
         }}
         className={cn(
@@ -200,7 +127,7 @@ export function TagMultiSelect({
           open && "ring-2 ring-ring"
         )}
       >
-        <div className="flex flex-1 flex-wrap items-center gap-1.5 min-w-0">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           {selected.length === 0 ? (
             <span className="flex items-center gap-1.5 px-0.5 text-muted-foreground">
               <Tag className="h-3.5 w-3.5 shrink-0" />
@@ -212,7 +139,7 @@ export function TagMultiSelect({
                 key={tag}
                 className="inline-flex items-center gap-1 rounded-lg bg-brand-500/15 px-2 py-0.5 text-xs font-medium text-brand-600 dark:text-brand-300"
               >
-                <span className="max-w-[110px] truncate">{tag}</span>
+                <span className="max-w-[110px] truncate">#{tag}</span>
                 <button
                   type="button"
                   aria-label={`Remove ${tag}`}
@@ -220,7 +147,7 @@ export function TagMultiSelect({
                     e.stopPropagation();
                     toggleTag(tag);
                   }}
-                  className="rounded hover:bg-brand-500/25 p-0.5"
+                  className="rounded p-0.5 hover:bg-brand-500/25"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -238,113 +165,152 @@ export function TagMultiSelect({
       </div>
 
       {open &&
-        coords &&
         typeof document !== "undefined" &&
         createPortal(
           <div
-            ref={menuRef}
-            style={{
-              position: "fixed",
-              left: `${coords.left}px`,
-              width: `${coords.width}px`,
-              top: coords.top !== undefined ? `${coords.top}px` : undefined,
-              bottom:
-                coords.bottom !== undefined ? `${coords.bottom}px` : undefined,
-              zIndex: 9999,
-            }}
-            className="rounded-xl border border-border bg-card p-1.5 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Select Tags"
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-[75] flex items-end justify-center bg-black/70 p-0 pt-[env(safe-area-inset-top)] backdrop-blur-sm sm:items-center sm:p-4"
           >
-            <div className="mb-1.5 border-b border-border/70 px-0.5 pb-1.5">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      if (canCreateCustom) {
-                        addCustomTag();
-                      } else if (filteredOptions.length === 1) {
-                        toggleTag(filteredOptions[0]);
-                      }
-                    }
-                  }}
-                  placeholder="Search or create tag..."
-                  className="flex h-8 w-full rounded-lg border border-input bg-background/90 pl-8 pr-2.5 text-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-              </div>
-            </div>
-
             <div
-              style={{ maxHeight: `${Math.max(110, coords.maxHeight - 84)}px` }}
-              className="app-scroll space-y-0.5 overflow-y-auto overscroll-contain pr-0.5"
+              onClick={(e) => e.stopPropagation()}
+              className="sheet nav-view-enter flex max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] w-full flex-col rounded-t-[28px] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-4 shadow-2xl sm:max-h-[85dvh] sm:max-w-md sm:rounded-[28px] sm:p-5 sm:pb-5"
             >
-              {canCreateCustom && (
+              <div
+                aria-hidden="true"
+                className="mx-auto mb-3 h-1 w-10 rounded-full bg-border sm:hidden"
+              />
+
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold tracking-tight text-foreground">
+                    Select Tags
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    {selected.length === 0
+                      ? "Tap one or more tags below or create a custom tag"
+                      : `${selected.length} tag${selected.length === 1 ? "" : "s"} selected`}
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={addCustomTag}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-brand-600 hover:bg-brand-500/10 dark:text-brand-400"
+                  onClick={() => setOpen(false)}
+                  aria-label="Close tag selector"
+                  className="rounded-full p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
-                  <Plus className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">
-                    Add &ldquo;{cleanSearch}&rdquo;
-                  </span>
-                </button>
-              )}
-
-              {filteredOptions.length === 0 && !canCreateCustom ? (
-                <p className="px-2.5 py-2.5 text-center text-xs text-muted-foreground">
-                  No matching tags
-                </p>
-              ) : (
-                filteredOptions.map((tag) => {
-                  const isSelected = selectedKeys.has(tag.toLowerCase());
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => toggleTag(tag)}
-                      className={cn(
-                        "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors",
-                        isSelected
-                          ? "bg-brand-500/15 font-medium text-brand-600 dark:text-brand-300"
-                          : "text-foreground hover:bg-accent/80"
-                      )}
-                    >
-                      <span className="truncate">{tag}</span>
-                      <span
-                        className={cn(
-                          "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
-                          isSelected
-                            ? "border-brand-500 bg-brand-600 text-white"
-                            : "border-border/90 bg-background/60"
-                        )}
-                      >
-                        {isSelected && <Check className="h-2.5 w-2.5" />}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            {selected.length > 0 && (
-              <div className="mt-1.5 flex items-center justify-between border-t border-border/70 px-2 pt-2 text-[11px]">
-                <span className="text-muted-foreground">
-                  {selected.length} selected
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onChange("")}
-                  className="font-medium text-muted-foreground hover:text-foreground"
-                >
-                  Clear all
+                  <X className="h-4 w-4" />
                 </button>
               </div>
-            )}
+
+              <div className="mb-3 flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    ref={searchInputRef}
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        if (canCreateCustom) {
+                          addCustomTag();
+                        } else if (filteredOptions.length === 1) {
+                          toggleTag(filteredOptions[0]);
+                        }
+                      }
+                    }}
+                    placeholder="Search or create custom tag..."
+                    className="pl-9"
+                  />
+                </div>
+                {canCreateCustom && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={addCustomTag}
+                    className="shrink-0"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add
+                  </Button>
+                )}
+              </div>
+
+              <div className="app-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+                {canCreateCustom && (
+                  <button
+                    type="button"
+                    onClick={addCustomTag}
+                    className="mb-2.5 flex min-h-11 w-full items-center gap-2 rounded-2xl border border-brand-500/35 bg-brand-500/10 px-3.5 py-2.5 text-left text-xs font-semibold text-brand-500 hover:bg-brand-500/15"
+                  >
+                    <Plus className="h-4 w-4 shrink-0" />
+                    <span className="truncate">
+                      Create &amp; select &ldquo;#{cleanSearch}&rdquo;
+                    </span>
+                  </button>
+                )}
+
+                {filteredOptions.length === 0 && !canCreateCustom ? (
+                  <p className="py-6 text-center text-xs text-muted-foreground">
+                    No matching tags
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {filteredOptions.map((tag) => {
+                      const isSelected = selectedKeys.has(tag.toLowerCase());
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => toggleTag(tag)}
+                          className={cn(
+                            "flex min-h-11 items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-left text-xs font-medium transition-all active:scale-[0.98]",
+                            isSelected
+                              ? "border-brand-500/60 bg-brand-500/15 text-brand-600 shadow-sm dark:text-brand-300"
+                              : "border-border/70 bg-background/50 text-foreground hover:bg-accent/70"
+                          )}
+                        >
+                          <span className="truncate">#{tag}</span>
+                          <span
+                            className={cn(
+                              "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors",
+                              isSelected
+                                ? "border-brand-500 bg-brand-600 text-white"
+                                : "border-border/90 bg-background/60"
+                            )}
+                          >
+                            {isSelected && <Check className="h-2.5 w-2.5" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/70 pt-3">
+                {selected.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => onChange("")}
+                    className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    Clear all ({selected.length})
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-muted-foreground">
+                    Optional tags help group expenses
+                  </span>
+                )}
+                <Button type="button" size="sm" onClick={() => setOpen(false)}>
+                  Done
+                </Button>
+              </div>
+            </div>
           </div>,
           document.body
         )}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
+import { useSession } from "next-auth/react";
 import {
   ArrowDownToLine,
   ArrowRightLeft,
@@ -10,31 +11,35 @@ import {
   LayoutGrid,
   type LucideIcon,
 } from "lucide-react";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useBiometricSecurity } from "../biometric-lock";
 import { useShell } from "../shell-context";
+import { CurrencyAmount } from "./currency";
 
-const LOCALE = process.env.NEXT_PUBLIC_LOCALE || "en-IN";
-const CURRENCY = process.env.NEXT_PUBLIC_CURRENCY || "INR";
-
-/* Hide-balance preference, remembered per device and shared by every page */
+/* Hide-balance preference, remembered per user on each device and shared by every page */
 const HIDE_KEY = "chelav-hide-balance";
-const MASK = "••••••";
 const listeners = new Set<() => void>();
-let hiddenFallback = false;
+const hiddenFallbackByUser = new Map<string, boolean>();
 
-function readHidden() {
+function scopeHideKey(email: string): string {
+  const normalized = email.trim().toLowerCase();
+  return normalized ? `${HIDE_KEY}:${normalized}` : HIDE_KEY;
+}
+
+function readHidden(email: string) {
+  const key = scopeHideKey(email);
   try {
-    return window.localStorage.getItem(HIDE_KEY) === "1";
+    return window.localStorage.getItem(key) === "1";
   } catch {
-    return hiddenFallback;
+    return hiddenFallbackByUser.get(key) ?? false;
   }
 }
 
-function writeHidden(next: boolean) {
-  hiddenFallback = next;
+function writeHidden(next: boolean, email: string) {
+  const key = scopeHideKey(email);
+  hiddenFallbackByUser.set(key, next);
   try {
-    window.localStorage.setItem(HIDE_KEY, next ? "1" : "0");
+    window.localStorage.setItem(key, next ? "1" : "0");
   } catch {
     // Storage may be blocked; keep the in-memory value
   }
@@ -49,8 +54,19 @@ function subscribeHidden(cb: () => void) {
 }
 
 export function useHiddenBalance() {
-  const hidden = useSyncExternalStore(subscribeHidden, readHidden, () => false);
-  return [hidden, () => writeHidden(!hidden)] as const;
+  const { data: session } = useSession();
+  const email = session?.user?.email?.trim().toLowerCase() ?? "";
+  const getSnapshot = useCallback(() => readHidden(email), [email]);
+  const hidden = useSyncExternalStore(
+    subscribeHidden,
+    getSnapshot,
+    () => false
+  );
+  const toggle = useCallback(
+    () => writeHidden(!hidden, email),
+    [hidden, email]
+  );
+  return [hidden, toggle] as const;
 }
 
 export function HeroLabel({ children }: { children: React.ReactNode }) {
@@ -88,7 +104,7 @@ export function HeroLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Large balance with dimmed decimals, followed by an optional suffix. */
+/** Large balance with unified currency symbol & dimmed decimals, followed by an optional suffix. */
 export function HeroAmount({
   value,
   suffix,
@@ -99,37 +115,26 @@ export function HeroAmount({
   className?: string;
 }) {
   const [hidden] = useHiddenBalance();
-  const formatted = new Intl.NumberFormat(LOCALE, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Math.abs(value));
+  const absDigits = Math.abs(Math.trunc(value)).toString().length;
 
   return (
     <div
       className={cn(
-        "mt-0.5 flex flex-wrap items-baseline justify-center gap-x-2.5",
+        "mt-0.5 flex flex-wrap items-center justify-center gap-2",
         className
       )}
     >
       <p
         className={cn(
           "font-bold tracking-tight tabular-nums",
-          formatted.length > 11
+          absDigits >= 7
             ? "text-[28px] sm:text-[32px]"
             : "text-[32px] leading-tight sm:text-[39px]"
         )}
       >
-        {hidden ? (
-          MASK
-        ) : (
-          <>
-            {value < 0 && "−"}
-            {formatted.slice(0, -3)}
-            <span className="text-foreground/25">{formatted.slice(-3)}</span>
-          </>
-        )}
+        <CurrencyAmount value={value} variant="hero" masked={hidden} />
       </p>
-      {suffix ?? <span className="text-[15px] font-medium">{CURRENCY}</span>}
+      {suffix}
     </div>
   );
 }
@@ -163,7 +168,7 @@ export function ActionPanel({
           type="button"
           onClick={onClick}
           disabled={disabled}
-          className="group flex flex-col items-center gap-2 disabled:opacity-40"
+          className="group flex min-w-0 flex-col items-center gap-1.5 px-0.5 disabled:opacity-40 sm:gap-2"
         >
           <span
             className={cn(
@@ -178,7 +183,7 @@ export function ActionPanel({
           </span>
           <span
             className={cn(
-              "text-[10px] font-medium sm:text-[11px]",
+              "max-w-full truncate text-center text-[10px] font-medium leading-tight sm:text-[11px]",
               primary ? "text-foreground" : "text-muted-foreground"
             )}
           >
@@ -258,7 +263,7 @@ export function PageHero({
                     s.tone === "negative" && "text-brand-400"
                   )}
                 >
-                  {hidden ? MASK : formatCurrency(s.value)}
+                  <CurrencyAmount value={s.value} masked={hidden} />
                 </p>
               </div>
             ))}

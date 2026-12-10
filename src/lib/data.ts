@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { unstable_cache } from "next/cache";
+import { revalidateTag, unstable_cache } from "next/cache";
 import { cache } from "react";
 import { and, asc, desc, eq } from "drizzle-orm";
 import {
@@ -99,6 +99,7 @@ const fetchTransactions = createUserCachedQuery(
       base_rent_amount: r.baseRentAmount,
       platform_fee: r.platformFee,
       bank_fee_gst: r.bankFeeGst,
+      rent_platform: r.rentPlatform,
       payment_mode: r.paymentMode as PaymentMode,
       account_id: r.accountId,
       account_name: r.accountName,
@@ -181,9 +182,12 @@ const fetchLoans = createUserCachedQuery(
       interest_rate_pct: r.interestRatePct,
       tenure_months: r.tenureMonths,
       monthly_emi: r.monthlyEmi,
+      last_emi_amount: r.lastEmiAmount,
       paid_installments: r.paidInstallments,
       remaining_installments: r.remainingInstallments,
+      emi_day: r.emiDay,
       next_emi_date: r.nextEmiDate,
+      end_date: r.endDate,
       already_spent: r.alreadySpent,
       status: r.status as LoanEmi["status"],
     }));
@@ -579,6 +583,74 @@ function parseTransportsCell(raw: string): string[] {
   }
 }
 
+interface CachedWebAuthnState {
+  credentials: Array<{
+    id: string;
+    user_email: string;
+    credential_id: string;
+    public_key_hex: string;
+    counter: number;
+    transports: string[];
+    device_name: string;
+    created_at: string;
+  }>;
+  settings: UserSecuritySettings;
+}
+
+const fetchWebAuthnState = createUserCachedQuery(
+  "security",
+  async (normalizedEmail: string): Promise<CachedWebAuthnState> => {
+    const [credRows, settingRows] = await Promise.all([
+      db
+        .select()
+        .from(webauthnCredentials)
+        .where(eq(webauthnCredentials.userEmail, normalizedEmail)),
+      db
+        .select()
+        .from(securitySettings)
+        .where(eq(securitySettings.userEmail, normalizedEmail)),
+    ]);
+
+    const existing = settingRows[0];
+    const settings: UserSecuritySettings = existing
+      ? {
+          id: existing.id,
+          user_email: existing.userEmail,
+          biometric_enabled: existing.biometricEnabled,
+          password_enabled:
+            existing.passwordEnabled && Boolean(existing.passwordHash),
+          has_password: Boolean(existing.passwordHash),
+          idle_timeout_minutes: normalizeIdleTimeoutMinutes(
+            existing.idleTimeoutMinutes
+          ),
+          updated_at: existing.updatedAt,
+        }
+      : {
+          id: normalizedEmail,
+          user_email: normalizedEmail,
+          biometric_enabled: false,
+          password_enabled: false,
+          has_password: false,
+          idle_timeout_minutes: 0,
+          updated_at: "",
+        };
+
+    return {
+      credentials: credRows.map((r) => ({
+        id: r.id,
+        user_email: r.userEmail,
+        credential_id: r.credentialId,
+        public_key_hex: r.publicKey,
+        counter: r.counter,
+        transports: parseTransportsCell(r.transports),
+        device_name: r.deviceName,
+        created_at: r.createdAt,
+      })),
+      settings,
+    };
+  }
+);
+
 export async function getWebAuthnStateForUser(
   userEmail: string
 ): Promise<UserWebAuthnState> {
@@ -588,53 +660,20 @@ export async function getWebAuthnStateForUser(
     throw new Error("UNAUTHORIZED");
   }
 
-  const [credRows, settingRows] = await Promise.all([
-    db
-      .select()
-      .from(webauthnCredentials)
-      .where(eq(webauthnCredentials.userEmail, normalizedEmail)),
-    db
-      .select()
-      .from(securitySettings)
-      .where(eq(securitySettings.userEmail, normalizedEmail)),
-  ]);
-
-  const credentials: StoredWebAuthnCredential[] = credRows.map((r) => ({
-    id: r.id,
-    user_email: r.userEmail,
-    credential_id: r.credentialId,
-    public_key: decodePublicKeyHex(r.publicKey),
-    counter: r.counter,
-    transports: parseTransportsCell(r.transports),
-    device_name: r.deviceName,
-    created_at: r.createdAt,
-  }));
-
-  const existing = settingRows[0];
-  const settings: UserSecuritySettings = existing
-    ? {
-        id: existing.id,
-        user_email: existing.userEmail,
-        biometric_enabled: existing.biometricEnabled,
-        password_enabled:
-          existing.passwordEnabled && Boolean(existing.passwordHash),
-        has_password: Boolean(existing.passwordHash),
-        idle_timeout_minutes: normalizeIdleTimeoutMinutes(
-          existing.idleTimeoutMinutes
-        ),
-        updated_at: existing.updatedAt,
-      }
-    : {
-        id: normalizedEmail,
-        user_email: normalizedEmail,
-        biometric_enabled: false,
-        password_enabled: false,
-        has_password: false,
-        idle_timeout_minutes: 0,
-        updated_at: "",
-      };
-
-  return { credentials, settings };
+  const cached = await fetchWebAuthnState(normalizedEmail);
+  return {
+    credentials: cached.credentials.map((c) => ({
+      id: c.id,
+      user_email: c.user_email,
+      credential_id: c.credential_id,
+      public_key: decodePublicKeyHex(c.public_key_hex),
+      counter: c.counter,
+      transports: c.transports,
+      device_name: c.device_name,
+      created_at: c.created_at,
+    })),
+    settings: cached.settings,
+  };
 }
 
 export async function saveWebAuthnCredential(input: {
@@ -663,6 +702,7 @@ export async function saveWebAuthnCredential(input: {
     deviceName: input.deviceName,
     createdAt: input.createdAt,
   });
+  revalidateTag(userCacheTag(normalizedEmail, "security"), { expire: 0 });
 }
 
 export async function updateWebAuthnCredentialCounter(
@@ -684,6 +724,7 @@ export async function updateWebAuthnCredentialCounter(
         eq(webauthnCredentials.userEmail, normalizedEmail)
       )
     );
+  revalidateTag(userCacheTag(normalizedEmail, "security"), { expire: 0 });
 }
 
 export async function deleteWebAuthnCredentialForUser(
@@ -729,6 +770,7 @@ export async function deleteWebAuthnCredentialForUser(
       .where(eq(securitySettings.userEmail, normalizedEmail));
   }
 
+  revalidateTag(userCacheTag(normalizedEmail, "security"), { expire: 0 });
   return { deleted: true, remainingCount: remaining.length };
 }
 
@@ -780,6 +822,7 @@ export async function upsertUserSecuritySettings(input: {
           eq(securitySettings.userEmail, normalizedEmail)
         )
       );
+    revalidateTag(userCacheTag(normalizedEmail, "security"), { expire: 0 });
     return {
       id: existing[0].id,
       user_email: normalizedEmail,
@@ -804,6 +847,7 @@ export async function upsertUserSecuritySettings(input: {
     updatedAt,
   });
 
+  revalidateTag(userCacheTag(normalizedEmail, "security"), { expire: 0 });
   return {
     id: normalizedEmail,
     user_email: normalizedEmail,

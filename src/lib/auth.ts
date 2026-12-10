@@ -50,7 +50,10 @@ export const authOptions: NextAuthOptions = {
       }
       return true;
     },
-    async jwt({ token, user }) {
+    async jwt({ token, user, account }) {
+      if (account) {
+        token.oauthAt = Date.now();
+      }
       if (user) {
         token.email = user.email?.trim().toLowerCase();
         token.name = user.name;
@@ -66,6 +69,10 @@ export const authOptions: NextAuthOptions = {
         session.user.email = (token.email as string).trim().toLowerCase();
         session.user.name = token.name as string;
         session.user.image = token.picture as string;
+      }
+      if (typeof token.oauthAt === "number") {
+        (session as typeof session & { oauthAt?: number }).oauthAt =
+          token.oauthAt;
       }
       return session;
     },

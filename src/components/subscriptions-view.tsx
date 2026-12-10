@@ -268,9 +268,15 @@ export function SubscriptionsView({
                     }
                   }}
                 >
-                  <option value="CREDIT_CARD">Credit Card</option>
-                  <option value="DEBIT_CARD">Debit Card</option>
-                  <option value="UPI">UPI AutoPay</option>
+                  <option value="CREDIT_CARD" data-payment-mode="CREDIT_CARD">
+                    Credit Card
+                  </option>
+                  <option value="DEBIT_CARD" data-payment-mode="DEBIT_CARD">
+                    Debit Card
+                  </option>
+                  <option value="UPI" data-payment-mode="UPI">
+                    UPI AutoPay
+                  </option>
                 </Select>
               </div>
               <div>
@@ -338,7 +344,7 @@ export function SubscriptionsView({
                 }
                 error={formError}
               />
-              <div className="sm:col-span-2 lg:col-span-4 flex items-center justify-between gap-2">
+              <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3">
                 <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
                   <input
                     type="checkbox"
@@ -452,7 +458,7 @@ export function SubscriptionsView({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-1.5 border-t border-border pt-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5">
                     {sub.status === "ACTIVE" && (
                       <Button
                         variant="outline"

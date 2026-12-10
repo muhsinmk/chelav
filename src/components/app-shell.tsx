@@ -917,7 +917,7 @@ export function AppShell({
           </header>
 
           {/* Desktop header */}
-          <header className="sticky top-0 z-30 hidden h-20 items-center justify-between gap-3 bg-gradient-to-b from-background via-background/85 to-transparent px-8 lg:flex">
+          <header className="sticky top-0 z-30 hidden h-20 items-center justify-between gap-3 bg-gradient-to-b from-background via-background/85 to-transparent px-6 xl:px-8 lg:flex">
             <div className="flex min-w-0 items-center gap-3">
               {DesktopHeaderIcon && (
                 <span
@@ -939,7 +939,7 @@ export function AppShell({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+              <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 xl:inline-flex">
                 <Database className="h-3 w-3" />
                 <span>Neon DB</span>
               </span>

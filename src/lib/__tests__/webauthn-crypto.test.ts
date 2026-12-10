@@ -1,15 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   CHALLENGE_TTL_MS,
+  checkPasswordVerifyRateLimit,
+  clearPasswordVerifyFailures,
   consumeChallengeToken,
   decodePublicKeyHex,
   encodePublicKeyHex,
   hashAppLockPassword,
+  isRecentOAuthTimestamp,
   normalizeIdleTimeoutMinutes,
   parseDeviceNameFromUserAgent,
+  PASSWORD_VERIFY_LOCKOUT_MS,
+  PASSWORD_VERIFY_MAX_FAILURES,
+  RECENT_OAUTH_RECOVERY_WINDOW_MS,
+  recordPasswordVerifyFailure,
   resolveWebAuthnRpConfig,
   sealChallengeToken,
   signUnlockToken,
+  validateBiometricBackupPinPolicy,
   verifyAppLockPassword,
   verifyUnlockToken,
 } from "@/lib/webauthn-crypto";
@@ -164,5 +172,97 @@ describe("webauthn-crypto", () => {
     expect(verifyAppLockPassword("wrong-pin", hashA)).toBe(false);
     expect(verifyAppLockPassword("", hashA)).toBe(false);
     expect(verifyAppLockPassword("123456", "malformed")).toBe(false);
+  });
+
+  it("enforces mandatory backup PIN when enabling biometric lock", () => {
+    expect(
+      validateBiometricBackupPinPolicy({
+        nextBiometricEnabled: true,
+        hasPasswordAfter: false,
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateBiometricBackupPinPolicy({
+        nextBiometricEnabled: true,
+        hasPasswordAfter: true,
+        removePassword: true,
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateBiometricBackupPinPolicy({
+        nextBiometricEnabled: true,
+        hasPasswordAfter: true,
+        requestedPasswordEnabled: false,
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateBiometricBackupPinPolicy({
+        nextBiometricEnabled: true,
+        hasPasswordAfter: true,
+      })
+    ).toEqual({ ok: true, enforcedPasswordEnabled: true });
+
+    expect(
+      validateBiometricBackupPinPolicy({
+        nextBiometricEnabled: false,
+        hasPasswordAfter: false,
+        removePassword: true,
+      })
+    ).toEqual({ ok: true, enforcedPasswordEnabled: undefined });
+  });
+
+  it("validates recent Google OAuth timestamps for stranded account recovery", () => {
+    const now = 1_700_000_000_000;
+    expect(isRecentOAuthTimestamp(undefined, now)).toBe(false);
+    expect(isRecentOAuthTimestamp(null, now)).toBe(false);
+    expect(isRecentOAuthTimestamp(now - 60_000, now)).toBe(true);
+    expect(
+      isRecentOAuthTimestamp(now - RECENT_OAUTH_RECOVERY_WINDOW_MS - 1, now)
+    ).toBe(false);
+  });
+
+  it("rate limits repeated failed app password guesses and resets on success", () => {
+    const email = "ratelimit@example.com";
+    const now = 1_700_000_000_000;
+    clearPasswordVerifyFailures(email);
+
+    expect(checkPasswordVerifyRateLimit(email, now)).toEqual({ allowed: true });
+
+    for (let i = 1; i < PASSWORD_VERIFY_MAX_FAILURES; i++) {
+      const res = recordPasswordVerifyFailure(email, now + i * 1000);
+      expect(res.locked).toBe(false);
+    }
+
+    const lockedRes = recordPasswordVerifyFailure(
+      email,
+      now + PASSWORD_VERIFY_MAX_FAILURES * 1000
+    );
+    expect(lockedRes.locked).toBe(true);
+    expect(lockedRes.retryAfterSeconds).toBeGreaterThan(0);
+
+    const blockedCheck = checkPasswordVerifyRateLimit(
+      email,
+      now + PASSWORD_VERIFY_MAX_FAILURES * 1000 + 5000
+    );
+    expect(blockedCheck.allowed).toBe(false);
+
+    // Expires after lockout window
+    expect(
+      checkPasswordVerifyRateLimit(
+        email,
+        now +
+          PASSWORD_VERIFY_MAX_FAILURES * 1000 +
+          PASSWORD_VERIFY_LOCKOUT_MS +
+          1
+      )
+    ).toEqual({ allowed: true });
+
+    // Clears immediately on successful verify
+    recordPasswordVerifyFailure(email, now);
+    clearPasswordVerifyFailures(email);
+    expect(checkPasswordVerifyRateLimit(email, now)).toEqual({ allowed: true });
   });
 });

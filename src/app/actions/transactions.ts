@@ -9,6 +9,7 @@ import type { PaymentMode, TransactionType } from "@/types/finance";
 import {
   type AccountLookup,
   buildBalanceEffectPromises,
+  buildUpdateBalanceDeltaPromises,
   clampNonNegative,
   emptyAccountLookup,
   fetchAccountLookup,
@@ -31,6 +32,7 @@ const transactionSchema = z.object({
   base_rent_amount: z.coerce.number().finite().nonnegative().default(0),
   platform_fee: z.coerce.number().finite().nonnegative().default(0),
   bank_fee_gst: z.coerce.number().finite().nonnegative().default(0),
+  rent_platform: z.string().trim().max(40).default(""),
   payment_mode: paymentModeEnum,
   account_id: optionalIdSchema,
   account_name: optionalTextSchema,
@@ -106,6 +108,7 @@ function buildTransactionRecord(
       baseRentAmount: baseRent,
       platformFee,
       bankFeeGst,
+      rentPlatform: parsed.type === "RENT" ? parsed.rent_platform : "",
       paymentMode: parsed.payment_mode,
       accountId: parsed.account_id,
       accountName: displayAccountName,
@@ -188,7 +191,15 @@ export async function updateTransactionAction(
   if (!existing) throw new Error("Transaction not found");
 
   const now = new Date().toISOString();
-  const reversalOps = buildBalanceEffectPromises(
+  const { totalAmount, values } = buildTransactionRecord(
+    validId,
+    userEmail,
+    parsed,
+    lookup,
+    existing.createdAt || now
+  );
+
+  const deltaOps = buildUpdateBalanceDeltaPromises(
     userEmail,
     lookup,
     {
@@ -199,24 +210,6 @@ export async function updateTransactionAction(
       accountId: existing.accountId,
       toAccountId: existing.toAccountId,
     },
-    -1,
-    now
-  );
-  if (reversalOps.length > 0) {
-    await Promise.all(reversalOps);
-  }
-
-  const { totalAmount, values } = buildTransactionRecord(
-    validId,
-    userEmail,
-    parsed,
-    lookup,
-    existing.createdAt || now
-  );
-
-  const applyOps = buildBalanceEffectPromises(
-    userEmail,
-    lookup,
     {
       type: parsed.type,
       amount: totalAmount,
@@ -225,7 +218,6 @@ export async function updateTransactionAction(
       accountId: parsed.account_id,
       toAccountId: values.toAccountId,
     },
-    1,
     now
   );
 
@@ -236,10 +228,15 @@ export async function updateTransactionAction(
       .where(
         and(eq(transactions.id, validId), eq(transactions.userEmail, userEmail))
       ),
-    ...applyOps,
+    ...deltaOps,
   ]);
 
-  invalidateUserCache(userEmail, ["transactions", "cards", "accounts"]);
+  invalidateUserCache(
+    userEmail,
+    deltaOps.length > 0
+      ? ["transactions", "cards", "accounts"]
+      : ["transactions"]
+  );
   return { ok: true };
 }
 

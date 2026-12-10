@@ -7,6 +7,7 @@ import {
 import {
   hashAppLockPassword,
   normalizeIdleTimeoutMinutes,
+  validateBiometricBackupPinPolicy,
 } from "@/lib/webauthn-crypto";
 import {
   attachUnlockCookie,
@@ -81,6 +82,20 @@ export async function PATCH(request: Request) {
         { status: 400 }
       );
     }
+
+    const hasPasswordAfter = parsedBody.removePassword
+      ? false
+      : current.settings.has_password || parsedBody.appPassword !== undefined;
+    const pinPolicy = validateBiometricBackupPinPolicy({
+      nextBiometricEnabled,
+      hasPasswordAfter,
+      requestedPasswordEnabled: nextPasswordEnabled,
+      removePassword: parsedBody.removePassword,
+    });
+    if (!pinPolicy.ok) {
+      return NextResponse.json({ error: pinPolicy.error }, { status: 400 });
+    }
+    nextPasswordEnabled = pinPolicy.enforcedPasswordEnabled;
 
     const willBeAnyEnabled =
       nextBiometricEnabled ||

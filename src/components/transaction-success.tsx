@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { Check, X } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import type { TransactionType } from "@/types/finance";
+import { CurrencyAmount } from "./ui/currency";
 import { LogoMark } from "./ui/logo";
 
 export interface SavedSummary {
@@ -35,11 +36,6 @@ export function TransactionSuccess({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const amount = new Intl.NumberFormat(
-    process.env.NEXT_PUBLIC_LOCALE || "en-IN",
-    { maximumFractionDigits: 2 }
-  ).format(summary.amount);
-
   return (
     <div
       role="dialog"
@@ -70,8 +66,10 @@ export function TransactionSuccess({
 
         <div className="my-auto py-8 text-center">
           <p className="max-w-full break-all px-2 text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">
-            {SIGN[summary.type]}
-            {amount}
+            <CurrencyAmount
+              value={summary.amount}
+              prefix={SIGN[summary.type]}
+            />
           </p>
           <p className="mt-3 text-sm font-medium">{summary.category}</p>
           <p className="mt-1 text-xs text-white/60">

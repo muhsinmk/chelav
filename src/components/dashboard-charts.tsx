@@ -15,7 +15,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatCompactCurrency, formatCurrency } from "@/lib/utils";
+import {
+  filterByHomePeriod,
+  getHomePeriodLabel,
+  type HomePeriod,
+} from "@/lib/finance-logic";
+import { formatCompactCurrency, formatCurrency, todayISO } from "@/lib/utils";
 import type { CreditCard, RewardCashback, Transaction } from "@/types/finance";
 import { BankLogo } from "./ui/bank-logo";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/primitives";
@@ -30,39 +35,85 @@ const DONUT_COLORS = [
   "#8b8587",
 ];
 
+function formatTrendBucketLabel(key: string, groupByMonth: boolean): string {
+  if (groupByMonth && /^\d{4}-\d{2}$/.test(key)) {
+    const [y, m] = key.split("-").map(Number);
+    return new Intl.DateTimeFormat("en-IN", {
+      month: "short",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(y, m - 1, 1)));
+  }
+  if (!groupByMonth && /^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    const [y, m, d] = key.split("-").map(Number);
+    return new Intl.DateTimeFormat("en-IN", {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(y, m - 1, d)));
+  }
+  return key;
+}
+
 export function DashboardCharts({
   transactions,
   creditCards,
   rewards,
+  period = "MONTH",
+  periodOffset = 0,
+  todayYmd,
   stacked = false,
 }: {
   transactions: Transaction[];
   creditCards: CreditCard[];
   rewards: RewardCashback[];
+  period?: HomePeriod;
+  periodOffset?: number;
+  todayYmd?: string;
   /** Keep one chart per row (used in the dashboard's side column) */
   stacked?: boolean;
 }) {
-  // 1. Monthly Cash Flow Trend (last 6 months)
-  const monthlyMap = new Map<
+  const refToday = todayYmd || todayISO();
+  const periodLabel = getHomePeriodLabel(period, refToday, periodOffset);
+  const periodTx = filterByHomePeriod(
+    transactions,
+    period,
+    refToday,
+    periodOffset
+  );
+  const periodRewards = filterByHomePeriod(
+    rewards,
+    period,
+    refToday,
+    periodOffset
+  );
+  const groupByMonth = period === "YEAR";
+
+  // 1. Cash Flow Trend (by day for Week/Month, by month for Year)
+  const flowMap = new Map<
     string,
-    { month: string; income: number; outflow: number }
+    { bucket: string; label: string; income: number; outflow: number }
   >();
-  for (const tx of transactions) {
-    const key = tx.date.slice(0, 7); // YYYY-MM
+  for (const tx of periodTx) {
+    const key = groupByMonth ? tx.date.slice(0, 7) : tx.date.slice(0, 10);
     if (!key) continue;
-    const entry = monthlyMap.get(key) ?? { month: key, income: 0, outflow: 0 };
+    const entry = flowMap.get(key) ?? {
+      bucket: key,
+      label: formatTrendBucketLabel(key, groupByMonth),
+      income: 0,
+      outflow: 0,
+    };
     if (tx.type === "INCOME") entry.income += tx.amount;
     else if (tx.type === "EXPENSE" || tx.type === "RENT")
       entry.outflow += tx.amount;
-    monthlyMap.set(key, entry);
+    flowMap.set(key, entry);
   }
-  const cashFlowData = Array.from(monthlyMap.values())
-    .sort((a, b) => a.month.localeCompare(b.month))
-    .slice(-6);
+  const cashFlowData = Array.from(flowMap.values()).sort((a, b) =>
+    a.bucket.localeCompare(b.bucket)
+  );
 
-  // 2. Category Expense Donut
+  // 2. Category Expense Donut (scoped to active period)
   const catMap = new Map<string, number>();
-  for (const tx of transactions) {
+  for (const tx of periodTx) {
     if (tx.type === "EXPENSE" || tx.type === "RENT") {
       const cat = tx.type === "RENT" ? "Rent & Fees" : tx.category || "Other";
       catMap.set(cat, (catMap.get(cat) ?? 0) + tx.amount);
@@ -73,36 +124,39 @@ export function DashboardCharts({
     .sort((a, b) => b.value - a.value)
     .slice(0, 7);
 
-  // 3. Fee vs. Cashback Comparison by Month
+  // 3. Fee vs. Cashback Comparison (scoped to active period)
   const feeVsRewardMap = new Map<
     string,
-    { month: string; fees: number; cashback: number }
+    { bucket: string; label: string; fees: number; cashback: number }
   >();
-  for (const tx of transactions) {
+  for (const tx of periodTx) {
     if (tx.type !== "RENT") continue;
-    const key = tx.date.slice(0, 7);
+    const key = groupByMonth ? tx.date.slice(0, 7) : tx.date.slice(0, 10);
+    if (!key) continue;
     const entry = feeVsRewardMap.get(key) ?? {
-      month: key,
+      bucket: key,
+      label: formatTrendBucketLabel(key, groupByMonth),
       fees: 0,
       cashback: 0,
     };
     entry.fees += (tx.platform_fee || 0) + (tx.bank_fee_gst || 0);
     feeVsRewardMap.set(key, entry);
   }
-  for (const r of rewards) {
-    const key = r.date.slice(0, 7);
+  for (const r of periodRewards) {
+    const key = groupByMonth ? r.date.slice(0, 7) : r.date.slice(0, 10);
     if (!key) continue;
     const entry = feeVsRewardMap.get(key) ?? {
-      month: key,
+      bucket: key,
+      label: formatTrendBucketLabel(key, groupByMonth),
       fees: 0,
       cashback: 0,
     };
     entry.cashback += r.reward_value || 0;
     feeVsRewardMap.set(key, entry);
   }
-  const feeVsRewardData = Array.from(feeVsRewardMap.values())
-    .sort((a, b) => a.month.localeCompare(b.month))
-    .slice(-6);
+  const feeVsRewardData = Array.from(feeVsRewardMap.values()).sort((a, b) =>
+    a.bucket.localeCompare(b.bucket)
+  );
 
   return (
     <div
@@ -111,11 +165,13 @@ export function DashboardCharts({
       {/* Cash Flow Trend */}
       <Card>
         <CardHeader>
-          <CardTitle>Cash Flow Trend (Income vs. Outflow)</CardTitle>
+          <CardTitle>Cash Flow Trend · {periodLabel}</CardTitle>
         </CardHeader>
         <CardContent className="h-72">
           {cashFlowData.length === 0 ? (
-            <EmptyChart message="Add transactions to view cash flow trends" />
+            <EmptyChart
+              message={`No transactions recorded in ${periodLabel}`}
+            />
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={cashFlowData}>
@@ -130,7 +186,7 @@ export function DashboardCharts({
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} />
-                <XAxis dataKey="month" fontSize={12} tickLine={false} />
+                <XAxis dataKey="label" fontSize={12} tickLine={false} />
                 <YAxis
                   fontSize={12}
                   tickLine={false}
@@ -172,11 +228,11 @@ export function DashboardCharts({
       {/* Category Expense Donut */}
       <Card>
         <CardHeader>
-          <CardTitle>Category-Wise Expense Breakdown</CardTitle>
+          <CardTitle>Category-Wise Spend · {periodLabel}</CardTitle>
         </CardHeader>
         <CardContent className="h-72">
           {categoryData.length === 0 ? (
-            <EmptyChart message="No expenses logged yet" />
+            <EmptyChart message={`No expenses logged in ${periodLabel}`} />
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -276,16 +332,16 @@ export function DashboardCharts({
       {/* Fee vs Cashback Comparison */}
       <Card>
         <CardHeader>
-          <CardTitle>Rent & Bank Fees vs. Cashback Earned</CardTitle>
+          <CardTitle>Rent & Bank Fees vs. Cashback · {periodLabel}</CardTitle>
         </CardHeader>
         <CardContent className="h-72">
           {feeVsRewardData.length === 0 ? (
-            <EmptyChart message="Log rent fees or rewards to compare net value" />
+            <EmptyChart message={`No rent fees or rewards in ${periodLabel}`} />
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={feeVsRewardData}>
                 <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} />
-                <XAxis dataKey="month" fontSize={12} tickLine={false} />
+                <XAxis dataKey="label" fontSize={12} tickLine={false} />
                 <YAxis
                   fontSize={12}
                   tickLine={false}

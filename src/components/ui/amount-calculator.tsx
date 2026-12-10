@@ -9,6 +9,7 @@ import {
   isMathExpression,
 } from "@/lib/math-eval";
 import { cn, formatCurrency } from "@/lib/utils";
+import { CurrencySymbol } from "./currency";
 
 const KEYPAD_ROWS: Array<
   Array<{ label: string; token: string; kind: "num" | "op" | "fn" | "eq" }>
@@ -289,9 +290,7 @@ export function AmountInputWithCalculator({
   return (
     <>
       <div className="flex h-11 w-full items-center gap-1.5 rounded-2xl border border-input bg-background/50 pl-3 pr-1.5 shadow-sm transition-colors focus-within:outline-none focus-within:ring-2 focus-within:ring-ring">
-        <span className="select-none pr-1 text-sm font-medium text-muted-foreground">
-          ₹
-        </span>
+        <CurrencySymbol className="select-none pr-1 text-sm font-medium text-muted-foreground" />
         <input
           ref={inputRef}
           type="text"

@@ -32,7 +32,7 @@ const cardSchema = z.object({
   used_amount: z.coerce.number().finite().nonnegative().default(0),
   statement_date: z.coerce.number().int().min(1).max(31),
   due_date: z.coerce.number().int().min(1).max(31),
-  reward_rate_pct: z.coerce.number().finite().nonnegative().default(1),
+  reward_rate_pct: z.coerce.number().finite().nonnegative().default(0),
   status: z.enum(["ACTIVE", "FROZEN"]).default("ACTIVE"),
   logo_key: logoKeySchema,
   is_primary: z.boolean().optional().default(false),

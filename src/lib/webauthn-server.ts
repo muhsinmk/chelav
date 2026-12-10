@@ -15,21 +15,25 @@ import {
 export async function requireUserEmail(): Promise<{
   email: string;
   name: string;
+  oauthAt?: number;
 }> {
   const session = await requireAuth();
   const email = session.user?.email?.trim().toLowerCase();
   if (!email) {
     throw new Error("UNAUTHORIZED");
   }
+  const oauthAt = (session as typeof session & { oauthAt?: number }).oauthAt;
   return {
     email,
     name: session.user?.name?.trim() || email,
+    oauthAt: typeof oauthAt === "number" ? oauthAt : undefined,
   };
 }
 
 export async function getApiAuthContext(): Promise<{
   email: string;
   name: string;
+  oauthAt?: number;
 } | null> {
   try {
     return await requireUserEmail();

@@ -163,7 +163,7 @@ export function DebtsView({
               <div>
                 <FieldLabel>Person Name</FieldLabel>
                 <Input
-                  placeholder="e.g. Rahul"
+                  placeholder="Enter person or contact name"
                   value={person}
                   onChange={(e) => setPerson(e.target.value)}
                   required
@@ -285,7 +285,7 @@ export function DebtsView({
               </CardHeader>
 
               <CardContent className="space-y-3">
-                <div className="flex items-baseline justify-between">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="text-2xl font-bold tabular-nums">
                     {formatCurrency(debt.remaining_amount)}
                   </span>
@@ -293,20 +293,24 @@ export function DebtsView({
                     of {formatCurrency(debt.total_amount)}
                   </span>
                 </div>
-                <div className="text-xs text-muted-foreground">
-                  Due: {formatDate(debt.due_date)}
-                  {debt.notes ? ` · ${debt.notes}` : ""}
-                </div>
+                {(debt.due_date || debt.notes) && (
+                  <div className="text-xs text-muted-foreground">
+                    {debt.due_date ? `Due: ${formatDate(debt.due_date)}` : ""}
+                    {debt.due_date && debt.notes ? " · " : ""}
+                    {debt.notes}
+                  </div>
+                )}
 
                 {debt.status !== "SETTLED" && settlingId === debt.id ? (
                   <div className="space-y-2">
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Input
                         type="number"
                         step="0.01"
                         placeholder="Settlement amount"
                         value={settleAmt}
                         onChange={(e) => setSettleAmt(e.target.value)}
+                        className="min-w-[130px] flex-1"
                       />
                       <Button
                         size="sm"

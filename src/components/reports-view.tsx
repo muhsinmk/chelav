@@ -216,8 +216,10 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
               ) : (
                 report.topCategories.map((c) => (
                   <div key={c.category} className="space-y-1">
-                    <div className="flex justify-between text-xs">
-                      <span className="font-medium">{c.category}</span>
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                      <span className="min-w-0 truncate font-medium">
+                        {c.category}
+                      </span>
                       <span className="tabular-nums text-muted-foreground">
                         {formatCurrency(c.amount)} ({c.sharePct.toFixed(1)}%)
                       </span>

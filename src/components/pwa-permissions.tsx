@@ -68,19 +68,26 @@ export function useIsStandaloneApp(): boolean {
   );
 }
 
-function readPermsPrompted(): boolean {
+function permsPromptKey(email: string): string {
+  const normalized = email.trim().toLowerCase();
+  return normalized
+    ? `${PERMS_PROMPTED_KEY}:${normalized}`
+    : PERMS_PROMPTED_KEY;
+}
+
+function readPermsPrompted(email: string): boolean {
   if (typeof window === "undefined") return false;
   try {
-    return window.localStorage.getItem(PERMS_PROMPTED_KEY) === "1";
+    return window.localStorage.getItem(permsPromptKey(email)) === "1";
   } catch {
     return false;
   }
 }
 
-function writePermsPrompted() {
+function writePermsPrompted(email: string) {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(PERMS_PROMPTED_KEY, "1");
+    window.localStorage.setItem(permsPromptKey(email), "1");
   } catch {
     // Ignore storage errors
   }
@@ -183,7 +190,7 @@ export function AppPermissionsPrompt({ tourOpen }: { tourOpen: boolean }) {
       !userEmail ||
       !securityStatusLoaded ||
       !isStandalone ||
-      readPermsPrompted()
+      readPermsPrompted(userEmail)
     ) {
       return;
     }
@@ -207,7 +214,7 @@ export function AppPermissionsPrompt({ tourOpen }: { tourOpen: boolean }) {
     (notifPerm === "default" || storagePersisted === false);
 
   const dismissPrompt = () => {
-    writePermsPrompted();
+    writePermsPrompted(userEmail);
     setQueuedPrompt(false);
   };
 
@@ -222,7 +229,7 @@ export function AppPermissionsPrompt({ tourOpen }: { tourOpen: boolean }) {
         await requestPersistentStorage();
       }
     } finally {
-      writePermsPrompted();
+      writePermsPrompted(userEmail);
       setBusy(false);
       setQueuedPrompt(false);
     }

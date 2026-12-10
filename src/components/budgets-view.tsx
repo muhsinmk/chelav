@@ -1,7 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
-import { Check, Pencil, PieChart, Plus, Trash2, X } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Pencil,
+  PieChart,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   addCategoryAction,
   deleteRecordAction,
@@ -10,12 +20,12 @@ import {
 import { EXPENSE_CATEGORIES } from "@/lib/constants";
 import { getDefaultCategoryIconKey } from "@/lib/category-icons";
 import { computeMonthlyBudgetProgress } from "@/lib/finance-logic";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatDate } from "@/lib/utils";
 import type { Budget, Transaction } from "@/types/finance";
 import { useShell } from "./shell-context";
 import { CategoryIcon, CategoryIconPicker } from "./ui/category-icon";
 import { ConfirmDialog } from "./ui/confirm-dialog";
-import { PageHero, useCommonActions } from "./ui/page-hero";
+import { ActionPanel, useCommonActions } from "./ui/page-hero";
 import { BudgetsListSkeleton } from "./ui/page-skeletons";
 import {
   Badge,
@@ -78,6 +88,7 @@ export function BudgetsView({
   );
   const [monthlyLimit, setMonthlyLimit] = useState("");
   const [statusFilter, setStatusFilter] = useState<BudgetFilter>("ALL");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [addingCat, setAddingCat] = useState(false);
   const [newCatName, setNewCatName] = useState("");
   const [newCatIcon, setNewCatIcon] = useState(() =>
@@ -97,9 +108,40 @@ export function BudgetsView({
     [budgets, transactions]
   );
 
-  const totalLimit = progress.reduce((s, b) => s + b.monthlyLimit, 0);
-  const totalSpent = progress.reduce((s, b) => s + b.spent, 0);
-  const netRemaining = totalLimit - totalSpent;
+  const monthInsights = useMemo(() => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    const prefix = `${year}-${String(month).padStart(2, "0")}`;
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const daysRemaining = Math.max(1, daysInMonth - now.getDate() + 1);
+    const byCategory = new Map<string, Transaction[]>();
+
+    for (const tx of transactions) {
+      if (!tx.date.startsWith(prefix)) continue;
+      if (tx.type !== "EXPENSE" && tx.type !== "RENT") continue;
+      const key = tx.type === "RENT" ? "Rent" : tx.category;
+      const list = byCategory.get(key) ?? [];
+      list.push(tx);
+      byCategory.set(key, list);
+    }
+    for (const list of byCategory.values()) {
+      list.sort(
+        (a, b) =>
+          b.date.localeCompare(a.date) ||
+          b.created_at.localeCompare(a.created_at)
+      );
+    }
+    return { daysRemaining, byCategory };
+  }, [transactions]);
+
+  const onTrackCount = progress.filter((b) => b.status === "OK").length;
+  const warnCount = progress.filter((b) => b.status === "WARN").length;
+  const overCount = progress.filter((b) => b.status === "OVER").length;
+  const currentMonthLabel = new Intl.DateTimeFormat("en-IN", {
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
 
   const filtered = useMemo(
     () =>
@@ -137,26 +179,96 @@ export function BudgetsView({
 
   return (
     <div className="space-y-6">
-      <PageHero
-        label="Monthly budget remaining"
-        value={netRemaining}
-        note={`${progress.length} category budget(s) · This month`}
-        stats={[
-          { label: "Total limit", value: totalLimit, tone: "positive" },
-          { label: "Spent this month", value: totalSpent, tone: "negative" },
-        ]}
-        actions={[
-          {
-            label: "Add budget",
-            icon: Plus,
-            primary: true,
-            onClick: () => setShowForm((v) => !v),
-          },
-          common.expense,
-          common.income,
-          common.more,
-        ]}
-      />
+      <section className="w-full max-w-none space-y-4 lg:glass lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-center lg:gap-6 lg:space-y-0 lg:rounded-[26px] lg:p-6">
+        <div className="min-w-0 space-y-3 text-center lg:text-left">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">
+              Category budgets · {currentMonthLabel}
+            </p>
+            <h2 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-[26px]">
+              {progress.length === 0
+                ? "No categories tracked"
+                : `${progress.length} ${
+                    progress.length === 1 ? "category" : "categories"
+                  } tracked`}
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Each category limit is tracked independently for the month.
+            </p>
+          </div>
+
+          {progress.length > 0 && (
+            <div className="flex flex-wrap justify-center gap-2 lg:justify-start">
+              <button
+                type="button"
+                onClick={() =>
+                  triggerSwitch(() =>
+                    setStatusFilter((prev) => (prev === "OK" ? "ALL" : "OK"))
+                  )
+                }
+                className={`glass inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                  statusFilter === "OK"
+                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                    : "text-foreground/85 hover:bg-accent/50"
+                }`}
+              >
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="tabular-nums">{onTrackCount} On track</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  triggerSwitch(() =>
+                    setStatusFilter((prev) =>
+                      prev === "WARN" ? "ALL" : "WARN"
+                    )
+                  )
+                }
+                className={`glass inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                  statusFilter === "WARN"
+                    ? "border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300"
+                    : "text-foreground/85 hover:bg-accent/50"
+                }`}
+              >
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                <span className="tabular-nums">{warnCount} Near limit</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  triggerSwitch(() =>
+                    setStatusFilter((prev) =>
+                      prev === "OVER" ? "ALL" : "OVER"
+                    )
+                  )
+                }
+                className={`glass inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                  statusFilter === "OVER"
+                    ? "border-rose-500/40 bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                    : "text-foreground/85 hover:bg-accent/50"
+                }`}
+              >
+                <span className="h-2 w-2 rounded-full bg-rose-500" />
+                <span className="tabular-nums">{overCount} Over budget</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <ActionPanel
+          actions={[
+            {
+              label: "Add budget",
+              icon: Plus,
+              primary: true,
+              onClick: () => setShowForm((v) => !v),
+            },
+            common.expense,
+            common.income,
+            common.more,
+          ]}
+        />
+      </section>
 
       {showForm && (
         <Card>
@@ -244,7 +356,7 @@ export function BudgetsView({
 
             <form
               onSubmit={handleSave}
-              className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end"
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:items-end"
             >
               <div>
                 <FieldLabel>Category</FieldLabel>
@@ -275,12 +387,12 @@ export function BudgetsView({
                 />
               </div>
               <SaveStatusNotice
-                className="sm:col-span-3"
+                className="sm:col-span-2 lg:col-span-3"
                 isPending={isPending}
                 label="Saving monthly budget..."
                 error={formError}
               />
-              <div className="flex gap-2">
+              <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
                 <Button type="submit" className="flex-1" loading={isPending}>
                   {isPending ? "Saving..." : "Save Budget"}
                 </Button>
@@ -363,94 +475,178 @@ export function BudgetsView({
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((b) => (
-            <Card key={b.id} className="p-5 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.07] text-brand-400">
-                    <CategoryIcon
-                      categoryName={b.category}
-                      group="EXPENSE"
-                      className="h-4 w-4"
-                    />
-                  </span>
-                  <div className="min-w-0">
-                    <h3 className="truncate text-sm font-semibold">
-                      {b.category}
-                    </h3>
-                    <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                      {b.remaining >= 0
-                        ? `${formatCurrency(b.remaining)} left`
-                        : `${formatCurrency(Math.abs(b.remaining))} over limit`}
-                    </p>
+          {filtered.map((b) => {
+            const catTxs = monthInsights.byCategory.get(b.category) ?? [];
+            const recentTxs = catTxs.slice(0, 2);
+            const dailyAllowance =
+              b.remaining > 0 ? b.remaining / monthInsights.daysRemaining : 0;
+            const expanded = expandedId === b.id;
+
+            return (
+              <Card key={b.id} className="space-y-2.5 p-4">
+                {/* Row 1: Category Icon + Name + % Badge + Actions */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.07] text-brand-400">
+                      <CategoryIcon
+                        categoryName={b.category}
+                        group="EXPENSE"
+                        className="h-4 w-4"
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-semibold">
+                        {b.category}
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground tabular-nums">
+                        {catTxs.length === 0
+                          ? "No expenses this month"
+                          : `${catTxs.length} spend${
+                              catTxs.length === 1 ? "" : "s"
+                            } · ${
+                              b.remaining > 0
+                                ? `~${formatCurrency(dailyAllowance)}/day left`
+                                : b.remaining === 0
+                                  ? "Limit reached"
+                                  : "Over limit"
+                            }`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Badge
+                      tone={
+                        b.status === "OVER"
+                          ? "danger"
+                          : b.status === "WARN"
+                            ? "warning"
+                            : "success"
+                      }
+                    >
+                      {b.utilizationPct.toFixed(0)}%
+                    </Badge>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={isPending}
+                      onClick={() => {
+                        setCategory(b.category);
+                        setMonthlyLimit(String(b.monthlyLimit));
+                        setShowForm(true);
+                      }}
+                      title={`Edit ${b.category} budget`}
+                      className="h-7 w-7"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={isPending}
+                      onClick={() =>
+                        setPendingDelete({ id: b.id, category: b.category })
+                      }
+                      title={`Delete ${b.category} budget`}
+                      className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Badge
-                    tone={
+
+                {/* Row 2: Clean Remaining vs Spent / Limit */}
+                <div className="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
+                  <span
+                    className={`text-base font-bold ${
                       b.status === "OVER"
-                        ? "danger"
+                        ? "text-rose-500 dark:text-rose-400"
                         : b.status === "WARN"
-                          ? "warning"
-                          : "success"
-                    }
+                          ? "text-amber-500 dark:text-amber-400"
+                          : "text-foreground"
+                    }`}
                   >
-                    {b.utilizationPct.toFixed(0)}%
-                  </Badge>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    disabled={isPending}
-                    onClick={() => {
-                      setCategory(b.category);
-                      setMonthlyLimit(String(b.monthlyLimit));
-                      setShowForm(true);
-                    }}
-                    title={`Edit ${b.category} budget`}
-                    className="h-7 w-7"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    disabled={isPending}
-                    onClick={() =>
-                      setPendingDelete({ id: b.id, category: b.category })
-                    }
-                    title={`Delete ${b.category} budget`}
-                    className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
+                    {b.remaining >= 0
+                      ? `${formatCurrency(b.remaining)} left`
+                      : `${formatCurrency(Math.abs(b.remaining))} over`}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    <strong className="font-semibold text-foreground/90">
+                      {formatCurrency(b.spent)}
+                    </strong>{" "}
+                    / {formatCurrency(b.monthlyLimit)}
+                  </span>
                 </div>
-              </div>
 
-              <div className="flex items-baseline justify-between text-xs tabular-nums">
-                <span className="text-base font-bold text-foreground">
-                  {formatCurrency(b.spent)}
-                </span>
-                <span className="text-muted-foreground">
-                  of {formatCurrency(b.monthlyLimit)}
-                </span>
-              </div>
+                {/* Row 3: Slim Progress Bar + Optional Details Expand */}
+                <div className="space-y-1.5">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        b.status === "OVER"
+                          ? "bg-rose-500"
+                          : b.status === "WARN"
+                            ? "bg-amber-500"
+                            : "bg-emerald-500"
+                      }`}
+                      style={{ width: `${Math.min(100, b.utilizationPct)}%` }}
+                    />
+                  </div>
+                  {catTxs.length > 0 && (
+                    <div className="flex items-center justify-between pt-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => setExpandedId(expanded ? null : b.id)}
+                        className="inline-flex items-center gap-1 font-medium text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        <span>
+                          {expanded
+                            ? "Hide recent"
+                            : `Recent (${catTxs.length})`}
+                        </span>
+                        <ChevronDown
+                          className={`h-3 w-3 transition-transform duration-150 ${
+                            expanded ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+                      <Link
+                        href={`/transactions/history?category=${encodeURIComponent(b.category)}`}
+                        className="inline-flex items-center gap-1 font-medium text-brand-400 hover:text-brand-300"
+                      >
+                        <span>History</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    </div>
+                  )}
+                </div>
 
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-secondary">
-                <div
-                  className={`h-full rounded-full transition-all ${
-                    b.status === "OVER"
-                      ? "bg-rose-500"
-                      : b.status === "WARN"
-                        ? "bg-amber-500"
-                        : "bg-emerald-500"
-                  }`}
-                  style={{ width: `${Math.min(100, b.utilizationPct)}%` }}
-                />
-              </div>
-            </Card>
-          ))}
+                {/* Expandable Recent Expenses Drawer */}
+                {expanded && recentTxs.length > 0 && (
+                  <ul className="space-y-1.5 rounded-xl bg-foreground/[0.04] px-3 py-2 text-xs">
+                    {recentTxs.map((tx) => (
+                      <li
+                        key={tx.id}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <span className="min-w-0 truncate text-foreground/85">
+                          {tx.notes || tx.category}
+                        </span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                          {formatDate(tx.date)} ·{" "}
+                          <strong className="font-semibold text-foreground">
+                            {formatCurrency(tx.amount)}
+                          </strong>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            );
+          })}
         </div>
       )}
 

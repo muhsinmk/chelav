@@ -13,6 +13,7 @@ export interface Transaction {
   base_rent_amount: number;
   platform_fee: number;
   bank_fee_gst: number;
+  rent_platform?: string;
   payment_mode: PaymentMode;
   account_id: string;
   account_name: string;
@@ -59,15 +60,19 @@ export interface LoanEmi {
   id: string;
   loan_name: string;
   lender: string;
-  loan_type: "PERSONAL_LOAN" | "HOME_LOAN" | "AUTO_LOAN" | "CC_EMI";
+  loan_type:
+    "PERSONAL_LOAN" | "HOME_LOAN" | "AUTO_LOAN" | "GOLD_LOAN" | "CC_EMI";
   linked_card_id: string;
   principal_amount: number;
   interest_rate_pct: number;
   tenure_months: number;
   monthly_emi: number;
+  last_emi_amount?: number;
   paid_installments: number;
   remaining_installments: number;
+  emi_day?: number;
   next_emi_date: string; // YYYY-MM-DD
+  end_date?: string; // YYYY-MM-DD or ""
   already_spent?: boolean;
   status: "ACTIVE" | "CLOSED";
 }

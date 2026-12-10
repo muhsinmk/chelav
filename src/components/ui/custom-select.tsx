@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BankLogo } from "./bank-logo";
+import { PaymentModeIcon } from "./payment-mode-icon";
+import { RentPlatformLogo } from "./rent-platform-logo";
 
 interface SelectOption {
   value: string;
@@ -13,6 +15,30 @@ interface SelectOption {
   bankLogo?: string;
   bankHint?: string;
   bankKind?: "bank" | "card";
+  paymentMode?: string;
+  platformLogo?: string;
+}
+
+function renderOptionIcon(opt: SelectOption) {
+  if (opt.platformLogo !== undefined) {
+    if (!opt.platformLogo) return null;
+    return <RentPlatformLogo platform={opt.platformLogo} size="xs" />;
+  }
+  if (opt.paymentMode !== undefined) {
+    if (!opt.paymentMode) return null;
+    return <PaymentModeIcon mode={opt.paymentMode} size="xs" />;
+  }
+  if (opt.bankLogo !== undefined || opt.bankHint !== undefined) {
+    return (
+      <BankLogo
+        logoKey={opt.bankLogo}
+        hint={opt.bankHint}
+        kind={opt.bankKind ?? "bank"}
+        size="xs"
+      />
+    );
+  }
+  return null;
 }
 
 function getNodeText(node: React.ReactNode): string {
@@ -54,6 +80,8 @@ function extractOptions(children: React.ReactNode): SelectOption[] {
           "data-bank-logo"?: string;
           "data-bank-hint"?: string;
           "data-bank-kind"?: "bank" | "card";
+          "data-payment-mode"?: string;
+          "data-platform-logo"?: string;
         };
       const label = props.children ?? "";
       const val =
@@ -65,6 +93,8 @@ function extractOptions(children: React.ReactNode): SelectOption[] {
         bankLogo: props["data-bank-logo"],
         bankHint: props["data-bank-hint"],
         bankKind: props["data-bank-kind"],
+        paymentMode: props["data-payment-mode"],
+        platformLogo: props["data-platform-logo"],
       });
     }
   });
@@ -234,16 +264,7 @@ export function Select({
         )}
       >
         <span className="flex min-w-0 items-center gap-2 text-foreground">
-          {selectedOption &&
-            (selectedOption.bankLogo !== undefined ||
-              selectedOption.bankHint !== undefined) && (
-              <BankLogo
-                logoKey={selectedOption.bankLogo}
-                hint={selectedOption.bankHint}
-                kind={selectedOption.bankKind ?? "bank"}
-                size="xs"
-              />
-            )}
+          {selectedOption && renderOptionIcon(selectedOption)}
           <span className="truncate">
             {selectedOption ? selectedOption.label : "Select..."}
           </span>
@@ -299,15 +320,7 @@ export function Select({
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      {(opt.bankLogo !== undefined ||
-                        opt.bankHint !== undefined) && (
-                        <BankLogo
-                          logoKey={opt.bankLogo}
-                          hint={opt.bankHint}
-                          kind={opt.bankKind ?? "bank"}
-                          size="xs"
-                        />
-                      )}
+                      {renderOptionIcon(opt)}
                       <span className="truncate">{opt.label}</span>
                     </span>
                     {isSelected && (

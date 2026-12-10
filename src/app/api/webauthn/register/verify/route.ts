@@ -11,7 +11,9 @@ import {
 import { generateId } from "@/lib/utils";
 import {
   consumeChallengeToken,
+  hashAppLockPassword,
   parseDeviceNameFromUserAgent,
+  validateBiometricBackupPinPolicy,
 } from "@/lib/webauthn-crypto";
 import {
   attachUnlockCookie,
@@ -48,6 +50,7 @@ export async function POST(request: Request) {
     response?: RegistrationResponseJSON;
     deviceName?: string;
     enableLock?: boolean;
+    appPassword?: string;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -64,6 +67,45 @@ export async function POST(request: Request) {
   }
 
   try {
+    const preState = await getWebAuthnStateForUser(auth.email);
+    const desiredEnable =
+      body.enableLock !== undefined
+        ? Boolean(body.enableLock)
+        : !preState.settings.biometric_enabled
+          ? true
+          : preState.settings.biometric_enabled;
+    const suppliedPassword =
+      typeof body.appPassword === "string" ? body.appPassword : undefined;
+
+    if (
+      suppliedPassword !== undefined &&
+      (suppliedPassword.length < 4 || suppliedPassword.length > 64)
+    ) {
+      const res = NextResponse.json(
+        {
+          error:
+            "Backup App PIN / Password must be between 4 and 64 characters.",
+        },
+        { status: 400 }
+      );
+      clearChallengeCookie(res, secure);
+      return res;
+    }
+
+    const pinPolicy = validateBiometricBackupPinPolicy({
+      nextBiometricEnabled: desiredEnable,
+      hasPasswordAfter:
+        preState.settings.has_password || suppliedPassword !== undefined,
+    });
+    if (!pinPolicy.ok) {
+      const res = NextResponse.json(
+        { error: pinPolicy.error },
+        { status: 400 }
+      );
+      clearChallengeCookie(res, secure);
+      return res;
+    }
+
     const rpConfig = getRpConfigForRequest(request);
     const verification = await verifyRegistrationResponse({
       response: body.response,
@@ -107,25 +149,34 @@ export async function POST(request: Request) {
       createdAt,
     });
 
-    const state = await getWebAuthnStateForUser(auth.email);
     const shouldEnable =
       body.enableLock !== undefined
         ? Boolean(body.enableLock)
-        : !state.settings.biometric_enabled
+        : !preState.settings.biometric_enabled
           ? true
-          : state.settings.biometric_enabled;
+          : preState.settings.biometric_enabled;
 
     const wasAnyEnabled =
-      state.settings.biometric_enabled ||
-      (state.settings.password_enabled && state.settings.has_password);
+      preState.settings.biometric_enabled ||
+      (preState.settings.password_enabled && preState.settings.has_password);
+
+    const passwordHash = suppliedPassword
+      ? hashAppLockPassword(suppliedPassword)
+      : undefined;
 
     const settings = await upsertUserSecuritySettings({
       userEmail: auth.email,
       biometricEnabled: shouldEnable,
+      passwordHash,
+      passwordEnabled: shouldEnable
+        ? true
+        : suppliedPassword
+          ? true
+          : undefined,
       idleTimeoutMinutes:
         !wasAnyEnabled && shouldEnable
           ? 0
-          : state.settings.idle_timeout_minutes,
+          : preState.settings.idle_timeout_minutes,
     });
 
     const biometricEnabled = settings.biometric_enabled;

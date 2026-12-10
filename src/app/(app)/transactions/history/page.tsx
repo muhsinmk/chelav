@@ -7,7 +7,13 @@ export const dynamic = "force-dynamic";
 export default async function PaymentHistoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; type?: string; category?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    type?: string;
+    category?: string;
+    month?: string;
+    account?: string;
+  }>;
 }) {
   await requirePageAuth();
   const [data, resolvedParams] = await Promise.all([
@@ -23,6 +29,8 @@ export default async function PaymentHistoryPage({
       initialQuery={resolvedParams.q ?? ""}
       initialType={resolvedParams.type ?? "ALL"}
       initialCategory={resolvedParams.category ?? "ALL"}
+      initialMonth={resolvedParams.month ?? "ALL"}
+      initialAccount={resolvedParams.account ?? "ALL"}
     />
   );
 }

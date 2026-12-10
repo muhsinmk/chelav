@@ -156,7 +156,7 @@ export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
             onSubmit={handleAdd}
             className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
           >
-            <div className="flex flex-1 items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <CategoryIconPicker value={newIcon} onChange={setNewIcon} />
               <Input
                 placeholder={`Add extra ${activeMeta.label.toLowerCase()} category (e.g. ${
@@ -176,7 +176,7 @@ export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
               type="submit"
               loading={isPending}
               disabled={!newName.trim()}
-              className="shrink-0"
+              className="w-full shrink-0 sm:w-auto"
             >
               {!isPending && <Plus className="h-4 w-4" />}
               <span>{isPending ? "Saving..." : "Add Category"}</span>
@@ -200,19 +200,20 @@ export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
           description="Add a category above to use it across Quick Add, Transactions, and Budgets."
         />
       ) : (
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
           {visibleCategories.map((cat) => {
             const isEditing = editingId === cat.id;
             return (
               <Card key={cat.id} className="p-4">
                 {isEditing ? (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                     <CategoryIconPicker
                       value={editingIcon}
                       onChange={setEditingIcon}
                       compact
                     />
                     <Input
+                      className="min-w-[120px] flex-1"
                       value={editingName}
                       onChange={(e) => setEditingName(e.target.value)}
                       maxLength={60}
@@ -231,9 +232,10 @@ export function CategoriesView({ categories }: { categories: CategoryItem[] }) {
                     <Button
                       type="button"
                       size="icon"
-                      disabled={isPending || !editingName.trim()}
+                      loading={isPending}
+                      disabled={!editingName.trim()}
                       onClick={() => handleSaveEdit(cat.id)}
-                      title="Save category name"
+                      title="Save category"
                     >
                       <Check className="h-4 w-4" />
                     </Button>

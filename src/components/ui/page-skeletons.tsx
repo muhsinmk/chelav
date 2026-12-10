@@ -152,6 +152,7 @@ export function TransactionsPageSkeleton() {
     >
       <HeroSkeleton />
       <div className="flex flex-wrap items-center gap-2.5">
+        <Skeleton className="h-10 w-full sm:w-64 rounded-xl" />
         <Skeleton className="h-10 w-full sm:flex-1 sm:min-w-[180px] sm:max-w-xs rounded-xl" />
         <Skeleton className="h-10 flex-1 min-w-[130px] sm:flex-none sm:w-36 rounded-xl" />
         <Skeleton className="h-10 flex-1 min-w-[140px] sm:flex-none sm:w-44 rounded-xl" />
@@ -398,16 +399,36 @@ export function BudgetsListSkeleton() {
       className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
     >
       {Array.from({ length: 6 }).map((_, idx) => (
-        <Card key={idx} className="p-5 space-y-3">
+        <Card key={idx} className="space-y-2.5 p-4">
+          {/* Header Row: Category Icon + Title/Pacing + Badge & Actions */}
           <div className="flex items-center justify-between gap-2">
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-5 w-16 rounded-full" />
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Skeleton className="h-9 w-9 shrink-0 rounded-xl" />
+              <div className="space-y-1.5">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-3 w-36" />
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Skeleton className="h-5 w-12 rounded-full" />
+              <Skeleton className="h-7 w-7 rounded-full" />
+              <Skeleton className="h-7 w-7 rounded-full" />
+            </div>
           </div>
-          <Skeleton className="h-7 w-28" />
-          <Skeleton className="h-2.5 w-full rounded-full" />
-          <div className="flex justify-between">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-3 w-20" />
+
+          {/* Remaining vs Spent / Limit */}
+          <div className="flex items-baseline justify-between gap-2">
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="h-3.5 w-28" />
+          </div>
+
+          {/* Progress Bar + Compact Footer */}
+          <div className="space-y-1.5">
+            <Skeleton className="h-2 w-full rounded-full" />
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-3 w-14" />
+            </div>
           </div>
         </Card>
       ))}
@@ -418,11 +439,72 @@ export function BudgetsListSkeleton() {
 export function BudgetsPageSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading budgets" className="space-y-6">
-      <HeroSkeleton />
+      <section className="w-full max-w-none space-y-4 lg:glass lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-center lg:gap-6 lg:space-y-0 lg:rounded-[26px] lg:p-6">
+        <div className="min-w-0 space-y-3 text-center lg:text-left">
+          <div className="space-y-2">
+            <Skeleton className="mx-auto h-3.5 w-44 rounded-full lg:mx-0" />
+            <Skeleton className="mx-auto h-7 w-48 rounded-xl lg:mx-0" />
+            <Skeleton className="mx-auto h-3 w-64 max-w-full rounded-full lg:mx-0" />
+          </div>
+          <div className="flex flex-wrap justify-center gap-2 lg:justify-start">
+            <Skeleton className="h-7 w-24 rounded-full" />
+            <Skeleton className="h-7 w-24 rounded-full" />
+            <Skeleton className="h-7 w-28 rounded-full" />
+          </div>
+        </div>
+
+        <div className="glass-wine grid grid-cols-4 rounded-[22px] px-1.5 pb-3 pt-3.5">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="flex flex-col items-center gap-2">
+              <Skeleton className="h-11 w-11 rounded-full sm:h-[51px] sm:w-[51px]" />
+              <Skeleton className="h-3 w-12 rounded-full" />
+            </div>
+          ))}
+        </div>
+      </section>
+
       <div className="flex justify-center">
         <Skeleton className="h-10 w-80 max-w-full rounded-full" />
       </div>
       <BudgetsListSkeleton />
+    </div>
+  );
+}
+
+export function SettingsSectionSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Updating settings section"
+      className="space-y-4"
+    >
+      <div className="glass rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <Skeleton className="h-4 w-44" />
+          <Skeleton className="h-6 w-11 rounded-full" />
+        </div>
+        <Skeleton className="h-3.5 w-64 max-w-full" />
+      </div>
+      <div className="glass rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-6 w-11 rounded-full" />
+        </div>
+        <Skeleton className="h-3.5 w-72 max-w-full" />
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Skeleton className="h-10 w-full rounded-xl" />
+          <Skeleton className="h-10 w-full rounded-xl" />
+        </div>
+      </div>
+      <div className="glass rounded-2xl p-4 space-y-2.5">
+        <Skeleton className="h-3.5 w-32" />
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Skeleton className="h-8 w-full rounded-full" />
+          <Skeleton className="h-8 w-full rounded-full" />
+          <Skeleton className="h-8 w-full rounded-full" />
+          <Skeleton className="h-8 w-full rounded-full" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -441,45 +523,31 @@ export function SettingsPageSkeleton() {
         <Skeleton className="h-8 w-28 rounded-full" />
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
-        <div className="space-y-4">
-          <div className="glass rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <Skeleton className="h-4 w-44" />
-              <Skeleton className="h-6 w-11 rounded-full" />
+      {/* Mobile pill bar skeleton */}
+      <div className="flex gap-2 overflow-hidden lg:hidden">
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <Skeleton key={idx} className="h-9 w-28 shrink-0 rounded-full" />
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+        {/* Desktop sub-menu rail skeleton */}
+        <div className="hidden glass rounded-[24px] p-2.5 space-y-1.5 lg:block">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="flex items-center gap-3 rounded-2xl px-3 py-2.5"
+            >
+              <Skeleton className="h-8 w-8 shrink-0 rounded-xl" />
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-2.5 w-32" />
+              </div>
             </div>
-            <Skeleton className="h-3.5 w-64 max-w-full" />
-          </div>
-          <div className="glass rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-6 w-11 rounded-full" />
-            </div>
-            <Skeleton className="h-3.5 w-72 max-w-full" />
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Skeleton className="h-10 w-full rounded-xl" />
-              <Skeleton className="h-10 w-full rounded-xl" />
-            </div>
-          </div>
-          <div className="glass rounded-2xl p-4 space-y-2.5">
-            <Skeleton className="h-3.5 w-32" />
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Skeleton className="h-8 w-full rounded-full" />
-              <Skeleton className="h-8 w-full rounded-full" />
-              <Skeleton className="h-8 w-full rounded-full" />
-              <Skeleton className="h-8 w-full rounded-full" />
-            </div>
-          </div>
+          ))}
         </div>
 
-        <Card>
-          <CardContent className="space-y-4 p-5">
-            <Skeleton className="h-3.5 w-20" />
-            <Skeleton className="h-4 w-36" />
-            <Skeleton className="h-3 w-48" />
-            <Skeleton className="h-8 w-36 rounded-full" />
-          </CardContent>
-        </Card>
+        <SettingsSectionSkeleton />
       </div>
     </div>
   );

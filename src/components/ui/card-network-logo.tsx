@@ -48,21 +48,29 @@ export function resolveCardNetwork(
 export function CardNetworkLogo({
   network,
   size = "md",
+  shape = "pill",
   className,
 }: {
   network?: CardNetwork | string | null;
   size?: "xs" | "sm" | "md";
+  shape?: "pill" | "round";
   className?: string;
 }) {
   const net = resolveCardNetwork(network);
   if (!net || net === "OTHER") return null;
 
-  const sizeClass =
-    size === "xs"
-      ? "h-[18px] rounded-[5px] px-1.5"
+  const isRound = shape === "round";
+  const sizeClass = isRound
+    ? size === "xs"
+      ? "h-5 w-5 rounded-full p-0.5"
       : size === "sm"
-        ? "h-[22px] rounded-md px-2"
-        : "h-7 rounded-lg px-2.5";
+        ? "h-6 w-6 rounded-full p-1"
+        : "h-7 w-7 rounded-full p-1"
+    : size === "xs"
+      ? "h-[18px] rounded-full px-2"
+      : size === "sm"
+        ? "h-[22px] rounded-full px-2.5"
+        : "h-7 rounded-full px-3";
   const isXs = size === "xs";
   const isMd = size === "md";
 
@@ -78,7 +86,18 @@ export function CardNetworkLogo({
       >
         <svg
           viewBox="0 0 1000 324.68"
-          className={cn("w-auto", isXs ? "h-2" : isMd ? "h-3.5" : "h-2.5")}
+          className={cn(
+            "w-auto",
+            isRound
+              ? isXs
+                ? "h-[6px]"
+                : "h-[7px]"
+              : isXs
+                ? "h-2"
+                : isMd
+                  ? "h-3.5"
+                  : "h-2.5"
+          )}
           aria-label="Visa"
         >
           {/* Official 2021+ Visa wordmark */}
@@ -92,6 +111,35 @@ export function CardNetworkLogo({
   }
 
   if (net === "RUPAY") {
+    if (isRound) {
+      return (
+        <span
+          title="RuPay"
+          className={cn(
+            "inline-flex shrink-0 items-center justify-center bg-white/95 shadow-sm ring-1 ring-black/10",
+            sizeClass,
+            className
+          )}
+        >
+          <svg viewBox="0 0 24 24" className="h-full w-full" aria-label="RuPay">
+            {/* Compact circular RuPay chevron emblem */}
+            <path
+              d="M5.5 7.2h5.2c1.8 0 2.9.8 2.9 2.3 0 1.4-1 2.4-2.7 2.6l2.4 4.7h-2.5l-2.1-4.4H7.7v4.4H5.5V7.2zm2.2 1.8v2h2.7c.7 0 1.2-.4 1.2-1s-.5-1-1.2-1H7.7z"
+              fill="#1B3281"
+            />
+            <path
+              d="M14.2 6.8l3.7 5.2-3.7 5.2 1.4-5.2-1.4-5.2z"
+              fill="#F47920"
+            />
+            <path
+              d="M16.4 6.8l3.7 5.2-3.7 5.2 1.4-5.2-1.4-5.2z"
+              fill="#008C44"
+            />
+          </svg>
+        </span>
+      );
+    }
+
     return (
       <span
         title="RuPay"
@@ -160,7 +208,18 @@ export function CardNetworkLogo({
       >
         <svg
           viewBox="0 0 1000 618"
-          className={cn("w-auto", isXs ? "h-2.5" : isMd ? "h-4" : "h-3")}
+          className={cn(
+            "w-auto",
+            isRound
+              ? isXs
+                ? "h-2.5"
+                : "h-3"
+              : isXs
+                ? "h-2.5"
+                : isMd
+                  ? "h-4"
+                  : "h-3"
+          )}
           aria-label="Mastercard"
         >
           {/* Official 2019 Mastercard interlocking symbol */}
@@ -185,24 +244,45 @@ export function CardNetworkLogo({
           className
         )}
       >
-        <svg
-          viewBox="0 0 54 20"
-          className={cn("w-auto", isXs ? "h-2.5" : isMd ? "h-4" : "h-3")}
-          aria-label="American Express"
-        >
-          <text
-            x="27"
-            y="14"
-            textAnchor="middle"
-            fill="#FFFFFF"
-            fontSize="11"
-            fontWeight="900"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            letterSpacing="0.8"
+        {isRound ? (
+          <svg
+            viewBox="0 0 24 24"
+            className="h-full w-full"
+            aria-label="American Express"
           >
-            AMEX
-          </text>
-        </svg>
+            <text
+              x="12"
+              y="15.5"
+              textAnchor="middle"
+              fill="#FFFFFF"
+              fontSize="9.5"
+              fontWeight="900"
+              fontFamily="system-ui, -apple-system, sans-serif"
+              letterSpacing="0.3"
+            >
+              AX
+            </text>
+          </svg>
+        ) : (
+          <svg
+            viewBox="0 0 54 20"
+            className={cn("w-auto", isXs ? "h-2.5" : isMd ? "h-4" : "h-3")}
+            aria-label="American Express"
+          >
+            <text
+              x="27"
+              y="14"
+              textAnchor="middle"
+              fill="#FFFFFF"
+              fontSize="11"
+              fontWeight="900"
+              fontFamily="system-ui, -apple-system, sans-serif"
+              letterSpacing="0.8"
+            >
+              AMEX
+            </text>
+          </svg>
+        )}
       </span>
     );
   }
@@ -211,36 +291,54 @@ export function CardNetworkLogo({
     <span
       title="Diners Club"
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 bg-white/95 shadow-sm ring-1 ring-black/10",
+        "inline-flex shrink-0 items-center justify-center gap-1 bg-white/95 shadow-sm ring-1 ring-black/10",
         sizeClass,
         className
       )}
     >
-      <svg
-        viewBox="1 1 65 20"
-        className={cn("w-auto", isXs ? "h-2.5" : isMd ? "h-4" : "h-3")}
-        aria-label="Diners Club"
-      >
-        <circle
-          cx="11"
-          cy="11"
-          r="7.5"
-          fill="none"
-          stroke="#0079BE"
-          strokeWidth="2.2"
-        />
-        <rect x="9.5" y="5.5" width="3" height="11" rx="1" fill="#0079BE" />
-        <text
-          x="22"
-          y="15"
-          fill="#0F172A"
-          fontSize="10.5"
-          fontWeight="800"
-          fontFamily="system-ui, -apple-system, sans-serif"
+      {isRound ? (
+        <svg
+          viewBox="0 0 22 22"
+          className="h-full w-full"
+          aria-label="Diners Club"
         >
-          Diners
-        </text>
-      </svg>
+          <circle
+            cx="11"
+            cy="11"
+            r="7.2"
+            fill="none"
+            stroke="#0079BE"
+            strokeWidth="2.1"
+          />
+          <rect x="9.5" y="5.8" width="3" height="10.4" rx="1" fill="#0079BE" />
+        </svg>
+      ) : (
+        <svg
+          viewBox="1 1 65 20"
+          className={cn("w-auto", isXs ? "h-2.5" : isMd ? "h-4" : "h-3")}
+          aria-label="Diners Club"
+        >
+          <circle
+            cx="11"
+            cy="11"
+            r="7.5"
+            fill="none"
+            stroke="#0079BE"
+            strokeWidth="2.2"
+          />
+          <rect x="9.5" y="5.5" width="3" height="11" rx="1" fill="#0079BE" />
+          <text
+            x="22"
+            y="15"
+            fill="#0F172A"
+            fontSize="10.5"
+            fontWeight="800"
+            fontFamily="system-ui, -apple-system, sans-serif"
+          >
+            Diners
+          </text>
+        </svg>
+      )}
     </span>
   );
 }

@@ -2,10 +2,14 @@
 
 import { useState, useTransition } from "react";
 import {
-  Check,
+  ArrowDownToLine,
+  ArrowRightLeft,
+  ArrowUpFromLine,
   Building2,
   Calculator,
+  Check,
   CreditCard as CardIcon,
+  House,
   Plus,
   X,
 } from "lucide-react";
@@ -28,6 +32,7 @@ import {
 } from "@/lib/finance-logic";
 import { evaluateAmountExpression } from "@/lib/math-eval";
 import { formatCurrency, todayISO } from "@/lib/utils";
+import { RENT_PLATFORM_PRESETS } from "@/lib/rent-platforms";
 import type {
   CategoryItem,
   CategoryMasterType,
@@ -139,6 +144,9 @@ export function TransactionFormModal({
   const [baseRent, setBaseRent] = useState(
     initialTx?.base_rent_amount ? String(initialTx.base_rent_amount) : ""
   );
+  const [rentPlatform, setRentPlatform] = useState(
+    initialTx?.rent_platform ?? ""
+  );
   const [platformFee, setPlatformFee] = useState(
     initialTx?.platform_fee ? String(initialTx.platform_fee) : ""
   );
@@ -195,6 +203,7 @@ export function TransactionFormModal({
       setAccountId(primaryDebitId);
     } else if (nextType === "RENT") {
       setCategory("Rent");
+      setRentPlatform("");
       setPaymentMode("CREDIT_CARD");
       setAccountId(primaryCardId);
       setToAccountId("");
@@ -288,6 +297,7 @@ export function TransactionFormModal({
       base_rent_amount: type === "RENT" ? Number(baseRent) || 0 : 0,
       platform_fee: type === "RENT" ? Number(platformFee) || 0 : 0,
       bank_fee_gst: type === "RENT" ? Number(bankFeeGst) || 0 : 0,
+      rent_platform: type === "RENT" ? rentPlatform : "",
       payment_mode: paymentMode,
       account_id: accountId,
       account_name: "",
@@ -344,46 +354,74 @@ export function TransactionFormModal({
         <div
           role="tablist"
           aria-label="Transaction type"
-          className="glass mb-5 grid grid-cols-4 gap-1 rounded-full p-1"
+          className="glass mb-5 grid grid-cols-4 gap-1 rounded-[20px] p-1 sm:rounded-full"
         >
-          {(["EXPENSE", "INCOME", "RENT", "TRANSFER"] as const).map((t) => {
-            const activeColors: Record<TransactionType, string> = {
-              EXPENSE: "btn-red border-transparent",
-              INCOME:
-                "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 shadow-sm dark:bg-emerald-500/20 dark:text-emerald-300",
-              RENT: "border-orange-500/35 bg-orange-500/15 text-orange-700 shadow-sm dark:bg-orange-500/20 dark:text-orange-300",
-              TRANSFER:
-                "border-foreground/20 bg-foreground/10 text-foreground shadow-sm",
-            };
-            const selected = type === t;
-            return (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                disabled={isPending}
-                aria-selected={selected}
-                onClick={() => {
-                  if (t !== type && !isPending) {
-                    triggerSwitch(() => handleTypeChange(t));
-                  }
-                }}
-                className={`whitespace-nowrap rounded-full border px-1 py-2 text-[11px] font-semibold transition-all sm:px-2 sm:text-xs ${
-                  selected
-                    ? activeColors[t]
-                    : "border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-                }`}
-              >
-                {t === "RENT"
-                  ? "CC Rent"
-                  : t === "INCOME"
-                    ? "Income"
-                    : t === "TRANSFER"
-                      ? "Transfer"
-                      : "Expense"}
-              </button>
-            );
-          })}
+          {(
+            [
+              {
+                id: "EXPENSE",
+                label: "Expense",
+                icon: ArrowUpFromLine,
+                activeClass: "btn-red border-transparent",
+                idleIconClass: "text-brand-400/80",
+              },
+              {
+                id: "INCOME",
+                label: "Income",
+                icon: ArrowDownToLine,
+                activeClass:
+                  "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 shadow-sm dark:bg-emerald-500/20 dark:text-emerald-300",
+                idleIconClass: "text-emerald-500/80",
+              },
+              {
+                id: "RENT",
+                label: "CC Rent",
+                icon: House,
+                activeClass:
+                  "border-orange-500/35 bg-orange-500/15 text-orange-700 shadow-sm dark:bg-orange-500/20 dark:text-orange-300",
+                idleIconClass: "text-orange-400/80",
+              },
+              {
+                id: "TRANSFER",
+                label: "Transfer",
+                icon: ArrowRightLeft,
+                activeClass:
+                  "border-foreground/20 bg-foreground/10 text-foreground shadow-sm",
+                idleIconClass: "text-muted-foreground",
+              },
+            ] as const
+          ).map(
+            ({ id: t, label, icon: TabIcon, activeClass, idleIconClass }) => {
+              const selected = type === t;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  disabled={isPending}
+                  aria-selected={selected}
+                  onClick={() => {
+                    if (t !== type && !isPending) {
+                      triggerSwitch(() => handleTypeChange(t));
+                    }
+                  }}
+                  className={`flex min-h-[44px] flex-col items-center justify-center gap-1 whitespace-nowrap rounded-2xl border px-1 py-1.5 text-[10.5px] font-semibold leading-none transition-all sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2 sm:py-2 sm:text-xs ${
+                    selected
+                      ? activeClass
+                      : "border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                  }`}
+                >
+                  <TabIcon
+                    aria-hidden="true"
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      selected ? "" : idleIconClass
+                    }`}
+                  />
+                  <span>{label}</span>
+                </button>
+              );
+            }
+          )}
         </div>
 
         {isSwitching ? (
@@ -513,7 +551,7 @@ export function TransactionFormModal({
                   <Input
                     type="number"
                     step="0.01"
-                    placeholder="25000"
+                    placeholder="0.00"
                     value={baseRent}
                     onChange={(e) => setBaseRent(e.target.value)}
                     required
@@ -528,15 +566,31 @@ export function TransactionFormModal({
                   <Calculator className="h-3.5 w-3.5" />
                   Rent Fee Breakdown (Tracked Separately for Analytics)
                 </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                    Rent Platform
+                  </label>
+                  <Select
+                    value={rentPlatform}
+                    onChange={(e) => setRentPlatform(e.target.value)}
+                  >
+                    <option value="">Select platform</option>
+                    {RENT_PLATFORM_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id} data-platform-logo={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                      Platform Fee (CRED/NoBroker)
+                      Platform Fee
                     </label>
                     <Input
                       type="number"
                       step="0.01"
-                      placeholder="350"
+                      placeholder="0.00"
                       value={platformFee}
                       onChange={(e) => setPlatformFee(e.target.value)}
                     />
@@ -548,13 +602,13 @@ export function TransactionFormModal({
                     <Input
                       type="number"
                       step="0.01"
-                      placeholder="295"
+                      placeholder="0.00"
                       value={bankFeeGst}
                       onChange={(e) => setBankFeeGst(e.target.value)}
                     />
                   </div>
                 </div>
-                <div className="flex items-center justify-between border-t border-brand-500/15 pt-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-500/15 pt-2 text-xs">
                   <span className="text-muted-foreground">
                     Total Fees: {formatCurrency(rentCalc.totalFees)} (
                     {rentCalc.surchargePct.toFixed(2)}%)
@@ -662,11 +716,24 @@ export function TransactionFormModal({
                       );
                     }}
                   >
-                    <option value="CREDIT_CARD">Credit Card</option>
-                    <option value="DEBIT_CARD">Debit Card</option>
-                    <option value="UPI">UPI</option>
-                    <option value="BANK_TRANSFER">Bank Transfer</option>
-                    <option value="CASH">Cash</option>
+                    <option value="CREDIT_CARD" data-payment-mode="CREDIT_CARD">
+                      Credit Card
+                    </option>
+                    <option value="DEBIT_CARD" data-payment-mode="DEBIT_CARD">
+                      Debit Card
+                    </option>
+                    <option value="UPI" data-payment-mode="UPI">
+                      UPI
+                    </option>
+                    <option
+                      value="BANK_TRANSFER"
+                      data-payment-mode="BANK_TRANSFER"
+                    >
+                      Bank Transfer
+                    </option>
+                    <option value="CASH" data-payment-mode="CASH">
+                      Cash
+                    </option>
                   </Select>
                 </div>
 
@@ -790,7 +857,7 @@ export function TransactionFormModal({
               error={error}
             />
 
-            <div className="mt-2 flex items-center justify-end gap-2.5 border-t border-border/70 pt-4">
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-2.5 border-t border-border/70 pt-4">
               <Button
                 type="button"
                 variant="outline"

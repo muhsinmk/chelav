@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { formatPaymentModeLabel } from "@/lib/finance-logic";
 import { cn, getTransactionAmountClass } from "@/lib/utils";
 import type { CreditCard, DebitAccount, Transaction } from "@/types/finance";
 import { CategoryIcon } from "../ui/category-icon";
+import { CurrencyAmount } from "../ui/currency";
 import { Card } from "../ui/primitives";
 
 const LOCALE = process.env.NEXT_PUBLIC_LOCALE || "en-IN";
-const CURRENCY = process.env.NEXT_PUBLIC_CURRENCY || "INR";
 const TIME_ZONE = process.env.NEXT_PUBLIC_TIMEZONE || "Asia/Kolkata";
 
 function formatWhen(tx: Transaction) {
@@ -59,60 +60,79 @@ export function TransactionRowContent({
         <span className="block truncate text-sm font-medium">
           {tx.notes || tx.category}
         </span>
-        <span className="block truncate text-[11px] text-muted-foreground">
-          {formatWhen(tx)}
-          {last4 && <span className="ml-2">·· {last4}</span>}
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span className="shrink-0">{formatWhen(tx)}</span>
+          <span className="shrink-0 rounded-md bg-foreground/[0.08] px-1.5 py-[1px] text-[10px] font-medium text-foreground/85">
+            {formatPaymentModeLabel(tx.payment_mode)}
+          </span>
+          {(tx.account_name || last4) && (
+            <span className="truncate">
+              {tx.account_name}
+              {last4 ? ` ··${last4}` : ""}
+            </span>
+          )}
         </span>
       </span>
       <span className="shrink-0 text-right">
-        <span
+        <CurrencyAmount
+          value={tx.amount}
+          prefix={income ? "+" : transfer ? "" : "−"}
+          fixedDecimals
           className={cn(
-            "block text-sm font-medium tabular-nums",
+            "block text-sm font-medium",
             getTransactionAmountClass(tx.type)
           )}
-        >
-          {income ? "+" : transfer ? "" : "−"}
-          {amountFormat.format(tx.amount)} {CURRENCY}
-        </span>
+        />
       </span>
     </>
   );
 }
 
-const amountFormat = new Intl.NumberFormat(LOCALE, {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
 export function RecentTransactions({
   transactions,
   creditCards,
   debitAccounts,
+  periodLabel,
 }: {
   transactions: Transaction[];
   creditCards: CreditCard[];
   debitAccounts: DebitAccount[];
+  periodLabel?: string;
 }) {
   const last4ById = new Map(
     [...creditCards, ...debitAccounts].map((a) => [a.id, a.last4])
   );
   return (
     <Card className="rounded-[22px] px-4 pb-2 pt-3.5">
-      <div className="flex items-center justify-between">
-        <h2 className="text-[15px] font-semibold">Transactions</h2>
-        <Link href="/transactions" className="text-[13px] text-brand-400">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="text-[15px] font-semibold">Transactions</h2>
+          {periodLabel && (
+            <span className="truncate rounded-full bg-foreground/[0.06] px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              {periodLabel}
+            </span>
+          )}
+        </div>
+        <Link
+          href="/transactions"
+          className="shrink-0 text-[13px] text-brand-400"
+        >
           See all
         </Link>
       </div>
 
       {transactions.length === 0 ? (
         <p className="py-8 text-center text-[11px] text-muted-foreground">
-          No transactions yet. Tap &ldquo;Expense&rdquo; to log your first one.
+          No transactions{periodLabel ? ` in ${periodLabel}` : " yet"}. Tap
+          &ldquo;Expense&rdquo; to log one.
         </p>
       ) : (
         <ul className="mt-1">
           {transactions.map((tx) => (
-            <li key={tx.id} className="flex h-[53px] items-center gap-2.5">
+            <li
+              key={tx.id}
+              className="flex min-h-[56px] items-center gap-2.5 py-1"
+            >
               <TransactionRowContent
                 tx={tx}
                 last4={last4ById.get(tx.account_id)}

@@ -8,6 +8,69 @@ export function cn(...inputs: ClassValue[]) {
 const CURRENCY = process.env.NEXT_PUBLIC_CURRENCY || "INR";
 const LOCALE = process.env.NEXT_PUBLIC_LOCALE || "en-IN";
 
+export interface CurrencyDisplayParts {
+  symbol: string;
+  whole: string;
+  fraction: string;
+  isNegative: boolean;
+}
+
+export function getCurrencySymbol(): string {
+  try {
+    const part = new Intl.NumberFormat(LOCALE, {
+      style: "currency",
+      currency: CURRENCY,
+      maximumFractionDigits: 0,
+    })
+      .formatToParts(0)
+      .find((p) => p.type === "currency");
+    return part?.value || CURRENCY;
+  } catch {
+    return CURRENCY;
+  }
+}
+
+export function getCurrencyDisplayParts(
+  amount: number,
+  options?: { fixedDecimals?: boolean }
+): CurrencyDisplayParts {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const fixedDecimals = options?.fixedDecimals ?? false;
+  const abs = Math.abs(safe);
+  const minFractionDigits = fixedDecimals ? 2 : abs % 1 === 0 ? 0 : 2;
+  const parts = new Intl.NumberFormat(LOCALE, {
+    style: "currency",
+    currency: CURRENCY,
+    minimumFractionDigits: minFractionDigits,
+    maximumFractionDigits: 2,
+  }).formatToParts(abs);
+
+  let symbol = "";
+  let whole = "";
+  let fraction = "";
+  let inFraction = false;
+
+  for (const part of parts) {
+    if (part.type === "currency") {
+      symbol += part.value;
+    } else if (part.type === "integer" || part.type === "group") {
+      whole += part.value;
+    } else if (part.type === "decimal") {
+      inFraction = true;
+      fraction += part.value;
+    } else if (part.type === "fraction" && inFraction) {
+      fraction += part.value;
+    }
+  }
+
+  return {
+    symbol: symbol || CURRENCY,
+    whole: whole || "0",
+    fraction,
+    isNegative: safe < 0,
+  };
+}
+
 export function formatCurrency(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   return new Intl.NumberFormat(LOCALE, {

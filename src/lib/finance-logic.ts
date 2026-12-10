@@ -3,6 +3,7 @@ import type {
   CreditCard,
   DebitAccount,
   FinanceSnapshot,
+  LoanEmi,
   PaymentMode,
   ReportPeriod,
   Subscription,
@@ -188,17 +189,24 @@ export function getUpcomingBillsNext7Days(
   }
 
   for (const loan of snapshot.loans) {
-    if (loan.status !== "ACTIVE" || !loan.next_emi_date) continue;
-    const d = parseLocalYmd(loan.next_emi_date);
+    if (loan.status !== "ACTIVE") continue;
+    const isGoldLoan = loan.loan_type === "GOLD_LOAN";
+    const dueDate = isGoldLoan ? loan.end_date : loan.next_emi_date;
+    if (!dueDate) continue;
+    const d = parseLocalYmd(dueDate);
     if (!d) continue;
     const daysLeft = diffDaysFromToday(d, refDate);
     if (daysLeft >= 0 && daysLeft <= 7) {
       items.push({
         id: loan.id,
-        title: `${loan.loan_name} EMI`,
+        title: isGoldLoan
+          ? `${loan.loan_name} Maturity`
+          : `${loan.loan_name} EMI`,
         kind: "EMI",
-        amount: loan.monthly_emi,
-        dueDate: loan.next_emi_date,
+        amount: isGoldLoan
+          ? loan.principal_amount
+          : getCurrentLoanEmiAmount(loan),
+        dueDate,
         daysLeft,
       });
     }
@@ -283,6 +291,7 @@ export interface ParsedCsvTransaction {
   base_rent_amount: number;
   platform_fee: number;
   bank_fee_gst: number;
+  rent_platform?: string;
   payment_mode: PaymentMode;
   account_name: string;
   tags: string;
@@ -307,6 +316,261 @@ export function advanceDateByCycle(
     Date.UTC(targetYear, normMonth, Math.min(targetDay, maxDay))
   );
   return result.toISOString().slice(0, 10);
+}
+
+export function formatOrdinalDay(day: number): string {
+  const d = Math.trunc(day);
+  if (d <= 0) return "";
+  const mod100 = d % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${d}th`;
+  switch (d % 10) {
+    case 1:
+      return `${d}st`;
+    case 2:
+      return `${d}nd`;
+    case 3:
+      return `${d}rd`;
+    default:
+      return `${d}th`;
+  }
+}
+
+export function calculateLoanInterestRatePct({
+  principal,
+  tenureMonths,
+  monthlyEmi,
+  lastEmi,
+}: {
+  principal: number;
+  tenureMonths: number;
+  monthlyEmi: number;
+  lastEmi?: number;
+}): number | null {
+  const p = Number(principal);
+  const n = Math.trunc(Number(tenureMonths));
+  const m = Number(monthlyEmi);
+  const finalInstallment =
+    lastEmi !== undefined && lastEmi > 0 ? Number(lastEmi) : m;
+
+  if (
+    !Number.isFinite(p) ||
+    !Number.isFinite(n) ||
+    !Number.isFinite(m) ||
+    !Number.isFinite(finalInstallment) ||
+    p <= 0 ||
+    n < 1 ||
+    m <= 0
+  ) {
+    return null;
+  }
+
+  const totalPayable = (n - 1) * m + finalInstallment;
+  if (totalPayable + 0.01 < p) return null;
+  if (totalPayable <= p + 0.01) return 0;
+
+  const presentValueAtRate = (monthlyRate: number): number => {
+    if (monthlyRate <= 0) return totalPayable;
+    let pv = 0;
+    let factor = 1 + monthlyRate;
+    for (let k = 1; k < n; k++) {
+      pv += m / factor;
+      factor *= 1 + monthlyRate;
+    }
+    pv += finalInstallment / factor;
+    return pv;
+  };
+
+  let low = 0;
+  let high = 1;
+  while (presentValueAtRate(high) > p && high < 16) {
+    high *= 2;
+  }
+  if (presentValueAtRate(high) > p) return null;
+
+  for (let iter = 0; iter < 60; iter++) {
+    const mid = (low + high) / 2;
+    if (presentValueAtRate(mid) > p) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+
+  const monthlyRate = (low + high) / 2;
+  const annualPct = Math.round(monthlyRate * 12 * 100 * 100) / 100;
+  return Number.isFinite(annualPct) ? annualPct : null;
+}
+
+export function getEffectiveEmiDay(loan: Pick<LoanEmi, "emi_day">): number {
+  if (loan.emi_day && loan.emi_day >= 1 && loan.emi_day <= 31) {
+    return Math.trunc(loan.emi_day);
+  }
+  return 0;
+}
+
+export function getCurrentLoanEmiAmount(
+  loan: Pick<
+    LoanEmi,
+    "monthly_emi" | "last_emi_amount" | "remaining_installments" | "status"
+  >
+): number {
+  if (loan.status === "CLOSED" || loan.remaining_installments <= 0) return 0;
+  if (
+    loan.remaining_installments === 1 &&
+    loan.last_emi_amount !== undefined &&
+    loan.last_emi_amount > 0
+  ) {
+    return loan.last_emi_amount;
+  }
+  return loan.monthly_emi;
+}
+
+export function getLoanRemainingTotal(
+  loan: Pick<
+    LoanEmi,
+    "monthly_emi" | "last_emi_amount" | "remaining_installments" | "status"
+  >
+): number {
+  if (loan.status === "CLOSED" || loan.remaining_installments <= 0) return 0;
+  if (loan.last_emi_amount !== undefined && loan.last_emi_amount > 0) {
+    return (
+      Math.max(0, loan.remaining_installments - 1) * loan.monthly_emi +
+      loan.last_emi_amount
+    );
+  }
+  return loan.remaining_installments * loan.monthly_emi;
+}
+
+export function advanceMonthlyDateWithDay(
+  dateStr: string,
+  emiDay?: number,
+  monthsToAdd = 1
+): string {
+  const base = parseLocalYmd(dateStr);
+  if (!base) {
+    return advanceDateByCycle(dateStr, "MONTHLY");
+  }
+  const anchoredDay =
+    emiDay && emiDay >= 1 && emiDay <= 31 ? Math.trunc(emiDay) : base.getDate();
+  const targetMonth = base.getMonth() + monthsToAdd;
+  const targetYear = base.getFullYear() + Math.floor(targetMonth / 12);
+  const normMonth = ((targetMonth % 12) + 12) % 12;
+  const maxDay = new Date(targetYear, normMonth + 1, 0).getDate();
+  return formatLocalYmd(
+    new Date(targetYear, normMonth, Math.min(anchoredDay, maxDay))
+  );
+}
+
+export function estimateLoanEndDate(
+  nextEmiDate: string,
+  remainingInstallments: number,
+  emiDay?: number
+): string {
+  if (!nextEmiDate || remainingInstallments <= 0) return "";
+  return advanceMonthlyDateWithDay(
+    nextEmiDate,
+    emiDay,
+    Math.max(0, Math.trunc(remainingInstallments) - 1)
+  );
+}
+
+export function getNextEmiDateForDay(
+  emiDay: number,
+  refDate = new Date()
+): string {
+  return formatLocalYmd(getNextDueDate(emiDay, refDate));
+}
+
+export interface LoanDateRangeCheck {
+  valid: boolean;
+  reason?: "END_BEFORE_START" | "MONTHS_MISMATCH";
+  spanMonths?: number;
+  expectedEndDate?: string;
+  suggestedNextEmiDate?: string;
+  suggestedTotalTenure?: number;
+  message?: string;
+}
+
+export function countInclusiveMonths(
+  startDateStr: string,
+  endDateStr: string
+): number | null {
+  const start = parseLocalYmd(startDateStr);
+  const end = parseLocalYmd(endDateStr);
+  if (!start || !end) return null;
+  return (
+    (end.getFullYear() - start.getFullYear()) * 12 +
+    (end.getMonth() - start.getMonth()) +
+    1
+  );
+}
+
+export function validateLoanScheduleDates({
+  nextEmiDate,
+  endDate,
+  tenureMonths,
+  paidInstallments = 0,
+  emiDay,
+}: {
+  nextEmiDate: string;
+  endDate: string;
+  tenureMonths: number;
+  paidInstallments?: number;
+  emiDay?: number;
+}): LoanDateRangeCheck {
+  if (!nextEmiDate || !endDate) {
+    return { valid: true };
+  }
+  const start = parseLocalYmd(nextEmiDate);
+  const end = parseLocalYmd(endDate);
+  if (!start || !end) {
+    return { valid: true };
+  }
+  if (end < start) {
+    return {
+      valid: false,
+      reason: "END_BEFORE_START",
+      message: "End Date cannot be earlier than Next / Start EMI Date.",
+    };
+  }
+  const safeTenure = Math.max(0, Math.trunc(tenureMonths));
+  const safePaid = Math.min(
+    safeTenure,
+    Math.max(0, Math.trunc(paidInstallments))
+  );
+  const remaining = Math.max(0, safeTenure - safePaid);
+  if (remaining <= 0) {
+    return { valid: true };
+  }
+  const spanMonths = countInclusiveMonths(nextEmiDate, endDate);
+  if (spanMonths !== null && spanMonths !== remaining) {
+    const expectedEndDate = estimateLoanEndDate(
+      nextEmiDate,
+      remaining,
+      emiDay || undefined
+    );
+    const suggestedNextEmiDate =
+      safePaid > 0 && spanMonths === safeTenure
+        ? advanceMonthlyDateWithDay(nextEmiDate, emiDay || undefined, safePaid)
+        : undefined;
+    const suggestedTotalTenure = spanMonths + safePaid;
+    const label =
+      safePaid > 0
+        ? `${remaining} remaining EMI${remaining === 1 ? "" : "s"} (out of ${safeTenure})`
+        : `${safeTenure} month${safeTenure === 1 ? "" : "s"} tenure`;
+    return {
+      valid: false,
+      reason: "MONTHS_MISMATCH",
+      spanMonths,
+      expectedEndDate,
+      suggestedNextEmiDate,
+      suggestedTotalTenure,
+      message: suggestedNextEmiDate
+        ? `Dates cover all ${safeTenure} months, while ${safePaid} EMI${safePaid === 1 ? " is" : "s are"} already paid (${remaining} remaining). Advance Next EMI Date to your next unpaid installment or adjust End Date.`
+        : `Start/Next EMI Date to End Date spans ${spanMonths} EMI month${spanMonths === 1 ? "" : "s"}, which doesn't match ${label}.`,
+    };
+  }
+  return { valid: true, spanMonths: spanMonths ?? undefined };
 }
 
 export function buildPeriodReport(
@@ -558,6 +822,7 @@ export function parseTransactionsCsv(csvText: string): {
   const baseRentIdx = col("base rent", "base_rent_amount");
   const platFeeIdx = col("platform fee", "platform_fee");
   const bankFeeIdx = col("bank fee + gst", "bank_fee_gst");
+  const rentPlatformIdx = col("rent platform", "rent_platform", "platform");
   const modeIdx = col("payment mode", "payment_mode", "mode");
   const accountIdx = col("account", "account_name");
   const tagsIdx = col("tags");
@@ -626,6 +891,10 @@ export function parseTransactionsCsv(csvText: string): {
       base_rent_amount: type === "RENT" ? base_rent_amount || amount : 0,
       platform_fee: type === "RENT" ? platform_fee : 0,
       bank_fee_gst: type === "RENT" ? bank_fee_gst : 0,
+      rent_platform:
+        type === "RENT" && rentPlatformIdx !== -1
+          ? (cells[rentPlatformIdx] ?? "").trim().toLowerCase()
+          : "",
       payment_mode,
       account_name: accountIdx !== -1 ? (cells[accountIdx] ?? "") : "",
       tags: tagsIdx !== -1 ? (cells[tagsIdx] ?? "") : "",
@@ -634,4 +903,404 @@ export function parseTransactionsCsv(csvText: string): {
   }
 
   return { rows, errors };
+}
+
+export type HomePeriod = "WEEK" | "MONTH" | "YEAR";
+
+const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
+  UPI: "UPI",
+  CREDIT_CARD: "Credit Card",
+  DEBIT_CARD: "Debit Card",
+  CASH: "Cash",
+  BANK_TRANSFER: "Bank Transfer",
+};
+
+/** Returns a concise human-readable label for a transaction payment mode. */
+export function formatPaymentModeLabel(mode: PaymentMode | string): string {
+  return PAYMENT_MODE_LABELS[mode as PaymentMode] ?? mode;
+}
+
+/** Formats a YYYY-MM key into a readable month and year heading (e.g. "December 2026"). */
+export function formatMonthLabel(monthKey: string, locale = "en-IN"): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthKey.trim());
+  if (!match) return monthKey;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (!year || month < 1 || month > 12) return monthKey;
+  return new Intl.DateTimeFormat(locale, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, 1)));
+}
+
+/** Shifts a YYYY-MM month key backward or forward by the given number of months. */
+export function shiftMonthKey(monthKey: string, delta: number): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthKey.trim());
+  if (!match) return monthKey;
+  const d = new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1 + delta, 1)
+  );
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Lists unique YYYY-MM keys descending, always ensuring `currentMonthKey` is included. */
+export function listAvailableMonths(
+  records: Pick<Transaction, "date">[],
+  currentMonthKey: string
+): string[] {
+  const set = new Set<string>();
+  if (/^\d{4}-\d{2}$/.test(currentMonthKey)) {
+    set.add(currentMonthKey);
+  }
+  for (const r of records) {
+    if (r.date && /^\d{4}-\d{2}/.test(r.date)) {
+      set.add(r.date.slice(0, 7));
+    }
+  }
+  return Array.from(set).sort((a, b) => b.localeCompare(a));
+}
+
+function addDaysUtcYmd(ymd: string, deltaDays: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
+  if (!match) return ymd;
+  const d = new Date(
+    Date.UTC(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]) + deltaDays
+    )
+  );
+  return d.toISOString().slice(0, 10);
+}
+
+/** Formats a YYYY-MM-DD transaction date relative to `todayYmd` ("Today", "Yesterday", or day/date). */
+export function formatDayGroupLabel(
+  dateYmd: string,
+  todayYmd: string,
+  locale = "en-IN"
+): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) return dateYmd || "Undated";
+  if (dateYmd === todayYmd) return "Today";
+  if (dateYmd === addDaysUtcYmd(todayYmd, -1)) return "Yesterday";
+
+  const [y, m, d] = dateYmd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const sameYear = todayYmd.slice(0, 4) === dateYmd.slice(0, 4);
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(sameYear ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  }).format(dt);
+}
+
+export interface TransactionDayGroup {
+  dateKey: string;
+  label: string;
+  inflow: number;
+  outflow: number;
+  items: Transaction[];
+}
+
+/** Groups transactions chronologically (newest first) by day with Today/Yesterday headings and daily totals. */
+export function groupTransactionsByDay(
+  transactions: Transaction[],
+  todayYmd: string,
+  locale = "en-IN"
+): TransactionDayGroup[] {
+  const sorted = [...transactions].sort(
+    (a, b) =>
+      b.date.localeCompare(a.date) ||
+      (b.created_at || "").localeCompare(a.created_at || "")
+  );
+
+  const groups: TransactionDayGroup[] = [];
+  const indexByDate = new Map<string, number>();
+
+  for (const tx of sorted) {
+    const dateKey = tx.date?.slice(0, 10) || "Unknown";
+    const existingIdx = indexByDate.get(dateKey);
+    const addInflow = tx.type === "INCOME" ? tx.amount : 0;
+    const addOutflow =
+      tx.type === "EXPENSE" || tx.type === "RENT" ? tx.amount : 0;
+
+    if (existingIdx !== undefined) {
+      const g = groups[existingIdx];
+      g.items.push(tx);
+      g.inflow += addInflow;
+      g.outflow += addOutflow;
+    } else {
+      indexByDate.set(dateKey, groups.length);
+      groups.push({
+        dateKey,
+        label:
+          dateKey === "Unknown"
+            ? "Undated"
+            : formatDayGroupLabel(dateKey, todayYmd, locale),
+        inflow: addInflow,
+        outflow: addOutflow,
+        items: [tx],
+      });
+    }
+  }
+
+  return groups;
+}
+
+function formatShortRangeDay(ymd: string, locale = "en-IN"): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
+  if (!match) return ymd;
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(
+    new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  );
+}
+
+/** Computes inclusive [startYmd, endYmd] bounds for a Home period relative to `todayYmd` (`offset` <= 0 for past periods). */
+export function getHomePeriodDateRange(
+  period: HomePeriod,
+  todayYmd: string,
+  offset = 0
+): { startYmd: string; endYmd: string } {
+  const safeOffset = Math.trunc(offset);
+  if (period === "WEEK") {
+    const endYmd = addDaysUtcYmd(todayYmd, safeOffset * 7);
+    return {
+      startYmd: addDaysUtcYmd(endYmd, -6),
+      endYmd,
+    };
+  }
+  if (period === "YEAR") {
+    const year = Number(todayYmd.slice(0, 4)) + safeOffset;
+    return {
+      startYmd: `${year}-01-01`,
+      endYmd: `${year}-12-31`,
+    };
+  }
+  const month = shiftMonthKey(todayYmd.slice(0, 7), safeOffset);
+  return {
+    startYmd: `${month}-01`,
+    endYmd: `${month}-31`,
+  };
+}
+
+/** Filters date-stamped records (transactions, rewards) to the active Home period (`offset` <= 0 for past periods). */
+export function filterByHomePeriod<T extends { date: string }>(
+  items: T[],
+  period: HomePeriod,
+  todayYmd: string,
+  offset = 0
+): T[] {
+  const { startYmd, endYmd } = getHomePeriodDateRange(period, todayYmd, offset);
+  return items.filter((item) => item.date >= startYmd && item.date <= endYmd);
+}
+
+/** Returns a user-facing short phrase for a Home period ("Last 7 days", "December 2026", "2026", "2025"). */
+export function getHomePeriodLabel(
+  period: HomePeriod,
+  todayYmd?: string,
+  offset = 0
+): string {
+  const safeOffset = Math.trunc(offset);
+  if (period === "WEEK") {
+    if (safeOffset === 0 || !todayYmd) return "Last 7 days";
+    const { startYmd, endYmd } = getHomePeriodDateRange(
+      "WEEK",
+      todayYmd,
+      safeOffset
+    );
+    return `${formatShortRangeDay(startYmd)} – ${formatShortRangeDay(endYmd)}`;
+  }
+  if (period === "YEAR") {
+    if (!todayYmd) return safeOffset === 0 ? "This year" : "Previous year";
+    return String(Number(todayYmd.slice(0, 4)) + safeOffset);
+  }
+  if (!todayYmd) return safeOffset === 0 ? "This month" : "Previous month";
+  return formatMonthLabel(shiftMonthKey(todayYmd.slice(0, 7), safeOffset));
+}
+
+/** Returns all transactions where `assetId` was either the source or destination account/card, newest first. */
+export function getTransactionsForAsset(
+  transactions: Transaction[],
+  assetId: string
+): Transaction[] {
+  if (!assetId) return [];
+  return transactions
+    .filter((t) => t.account_id === assetId || t.to_account_id === assetId)
+    .sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        (b.created_at || "").localeCompare(a.created_at || "")
+    );
+}
+
+/** Computes inflow and outflow totals from the perspective of a specific card or bank account. */
+export function computeAssetTransactionSummary(
+  transactions: Transaction[],
+  assetId: string
+): { count: number; inflow: number; outflow: number } {
+  let inflow = 0;
+  let outflow = 0;
+
+  for (const tx of transactions) {
+    if (tx.type === "INCOME") {
+      if (tx.account_id === assetId) inflow += tx.amount;
+    } else if (tx.type === "EXPENSE" || tx.type === "RENT") {
+      if (tx.account_id === assetId) {
+        outflow += tx.amount;
+      } else if (tx.to_account_id === assetId) {
+        inflow +=
+          tx.type === "RENT" && tx.base_rent_amount > 0
+            ? tx.base_rent_amount
+            : tx.amount;
+      }
+    } else if (tx.type === "TRANSFER") {
+      if (tx.account_id === assetId && tx.to_account_id !== assetId) {
+        outflow += tx.amount;
+      } else if (tx.to_account_id === assetId && tx.account_id !== assetId) {
+        inflow += tx.amount;
+      }
+    }
+  }
+
+  return { count: transactions.length, inflow, outflow };
+}
+
+export interface DebitAccountDelta {
+  balance: number;
+  inflow: number;
+  outflow: number;
+}
+
+export interface BalanceDeltaPlan {
+  cardDeltas: Map<string, number>;
+  debitDeltas: Map<string, DebitAccountDelta>;
+}
+
+export function createEmptyBalanceDeltaPlan(): BalanceDeltaPlan {
+  return { cardDeltas: new Map(), debitDeltas: new Map() };
+}
+
+function addCardDelta(plan: BalanceDeltaPlan, id: string, delta: number) {
+  if (!id || delta === 0) return;
+  const next = (plan.cardDeltas.get(id) ?? 0) + delta;
+  if (Math.abs(next) < 1e-9) {
+    plan.cardDeltas.delete(id);
+  } else {
+    plan.cardDeltas.set(id, next);
+  }
+}
+
+function addDebitDelta(
+  plan: BalanceDeltaPlan,
+  id: string,
+  balance: number,
+  inflow: number,
+  outflow: number
+) {
+  if (!id || (balance === 0 && inflow === 0 && outflow === 0)) return;
+  const cur = plan.debitDeltas.get(id) ?? {
+    balance: 0,
+    inflow: 0,
+    outflow: 0,
+  };
+  const next = {
+    balance: cur.balance + balance,
+    inflow: cur.inflow + inflow,
+    outflow: cur.outflow + outflow,
+  };
+  if (
+    Math.abs(next.balance) < 1e-9 &&
+    Math.abs(next.inflow) < 1e-9 &&
+    Math.abs(next.outflow) < 1e-9
+  ) {
+    plan.debitDeltas.delete(id);
+  } else {
+    plan.debitDeltas.set(id, next);
+  }
+}
+
+/**
+ * Accumulates card and bank balance deltas for a transaction in the given direction (+1 apply, -1 reverse).
+ * Call twice on the same plan (-1 old, +1 new) when updating a transaction to compute exact net SQL deltas
+ * without intermediate clamping or drift.
+ */
+export function collectTransactionBalanceDeltas(
+  lookup: {
+    hasCard: (id: string) => boolean;
+    hasDebit: (id: string) => boolean;
+  },
+  tx: {
+    type: TransactionType;
+    amount: number;
+    baseRentAmount?: number;
+    paymentMode: PaymentMode;
+    accountId: string;
+    toAccountId?: string;
+  },
+  direction: 1 | -1,
+  plan: BalanceDeltaPlan = createEmptyBalanceDeltaPlan()
+): BalanceDeltaPlan {
+  const safeAmt = Number.isFinite(tx.amount) ? Math.max(0, tx.amount) : 0;
+  const amt = safeAmt * direction;
+  if (amt === 0) return plan;
+
+  if (tx.type === "TRANSFER") {
+    if (tx.accountId) {
+      if (lookup.hasDebit(tx.accountId)) {
+        addDebitDelta(plan, tx.accountId, -amt, 0, amt);
+      } else if (lookup.hasCard(tx.accountId)) {
+        addCardDelta(plan, tx.accountId, amt);
+      }
+    }
+    if (tx.toAccountId) {
+      if (lookup.hasDebit(tx.toAccountId)) {
+        addDebitDelta(plan, tx.toAccountId, amt, amt, 0);
+      } else if (lookup.hasCard(tx.toAccountId)) {
+        addCardDelta(plan, tx.toAccountId, -amt);
+      }
+    }
+    return plan;
+  }
+
+  if (tx.accountId) {
+    if (tx.paymentMode === "CREDIT_CARD") {
+      if (lookup.hasCard(tx.accountId)) {
+        const deltaUsed = tx.type === "INCOME" ? -amt : amt;
+        addCardDelta(plan, tx.accountId, deltaUsed);
+      }
+    } else if (lookup.hasDebit(tx.accountId)) {
+      const isInflow = tx.type === "INCOME";
+      addDebitDelta(
+        plan,
+        tx.accountId,
+        isInflow ? amt : -amt,
+        isInflow ? amt : 0,
+        isInflow ? 0 : amt
+      );
+    }
+  }
+
+  if (tx.type === "RENT" && tx.toAccountId) {
+    const rawBase =
+      tx.baseRentAmount && tx.baseRentAmount > 0
+        ? tx.baseRentAmount
+        : tx.amount;
+    const creditBase = Number.isFinite(rawBase) ? Math.max(0, rawBase) : 0;
+    const creditAmt = creditBase * direction;
+    if (creditAmt !== 0) {
+      if (lookup.hasDebit(tx.toAccountId)) {
+        addDebitDelta(plan, tx.toAccountId, creditAmt, creditAmt, 0);
+      } else if (lookup.hasCard(tx.toAccountId)) {
+        addCardDelta(plan, tx.toAccountId, -creditAmt);
+      }
+    }
+  }
+
+  return plan;
 }

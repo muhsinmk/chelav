@@ -8,7 +8,8 @@ export type DataCacheScope =
   | "subscriptions"
   | "rewards"
   | "budgets"
-  | "categories";
+  | "categories"
+  | "security";
 
 export function userCacheTag(userEmail: string, scope: DataCacheScope): string {
   return `chelav:${userEmail.trim().toLowerCase()}:${scope}`;

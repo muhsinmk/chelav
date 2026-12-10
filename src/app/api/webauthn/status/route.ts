@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getWebAuthnStateForUser } from "@/lib/data";
+import { isRecentOAuthTimestamp } from "@/lib/webauthn-crypto";
 import {
   getApiAuthContext,
   readUnlockStatus,
@@ -11,8 +12,10 @@ export async function GET() {
   if (!auth) return unauthorizedJson();
 
   try {
-    const state = await getWebAuthnStateForUser(auth.email);
-    const unlock = await readUnlockStatus(auth.email);
+    const [state, unlock] = await Promise.all([
+      getWebAuthnStateForUser(auth.email),
+      readUnlockStatus(auth.email),
+    ]);
 
     const biometricEnabled =
       state.settings.biometric_enabled && state.credentials.length > 0;
@@ -24,6 +27,8 @@ export async function GET() {
       biometricEnabled,
       passwordEnabled,
       hasPassword: state.settings.has_password,
+      needsBackupPinSetup: biometricEnabled && !passwordEnabled,
+      recentOAuth: isRecentOAuthTimestamp(auth.oauthAt),
       idleTimeoutMinutes: state.settings.idle_timeout_minutes,
       unlocked: unlock.unlocked,
       unlockExpiresAt: unlock.unlockExpiresAt,

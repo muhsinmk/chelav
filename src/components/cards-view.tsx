@@ -1,7 +1,8 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
+import { useMemo, useOptimistic, useState, useTransition } from "react";
 import {
+  ChevronRight,
   CreditCard as CardIcon,
   Pencil,
   Plus,
@@ -20,9 +21,19 @@ import {
 import {
   getCreditCardDueReminders,
   getPrimaryDebitAccount,
+  getTransactionsForAsset,
 } from "@/lib/finance-logic";
 import { cn, formatCurrency } from "@/lib/utils";
-import type { CardNetwork, CreditCard, DebitAccount } from "@/types/finance";
+import type {
+  CardNetwork,
+  CreditCard,
+  DebitAccount,
+  Transaction,
+} from "@/types/finance";
+import {
+  AssetTransactionsModal,
+  type SelectedAssetMeta,
+} from "./asset-transactions-modal";
 import { BankLogo, BankLogoPicker } from "./ui/bank-logo";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import {
@@ -51,10 +62,15 @@ import {
 export function CardsView({
   creditCards,
   debitAccounts,
+  transactions = [],
 }: {
   creditCards: CreditCard[];
   debitAccounts: DebitAccount[];
+  transactions?: Transaction[];
 }) {
+  const [selectedAsset, setSelectedAsset] = useState<SelectedAssetMeta | null>(
+    null
+  );
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [payingCardId, setPayingCardId] = useState<string | null>(null);
@@ -93,7 +109,7 @@ export function CardsView({
   const [used, setUsed] = useState("0");
   const [stmtDay, setStmtDay] = useState("5");
   const [dueDay, setDueDay] = useState("25");
-  const [rewardRate, setRewardRate] = useState("2");
+  const [rewardRate, setRewardRate] = useState("0");
   const [status, setStatus] = useState<CreditCard["status"]>("ACTIVE");
   const [logoKey, setLogoKey] = useState("");
   const [cardNetwork, setCardNetwork] = useState<CardNetwork>("VISA");
@@ -101,6 +117,16 @@ export function CardsView({
 
   const reminders = getCreditCardDueReminders(optimisticCards);
   const reminderById = new Map(reminders.map((r) => [r.cardId, r]));
+  const txCountByCardId = useMemo(
+    () =>
+      new Map(
+        optimisticCards.map((c) => [
+          c.id,
+          getTransactionsForAsset(transactions, c.id).length,
+        ])
+      ),
+    [optimisticCards, transactions]
+  );
 
   const common = useCommonActions();
 
@@ -113,7 +139,7 @@ export function CardsView({
     setUsed("0");
     setStmtDay("5");
     setDueDay("25");
-    setRewardRate("2");
+    setRewardRate("0");
     setStatus("ACTIVE");
     setLogoKey("");
     setCardNetwork("VISA");
@@ -307,7 +333,7 @@ export function CardsView({
                 <Input
                   type="number"
                   step="0.1"
-                  placeholder="2"
+                  placeholder="0"
                   value={rewardRate}
                   onChange={(e) => setRewardRate(e.target.value)}
                 />
@@ -447,6 +473,7 @@ export function CardsView({
               card.card_name,
               card.issuer
             );
+            const cardTxCount = txCountByCardId.get(card.id) ?? 0;
 
             return (
               <Card
@@ -457,7 +484,7 @@ export function CardsView({
                     ? "border-brand-400/55 ring-1 ring-brand-500/25"
                     : isFrozen
                       ? "border-sky-300/20"
-                      : "border-white/10 hover:border-white/20"
+                      : "border-white/10 hover:border-white/25"
                 )}
                 style={{
                   background: isFrozen
@@ -465,141 +492,162 @@ export function CardsView({
                     : "radial-gradient(95% 135% at 18% 0%, rgba(212,62,82,0.42) 0%, transparent 62%), radial-gradient(80% 100% at 95% 100%, rgba(153,27,45,0.34) 0%, transparent 60%), linear-gradient(145deg, #3c1219 0%, #1d090d 62%, #110608 100%)",
                 }}
               >
-                {/* Row 1: Bank App Icon + Name + Digits + Status Pills */}
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <BankLogo
-                      logoKey={card.logo_key}
-                      hint={`${card.issuer} ${card.card_name}`}
-                      kind="card"
-                      size="sm"
-                      className="rounded-[10px] shadow-md ring-white/20"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="truncate text-sm font-semibold tracking-tight text-white">
-                          {card.card_name}
-                        </h3>
-                        <Wifi
-                          aria-hidden="true"
-                          className="h-3.5 w-3.5 shrink-0 rotate-90 text-white/45"
-                        />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedAsset({
+                      id: card.id,
+                      kind: "card",
+                      title: card.card_name,
+                      subtitle: card.last4
+                        ? `${card.issuer} · •••• ${card.last4}`
+                        : card.issuer,
+                      logoKey: card.logo_key,
+                      bankHint: `${card.issuer} ${card.card_name}`,
+                      last4: card.last4,
+                      cardNetwork: displayNetwork,
+                    })
+                  }
+                  aria-label={`View transactions for ${card.card_name}`}
+                  className="block w-full cursor-pointer rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                >
+                  {/* Row 1: Bank App Icon + Name + Digits + Status Pills */}
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <BankLogo
+                        logoKey={card.logo_key}
+                        hint={`${card.issuer} ${card.card_name}`}
+                        kind="card"
+                        size="sm"
+                        className="rounded-[10px] shadow-md ring-white/20"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <h3 className="truncate text-sm font-semibold tracking-tight text-white">
+                            {card.card_name}
+                          </h3>
+                          <Wifi
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 rotate-90 text-white/45"
+                          />
+                        </div>
+                        <p className="truncate text-[11px] text-white/65 tabular-nums">
+                          {card.issuer}
+                          {card.last4 ? ` · •••• ${card.last4}` : ""}
+                        </p>
                       </div>
-                      <p className="truncate text-[11px] text-white/65 tabular-nums">
-                        {card.issuer}
-                        {card.last4 ? ` · •••• ${card.last4}` : ""}
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                      {card.is_primary && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-500/35 px-2 py-0.5 text-[10px] font-semibold text-white ring-1 ring-white/25">
+                          <Star className="h-2.5 w-2.5 fill-current" />
+                          Primary
+                        </span>
+                      )}
+                      {isFrozen ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-400/20 px-2 py-0.5 text-[10px] font-semibold text-sky-100 ring-1 ring-sky-300/30">
+                          <Snowflake className="h-2.5 w-2.5" />
+                          Frozen
+                        </span>
+                      ) : rem ? (
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1",
+                            rem.urgency === "CRITICAL" ||
+                              rem.urgency === "OVERDUE"
+                              ? "bg-rose-500/35 text-rose-100 ring-rose-300/30"
+                              : rem.urgency === "SOON"
+                                ? "bg-amber-500/30 text-amber-100 ring-amber-300/30"
+                                : "bg-sky-500/25 text-sky-100 ring-sky-300/30"
+                          )}
+                        >
+                          {rem.daysLeft === 0
+                            ? "Due Today"
+                            : `Due in ${rem.daysLeft}d`}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-emerald-500/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 ring-1 ring-emerald-300/25">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Row 2: Used / Available Balance + Chip & Card Network Logo */}
+                  <div className="mt-4 flex items-end justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-xl font-bold tracking-tight text-white tabular-nums">
+                          {formatCurrency(card.used_amount)}
+                        </span>
+                        <span className="text-[11px] font-medium text-white/55">
+                          used
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-white/70 tabular-nums">
+                        Avail{" "}
+                        <span className="font-semibold text-emerald-300">
+                          {formatCurrency(card.available_balance)}
+                        </span>{" "}
+                        <span className="text-white/40">/</span> Limit{" "}
+                        <span className="text-white/85">
+                          {formatCurrency(card.credit_limit)}
+                        </span>
                       </p>
                     </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <div
+                        aria-hidden="true"
+                        className="h-5 w-7 rounded-[4px] border border-amber-200/45 bg-gradient-to-br from-amber-200/80 via-amber-300/55 to-amber-500/65 shadow-inner"
+                      />
+                      {displayNetwork && displayNetwork !== "OTHER" && (
+                        <CardNetworkLogo network={displayNetwork} size="sm" />
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1">
-                    {card.is_primary && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-500/35 px-2 py-0.5 text-[10px] font-semibold text-white ring-1 ring-white/25">
-                        <Star className="h-2.5 w-2.5 fill-current" />
-                        Primary
-                      </span>
-                    )}
-                    {isFrozen ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-400/20 px-2 py-0.5 text-[10px] font-semibold text-sky-100 ring-1 ring-sky-300/30">
-                        <Snowflake className="h-2.5 w-2.5" />
-                        Frozen
-                      </span>
-                    ) : rem ? (
-                      <span
+                  {/* Row 3: Slim Utilization Bar + Compact Billing Info */}
+                  <div className="mt-3 space-y-1.5">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                      <div
                         className={cn(
-                          "rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1",
-                          rem.urgency === "CRITICAL" ||
-                            rem.urgency === "OVERDUE"
-                            ? "bg-rose-500/35 text-rose-100 ring-rose-300/30"
-                            : rem.urgency === "SOON"
-                              ? "bg-amber-500/30 text-amber-100 ring-amber-300/30"
-                              : "bg-sky-500/25 text-sky-100 ring-sky-300/30"
+                          "h-full rounded-full transition-all duration-300",
+                          pct >= 70
+                            ? "bg-rose-400"
+                            : pct >= 30
+                              ? "bg-amber-400"
+                              : "bg-emerald-400"
                         )}
-                      >
-                        {rem.daysLeft === 0
-                          ? "Due Today"
-                          : `Due in ${rem.daysLeft}d`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-white/60 tabular-nums">
+                      <span>
+                        {pct.toFixed(1)}% utilized · Bill {card.statement_date}{" "}
+                        · Due {card.due_date}
                       </span>
-                    ) : (
-                      <span className="rounded-full bg-emerald-500/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 ring-1 ring-emerald-300/25">
-                        Active
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Row 2: Used / Available Balance + Chip & Card Network Logo */}
-                <div className="mt-4 flex items-end justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-xl font-bold tracking-tight text-white tabular-nums">
-                        {formatCurrency(card.used_amount)}
-                      </span>
-                      <span className="text-[11px] font-medium text-white/55">
-                        used
+                      <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-white/85">
+                        {cardTxCount} txn{cardTxCount === 1 ? "" : "s"}
+                        <ChevronRight className="h-3 w-3 opacity-75" />
                       </span>
                     </div>
-                    <p className="mt-0.5 text-[11px] text-white/70 tabular-nums">
-                      Avail{" "}
-                      <span className="font-semibold text-emerald-300">
-                        {formatCurrency(card.available_balance)}
-                      </span>{" "}
-                      <span className="text-white/40">/</span> Limit{" "}
-                      <span className="text-white/85">
-                        {formatCurrency(card.credit_limit)}
-                      </span>
-                    </p>
                   </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    <div
-                      aria-hidden="true"
-                      className="h-5 w-7 rounded-[4px] border border-amber-200/45 bg-gradient-to-br from-amber-200/80 via-amber-300/55 to-amber-500/65 shadow-inner"
-                    />
-                    {displayNetwork && displayNetwork !== "OTHER" && (
-                      <CardNetworkLogo network={displayNetwork} size="sm" />
-                    )}
-                  </div>
-                </div>
-
-                {/* Row 3: Slim Utilization Bar + Compact Billing Info */}
-                <div className="mt-3 space-y-1.5">
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className={cn(
-                        "h-full rounded-full transition-all duration-300",
-                        pct >= 70
-                          ? "bg-rose-400"
-                          : pct >= 30
-                            ? "bg-amber-400"
-                            : "bg-emerald-400"
-                      )}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-white/60 tabular-nums">
-                    <span>{pct.toFixed(1)}% utilized</span>
-                    <span>
-                      Bill {card.statement_date} · Due {card.due_date} ·{" "}
-                      <span className="text-white/85">
-                        {card.reward_rate_pct}%
-                      </span>
-                    </span>
-                  </div>
-                </div>
+                </button>
 
                 {/* Row 4: Slim Controls */}
                 <div className="mt-3 border-t border-white/10 pt-2.5">
                   {payingCardId === card.id ? (
                     <div className="space-y-2">
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <Input
                           type="number"
                           step="0.01"
                           placeholder="Payment amount"
                           value={payAmount}
                           onChange={(e) => setPayAmount(e.target.value)}
-                          className="h-9 bg-black/30 text-white placeholder:text-white/45"
+                          className="h-9 min-w-[120px] flex-1 bg-black/30 text-white placeholder:text-white/45"
                         />
                         <Button
                           size="sm"
@@ -765,6 +813,13 @@ export function CardsView({
           })}
         </div>
       )}
+
+      <AssetTransactionsModal
+        key={selectedAsset?.id ?? "none"}
+        asset={selectedAsset}
+        transactions={transactions}
+        onClose={() => setSelectedAsset(null)}
+      />
 
       {pendingDelete && (
         <ConfirmDialog

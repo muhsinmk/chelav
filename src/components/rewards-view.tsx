@@ -326,7 +326,7 @@ export function RewardsView({
                 label={editingId ? "Updating reward..." : "Saving reward..."}
                 error={formError}
               />
-              <div className="sm:col-span-2 lg:col-span-4 flex items-center justify-between pt-1">
+              <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3 pt-1">
                 <span className="text-xs text-muted-foreground tabular-nums">
                   Net Effective Spend:{" "}
                   <strong className="text-foreground">
@@ -415,7 +415,7 @@ export function RewardsView({
                 </CardHeader>
                 <CardContent className="space-y-3 text-xs">
                   {r.gross_spend > 0 && (
-                    <div className="flex justify-between">
+                    <div className="flex flex-wrap justify-between gap-2">
                       <span className="text-muted-foreground">
                         Gross Spend: {formatCurrency(r.gross_spend)}
                       </span>
@@ -425,7 +425,7 @@ export function RewardsView({
                     </div>
                   )}
                   {r.reward_type === "GIFT_CARD" && (
-                    <div className="flex justify-between rounded-lg bg-muted/50 px-2.5 py-1.5">
+                    <div className="flex flex-wrap justify-between gap-2 rounded-lg bg-muted/50 px-2.5 py-1.5">
                       <span>
                         Balance:{" "}
                         <strong>{formatCurrency(r.gift_card_balance)}</strong>
@@ -441,13 +441,14 @@ export function RewardsView({
                   r.status === "ACTIVE" &&
                   r.gift_card_balance > 0 &&
                   redeemingId === r.id ? (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Input
                         type="number"
                         step="0.01"
                         placeholder="Amount spent"
                         value={redeemAmount}
                         onChange={(e) => setRedeemAmount(e.target.value)}
+                        className="min-w-[120px] flex-1"
                       />
                       <Button
                         size="sm"
