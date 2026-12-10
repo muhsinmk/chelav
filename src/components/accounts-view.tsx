@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Banknote,
   Building2,
   ChevronRight,
   Pencil,
@@ -88,6 +89,22 @@ export function AccountsView({
       ),
     [accounts, transactions]
   );
+  const cashFlow = useMemo(() => {
+    let inflow = 0;
+    let outflow = 0;
+    let count = 0;
+    for (const tx of transactions) {
+      if (tx.payment_mode !== "CASH") continue;
+      if (tx.type === "INCOME") {
+        inflow += tx.amount;
+        count += 1;
+      } else if (tx.type === "EXPENSE" || tx.type === "RENT") {
+        outflow += tx.amount;
+        count += 1;
+      }
+    }
+    return { inflow, outflow, count, balance: inflow - outflow };
+  }, [transactions]);
 
   const resetForm = () => {
     setShowForm(false);
@@ -155,18 +172,25 @@ export function AccountsView({
     <div className="space-y-6">
       <PageHero
         label="Total Balance"
-        value={accounts.reduce((s, a) => s + a.current_balance, 0)}
+        value={
+          accounts.reduce((s, a) => s + a.current_balance, 0) + cashFlow.balance
+        }
         stats={[
           {
             label: "Inflow",
-            value: accounts.reduce((s, a) => s + a.total_inflow, 0),
+            value:
+              accounts.reduce((s, a) => s + a.total_inflow, 0) +
+              cashFlow.inflow,
             tone: "positive",
           },
           {
             label: "Outflow",
-            value: accounts.reduce((s, a) => s + a.total_outflow, 0),
+            value:
+              accounts.reduce((s, a) => s + a.total_outflow, 0) +
+              cashFlow.outflow,
             tone: "negative",
           },
+          { label: "Cash In Hand", value: cashFlow.balance },
         ]}
         actions={[
           {
@@ -332,6 +356,49 @@ export function AccountsView({
           </CardContent>
         </Card>
       )}
+
+      <Card className="glass overflow-hidden rounded-2xl px-3.5 py-3 sm:px-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
+              <Banknote className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-xs font-semibold">Cash In Hand</h2>
+              <p className="text-[10px] text-muted-foreground">
+                {cashFlow.count} transaction{cashFlow.count === 1 ? "" : "s"}
+              </p>
+            </div>
+          </div>
+          <p
+            className={cn(
+              "text-xl font-bold tabular-nums",
+              cashFlow.balance < 0 ? "text-rose-400" : "text-foreground"
+            )}
+          >
+            {formatCurrency(cashFlow.balance)}
+          </p>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-border/50 pt-2 text-[11px]">
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+            <ArrowDownLeft className="h-3 w-3 text-emerald-400" />
+            In{" "}
+            <span className="font-semibold tabular-nums text-emerald-400">
+              +{formatCurrency(cashFlow.inflow)}
+            </span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+            <ArrowUpRight className="h-3 w-3 text-rose-400" />
+            Out{" "}
+            <span className="font-semibold tabular-nums text-rose-400">
+              -{formatCurrency(cashFlow.outflow)}
+            </span>
+          </span>
+          <span className="text-[10px] text-muted-foreground sm:ml-auto">
+            Recorded cash only
+          </span>
+        </div>
+      </Card>
 
       {accounts.length === 0 ? (
         <EmptyState

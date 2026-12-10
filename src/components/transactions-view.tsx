@@ -65,6 +65,7 @@ import { TransactionsResultsSkeleton } from "./ui/page-skeletons";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import { useShell } from "./shell-context";
 import { useOptionSwitchSkeleton } from "./ui/use-option-skeleton";
+import { useTimeFormat } from "./ui/time-format-store";
 
 const INITIAL_PREVIEW_LIMIT = 15;
 
@@ -83,6 +84,7 @@ export function TransactionsView({
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [monthFilter, setMonthFilter] = useState(currentMonthKey);
+  const [timeFormat] = useTimeFormat();
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [csvPreview, setCsvPreview] = useState<{
@@ -449,7 +451,11 @@ export function TransactionsView({
                                 }
                                 className="flex min-h-[58px] w-full items-center gap-2.5 py-1.5"
                               >
-                                <TransactionRowContent tx={tx} last4={last4} />
+                                <TransactionRowContent
+                                  tx={tx}
+                                  last4={last4}
+                                  timeFormat={timeFormat}
+                                />
                               </button>
                               {expanded && (
                                 <div className="mb-2 space-y-2 rounded-2xl bg-foreground/[0.05] p-3">

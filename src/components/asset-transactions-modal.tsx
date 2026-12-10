@@ -22,6 +22,7 @@ import { CurrencyAmount } from "./ui/currency";
 import { PaymentModeIcon } from "./ui/payment-mode-icon";
 import { RentPlatformLogo } from "./ui/rent-platform-logo";
 import { Badge, Input, Select } from "./ui/primitives";
+import { useTimeFormat } from "./ui/time-format-store";
 
 const emptySubscribe = () => () => {};
 
@@ -53,6 +54,7 @@ export function AssetTransactionsModal({
   const [query, setQuery] = useState("");
   const [monthFilter, setMonthFilter] = useState("ALL");
   const [openTxId, setOpenTxId] = useState<string | null>(null);
+  const [timeFormat] = useTimeFormat();
 
   useEffect(() => {
     if (!asset) return;
@@ -275,6 +277,7 @@ export function AssetTransactionsModal({
                             <TransactionRowContent
                               tx={incomingTransferTx}
                               last4={asset.last4}
+                              timeFormat={timeFormat}
                             />
                           </button>
                           {expanded && (

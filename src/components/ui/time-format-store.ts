@@ -48,7 +48,11 @@ export function useTimeFormat() {
   const { data: session } = useSession();
   const email = session?.user?.email?.trim().toLowerCase() ?? "";
   const getSnapshot = useCallback(() => readTimeFormat(email), [email]);
-  const format = useSyncExternalStore(subscribe, getSnapshot, () => "12H");
+  const format = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    (): TimeFormat => "12H"
+  );
   const setFormat = useCallback(
     (next: TimeFormat) => writeTimeFormat(next, email),
     [email]

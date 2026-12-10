@@ -116,10 +116,11 @@ async function validateLinkedCard(
   if (!card) throw new Error("Linked credit card not found");
 }
 
-function buildLoanFields(p: z.infer<typeof loanSchema>) {
+function buildLoanFields(p: z.infer<typeof loanSchema>, closedAt = "") {
   const paid = Math.min(p.tenure_months, Math.max(0, p.paid_installments));
   const remaining = Math.max(0, p.tenure_months - paid);
   const emiDay = p.emi_day >= 1 && p.emi_day <= 31 ? p.emi_day : 0;
+  const status = p.status ?? (remaining === 0 ? "CLOSED" : "ACTIVE");
   return {
     loanName: p.loan_name,
     lender: p.lender,
@@ -136,7 +137,8 @@ function buildLoanFields(p: z.infer<typeof loanSchema>) {
     nextEmiDate: p.next_emi_date,
     endDate: p.end_date,
     alreadySpent: Boolean(p.already_spent),
-    status: p.status ?? (remaining === 0 ? "CLOSED" : "ACTIVE"),
+    status,
+    closedAt: status === "CLOSED" ? closedAt : "",
   };
 }
 
@@ -145,11 +147,12 @@ export async function addLoanEmiAction(input: z.input<typeof loanSchema>) {
   const p = loanSchema.parse(input);
   await validateLinkedCard(userEmail, p);
   const id = generateId("LOAN");
+  const now = new Date().toISOString();
 
   await db.insert(loansEmis).values({
     id,
     userEmail,
-    ...buildLoanFields(p),
+    ...buildLoanFields(p, now),
   });
 
   invalidateUserCache(userEmail, ["loans"]);
@@ -164,10 +167,20 @@ export async function updateLoanEmiAction(
   const validId = idSchema.parse(id);
   const p = loanSchema.parse(input);
   await validateLinkedCard(userEmail, p);
+  const current = await db
+    .select({ closedAt: loansEmis.closedAt })
+    .from(loansEmis)
+    .where(and(eq(loansEmis.id, validId), eq(loansEmis.userEmail, userEmail)))
+    .limit(1);
+  if (!current[0]) throw new Error("Loan not found");
+  const fields = buildLoanFields(
+    p,
+    current[0].closedAt || new Date().toISOString()
+  );
 
   const updated = await db
     .update(loansEmis)
-    .set(buildLoanFields(p))
+    .set(fields)
     .where(and(eq(loansEmis.id, validId), eq(loansEmis.userEmail, userEmail)))
     .returning({ id: loansEmis.id });
 
@@ -261,6 +274,7 @@ export async function payLoanInstallmentAction(
         remainingInstallments: nextRemaining,
         nextEmiDate: nextDate,
         status: nextRemaining === 0 ? "CLOSED" : "ACTIVE",
+        closedAt: nextRemaining === 0 ? loan.closedAt || now : "",
         ...(shouldUpdateMonthlyEmi ? { monthlyEmi: actualPaymentAmount } : {}),
       })
       .where(
@@ -388,6 +402,7 @@ export async function recordGoldLoanPaymentAction(
       .set({
         principalAmount: remainingPrincipal,
         status: isClosed ? "CLOSED" : "ACTIVE",
+        closedAt: isClosed ? loan.closedAt || now : "",
         paidInstallments: isClosed ? 1 : 0,
         remainingInstallments: isClosed ? 0 : 1,
       })

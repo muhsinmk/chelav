@@ -1,9 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Download, FileText } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileText } from "lucide-react";
 import { EXPENSE_CATEGORIES } from "@/lib/constants";
-import { exportReportToPDF, exportTransactionsToCSV } from "@/lib/export";
+import {
+  exportCashFlowToCSV,
+  exportReportToPDF,
+  exportTransactionsToCSV,
+} from "@/lib/export";
 import { buildPeriodReport } from "@/lib/finance-logic";
 import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
 import type { FinanceSnapshot, ReportPeriod } from "@/types/finance";
@@ -44,6 +48,8 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
   );
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [cashFlowPage, setCashFlowPage] = useState(1);
+  const [cashFlowPageSize, setCashFlowPageSize] = useState(10);
 
   const { categories: shellCategories } = useShell();
   const expenseMaster = useMemo(() => {
@@ -78,6 +84,15 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
   const cashFlowTransactions = report.transactions.filter(
     (tx) => tx.type !== "TRANSFER"
   );
+  const cashFlowPageCount = Math.max(
+    1,
+    Math.ceil(cashFlowTransactions.length / cashFlowPageSize)
+  );
+  const currentCashFlowPage = Math.min(cashFlowPage, cashFlowPageCount);
+  const pagedCashFlowTransactions = cashFlowTransactions.slice(
+    (currentCashFlowPage - 1) * cashFlowPageSize,
+    currentCashFlowPage * cashFlowPageSize
+  );
 
   return (
     <div className="space-y-6">
@@ -87,7 +102,12 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
             <button
               key={p}
               type="button"
-              onClick={() => triggerSwitch(() => setPeriod(p))}
+              onClick={() =>
+                triggerSwitch(() => {
+                  setPeriod(p);
+                  setCashFlowPage(1);
+                })
+              }
               className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${
                 period === p
                   ? "btn-red"
@@ -104,7 +124,12 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
             <DatePicker
               className="w-full sm:w-40"
               value={customStart}
-              onChange={(v) => triggerSwitch(() => setCustomStart(v))}
+              onChange={(v) =>
+                triggerSwitch(() => {
+                  setCustomStart(v);
+                  setCashFlowPage(1);
+                })
+              }
             />
             <span className="hidden text-xs text-muted-foreground sm:inline">
               to
@@ -112,7 +137,12 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
             <DatePicker
               className="w-full sm:w-40"
               value={customEnd}
-              onChange={(v) => triggerSwitch(() => setCustomEnd(v))}
+              onChange={(v) =>
+                triggerSwitch(() => {
+                  setCustomEnd(v);
+                  setCashFlowPage(1);
+                })
+              }
             />
           </div>
         )}
@@ -122,7 +152,10 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
           value={categoryFilter}
           onChange={(e) => {
             const next = e.target.value;
-            triggerSwitch(() => setCategoryFilter(next));
+            triggerSwitch(() => {
+              setCategoryFilter(next);
+              setCashFlowPage(1);
+            });
           }}
         >
           <option value="ALL">All Categories</option>
@@ -240,12 +273,29 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
           </Card>
 
           <Card>
-            <CardHeader>
-              <CardTitle>Detailed Cash Flow</CardTitle>
-              <p className="text-xs text-muted-foreground">
-                See how much came in and went out for each transaction in this
-                period.
-              </p>
+            <CardHeader className="flex flex-row items-start justify-between gap-3">
+              <div className="space-y-1">
+                <CardTitle>Detailed Cash Flow</CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  See how much came in and went out for each transaction in this
+                  period.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  exportCashFlowToCSV(
+                    cashFlowTransactions,
+                    `chelav-cash-flow-${period.toLowerCase()}.csv`
+                  )
+                }
+                disabled={cashFlowTransactions.length === 0}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                aria-label="Export detailed cash flow to CSV"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export CSV
+              </button>
             </CardHeader>
             <CardContent>
               {cashFlowTransactions.length === 0 ? (
@@ -257,6 +307,7 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
                   <table className="w-full min-w-[640px] text-left text-xs">
                     <thead>
                       <tr className="border-b text-muted-foreground">
+                        <th className="w-12 px-2 py-2 font-medium">S.No</th>
                         <th className="px-2 py-2 font-medium">Date</th>
                         <th className="px-2 py-2 font-medium">Details</th>
                         <th className="px-2 py-2 font-medium">Account</th>
@@ -269,7 +320,7 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {cashFlowTransactions.map((tx) => {
+                      {pagedCashFlowTransactions.map((tx, index) => {
                         const cameIn = tx.type === "INCOME" ? tx.amount : 0;
                         const wentOut =
                           tx.type === "EXPENSE" || tx.type === "RENT"
@@ -277,6 +328,11 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
                             : 0;
                         return (
                           <tr key={tx.id} className="border-b last:border-0">
+                            <td className="px-2 py-3 tabular-nums text-muted-foreground">
+                              {(currentCashFlowPage - 1) * cashFlowPageSize +
+                                index +
+                                1}
+                            </td>
                             <td className="whitespace-nowrap px-2 py-3 text-muted-foreground">
                               {formatDate(tx.date)}
                             </td>
@@ -304,6 +360,58 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
                       })}
                     </tbody>
                   </table>
+                </div>
+              )}
+              {cashFlowTransactions.length > 0 && (
+                <div className="mt-4 flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span>
+                      Showing {(currentCashFlowPage - 1) * cashFlowPageSize + 1}
+                      –
+                      {Math.min(
+                        currentCashFlowPage * cashFlowPageSize,
+                        cashFlowTransactions.length
+                      )}{" "}
+                      of {cashFlowTransactions.length}
+                    </span>
+                    <Select
+                      aria-label="Rows per page"
+                      className="h-8 w-20"
+                      value={String(cashFlowPageSize)}
+                      onChange={(event) => {
+                        setCashFlowPageSize(Number(event.target.value));
+                        setCashFlowPage(1);
+                      }}
+                    >
+                      <option value="10">10</option>
+                      <option value="25">25</option>
+                      <option value="50">50</option>
+                    </Select>
+                    <span>per page</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 sm:justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setCashFlowPage(currentCashFlowPage - 1)}
+                      disabled={currentCashFlowPage <= 1}
+                      className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      Previous
+                    </button>
+                    <span className="min-w-16 text-center text-xs tabular-nums text-muted-foreground">
+                      Page {currentCashFlowPage} of {cashFlowPageCount}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCashFlowPage(currentCashFlowPage + 1)}
+                      disabled={currentCashFlowPage >= cashFlowPageCount}
+                      className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                    >
+                      Next
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               )}
             </CardContent>

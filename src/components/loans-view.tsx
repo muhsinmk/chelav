@@ -28,7 +28,7 @@ import {
   getPrimaryDebitAccount,
   validateLoanScheduleDates,
 } from "@/lib/finance-logic";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils";
 import type { CreditCard, DebitAccount, LoanEmi } from "@/types/finance";
 import { BankLogo } from "./ui/bank-logo";
 import { DatePicker } from "./ui/date-picker";
@@ -45,6 +45,7 @@ import {
   Select,
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
+import { useTimeFormat } from "./ui/time-format-store";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import {
   getActionErrorMessage,
@@ -70,6 +71,9 @@ export function LoansView({
   const [payAmount, setPayAmount] = useState("");
   const [updateMonthlyEmi, setUpdateMonthlyEmi] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<LoanEmi | null>(null);
+  const [loanSection, setLoanSection] = useState<"ACTIVE" | "HISTORY">(
+    "ACTIVE"
+  );
   const [goldPaymentLoanId, setGoldPaymentLoanId] = useState<string | null>(
     null
   );
@@ -103,6 +107,10 @@ export function LoansView({
   const [nextDate, setNextDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [timeFormat] = useTimeFormat();
+  const activeLoans = loans.filter((loan) => loan.status === "ACTIVE");
+  const closedLoans = loans.filter((loan) => loan.status === "CLOSED");
+  const visibleLoans = loanSection === "ACTIVE" ? activeLoans : closedLoans;
 
   const common = useCommonActions();
 
@@ -892,20 +900,64 @@ export function LoansView({
         </Card>
       )}
 
-      {loans.length === 0 ? (
+      <div
+        className="glass inline-flex items-center gap-1 rounded-full p-1"
+        role="tablist"
+        aria-label="Loan records"
+      >
+        {(
+          [
+            ["ACTIVE", `Active (${activeLoans.length})`],
+            ["HISTORY", `History (${closedLoans.length})`],
+          ] as const
+        ).map(([section, label]) => (
+          <button
+            key={section}
+            type="button"
+            role="tab"
+            aria-selected={loanSection === section}
+            onClick={() => setLoanSection(section)}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${
+              loanSection === section
+                ? "btn-red"
+                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {visibleLoans.length === 0 ? (
         <EmptyState
           icon={<Landmark className="h-6 w-6" />}
-          title="No Active Loans or EMIs"
-          description="Track personal, home, auto, and gold loans or credit card EMIs, and log monthly installments."
+          title={
+            loanSection === "HISTORY"
+              ? "No Closed Loans Yet"
+              : "No Active Loans or EMIs"
+          }
+          description={
+            loanSection === "HISTORY"
+              ? "Paid off or closed loans will appear here."
+              : "Track personal, home, auto, and gold loans or credit card EMIs, and log monthly installments."
+          }
           action={
-            <Button size="sm" onClick={() => setShowForm(true)}>
-              <Plus className="h-3.5 w-3.5" /> Add Loan / EMI
-            </Button>
+            loanSection === "ACTIVE" ? (
+              <Button size="sm" onClick={() => setShowForm(true)}>
+                <Plus className="h-3.5 w-3.5" /> Add Loan / EMI
+              </Button>
+            ) : undefined
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {loans.map((loan) => {
+        <div
+          className={
+            loanSection === "HISTORY"
+              ? "space-y-2"
+              : "grid grid-cols-1 gap-4 md:grid-cols-2"
+          }
+        >
+          {visibleLoans.map((loan) => {
             const linkedCard = creditCards.find(
               (c) => c.id === loan.linked_card_id
             );
@@ -913,6 +965,59 @@ export function LoansView({
               loan.tenure_months > 0
                 ? (loan.paid_installments / loan.tenure_months) * 100
                 : 0;
+            if (loanSection === "HISTORY") {
+              return (
+                <div
+                  key={loan.id}
+                  className="flex min-h-[62px] items-center gap-3 rounded-xl border border-border/70 bg-card/60 px-3 py-2.5 sm:px-4"
+                >
+                  <BankLogo
+                    logoKey={linkedCard?.logo_key}
+                    hint={
+                      linkedCard
+                        ? `${linkedCard.issuer} ${linkedCard.card_name}`
+                        : loan.lender
+                    }
+                    kind={linkedCard ? "card" : "bank"}
+                    size="sm"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {loan.loan_name}
+                    </p>
+                    <p className="truncate text-[11px] text-muted-foreground">
+                      {loanTypeLabel[loan.loan_type]}
+                      {loan.lender ? ` · ${loan.lender}` : ""}
+                      {loan.loan_type !== "GOLD_LOAN"
+                        ? ` · ${loan.paid_installments}/${loan.tenure_months} EMIs paid`
+                        : " · Closed"}
+                      {` · ${loan.closed_at ? formatDateTime(loan.closed_at, timeFormat) : "Closure time not recorded"}`}
+                    </p>
+                  </div>
+                  <Badge tone="success">Closed</Badge>
+                  <div className="flex shrink-0 items-center">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={isPending}
+                      onClick={() => startEdit(loan)}
+                      title="Edit loan"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={isPending}
+                      onClick={() => setPendingDelete(loan)}
+                      title="Delete loan"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                    </Button>
+                  </div>
+                </div>
+              );
+            }
             return (
               <Card key={loan.id}>
                 <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">

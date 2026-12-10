@@ -100,6 +100,7 @@ export const loansEmis = pgTable(
     endDate: text("end_date").notNull().default(""),
     alreadySpent: boolean("already_spent").notNull().default(false),
     status: text("status").notNull().default("ACTIVE"),
+    closedAt: text("closed_at").notNull().default(""),
   },
   (table) => [index("loans_emis_user_email_idx").on(table.userEmail)]
 );
@@ -118,6 +119,7 @@ export const debts = pgTable(
     status: text("status").notNull().default("OPEN"),
     notes: text("notes").notNull().default(""),
     updatedAt: text("updated_at").notNull(),
+    settledAt: text("settled_at").notNull().default(""),
   },
   (table) => [index("debts_user_email_idx").on(table.userEmail)]
 );

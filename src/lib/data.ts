@@ -190,6 +190,7 @@ const fetchLoans = createUserCachedQuery(
       end_date: r.endDate,
       already_spent: r.alreadySpent,
       status: r.status as LoanEmi["status"],
+      closed_at: r.closedAt,
     }));
   }
 );
@@ -213,6 +214,7 @@ const fetchDebts = createUserCachedQuery(
       status: r.status as DebtRecord["status"],
       notes: r.notes,
       updated_at: r.updatedAt,
+      settled_at: r.settledAt || (r.status === "SETTLED" ? r.updatedAt : ""),
     }));
   }
 );

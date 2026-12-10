@@ -60,6 +60,49 @@ export function exportTransactionsToCSV(
   URL.revokeObjectURL(url);
 }
 
+export function exportCashFlowToCSV(
+  transactions: Transaction[],
+  filename = "chelav-detailed-cash-flow.csv"
+) {
+  const escape = (value: string | number) => {
+    const safe = sanitizeFormulaCell(String(value ?? ""));
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+  const rows = transactions.map((tx, index) => {
+    const cameIn = tx.type === "INCOME" ? tx.amount : 0;
+    const wentOut = tx.type === "EXPENSE" || tx.type === "RENT" ? tx.amount : 0;
+    return [
+      index + 1,
+      tx.date,
+      tx.category || "Uncategorized",
+      tx.notes || "",
+      tx.account_name || "",
+      cameIn,
+      wentOut,
+    ]
+      .map(escape)
+      .join(",");
+  });
+  const headers = [
+    "S.No",
+    "Date",
+    "Details",
+    "Notes",
+    "Account",
+    "Came In",
+    "Went Out",
+  ];
+  const blob = new Blob([[headers.join(","), ...rows].join("\n")], {
+    type: "text/csv;charset=utf-8;",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export async function exportReportToPDF(report: PeriodReportSummary) {
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),

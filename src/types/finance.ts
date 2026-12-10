@@ -75,6 +75,7 @@ export interface LoanEmi {
   end_date?: string; // YYYY-MM-DD or ""
   already_spent?: boolean;
   status: "ACTIVE" | "CLOSED";
+  closed_at?: string;
 }
 
 export interface DebtRecord {
@@ -88,6 +89,7 @@ export interface DebtRecord {
   status: "OPEN" | "PARTIAL" | "SETTLED";
   notes: string;
   updated_at: string;
+  settled_at?: string;
 }
 
 export interface Subscription {

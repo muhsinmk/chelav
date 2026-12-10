@@ -77,7 +77,8 @@ function buildTransactionRecord(
       lookup,
       parsed.account_id,
       parsed.payment_mode === "CREDIT_CARD"
-    ) || parsed.account_name;
+    ) ||
+    (parsed.payment_mode === "CASH" ? "Cash In Hand" : parsed.account_name);
 
   const hasDestination = parsed.type === "TRANSFER" || parsed.type === "RENT";
 

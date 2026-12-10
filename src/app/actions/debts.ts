@@ -40,6 +40,7 @@ function buildDebtFields(p: z.infer<typeof debtSchema>, now: string) {
     status,
     notes: p.notes,
     updatedAt: now,
+    settledAt: status === "SETTLED" ? now : "",
   };
 }
 
@@ -67,10 +68,26 @@ export async function updateDebtAction(
   const validId = idSchema.parse(id);
   const p = debtSchema.parse(input);
   const now = new Date().toISOString();
+  const current = await db
+    .select({
+      status: debts.status,
+      settledAt: debts.settledAt,
+      updatedAt: debts.updatedAt,
+    })
+    .from(debts)
+    .where(and(eq(debts.id, validId), eq(debts.userEmail, userEmail)))
+    .limit(1);
+  if (!current[0]) throw new Error("Debt record not found");
+  const fields = buildDebtFields(p, now);
+  fields.settledAt =
+    fields.status === "SETTLED"
+      ? current[0].settledAt ||
+        (current[0].status === "SETTLED" ? current[0].updatedAt : now)
+      : "";
 
   const updated = await db
     .update(debts)
-    .set(buildDebtFields(p, now))
+    .set(fields)
     .where(and(eq(debts.id, validId), eq(debts.userEmail, userEmail)))
     .returning({ id: debts.id });
 
@@ -132,6 +149,7 @@ export async function settleDebtAction(
         remainingAmount: remaining,
         status,
         updatedAt: now,
+        settledAt: status === "SETTLED" ? debt.settledAt || now : "",
       })
       .where(and(eq(debts.id, debt.id), eq(debts.userEmail, userEmail))),
   ];

@@ -102,6 +102,24 @@ export function formatDate(isoDate: string): string {
   });
 }
 
+export function formatDateTime(
+  isoDateTime: string,
+  timeFormat: "12H" | "24H"
+): string {
+  if (!isoDateTime) return "";
+  const date = new Date(isoDateTime);
+  if (Number.isNaN(date.getTime())) return isoDateTime;
+  return new Intl.DateTimeFormat(LOCALE, {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: timeFormat === "12H" ? "numeric" : "2-digit",
+    minute: "2-digit",
+    hour12: timeFormat === "12H",
+    timeZone: process.env.NEXT_PUBLIC_TIMEZONE || "Asia/Kolkata",
+  }).format(date);
+}
+
 export function generateId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
   const ts = Date.now().toString(36).toUpperCase();
