@@ -51,25 +51,36 @@ export function CardNetworkLogo({
   className,
 }: {
   network?: CardNetwork | string | null;
-  size?: "sm" | "md";
+  size?: "xs" | "sm" | "md";
   className?: string;
 }) {
   const net = resolveCardNetwork(network);
   if (!net || net === "OTHER") return null;
 
-  const sizeClass = size === "sm" ? "h-5" : "h-6";
+  const sizeClass =
+    size === "xs"
+      ? "h-[18px] rounded-[5px] px-1.5"
+      : size === "sm"
+        ? "h-[22px] rounded-md px-2"
+        : "h-7 rounded-lg px-2.5";
+  const isXs = size === "xs";
+  const isMd = size === "md";
 
   if (net === "VISA") {
     return (
       <span
         title="Visa"
         className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-md bg-white/95 px-1.5 shadow-sm ring-1 ring-black/10",
+          "inline-flex shrink-0 items-center justify-center bg-white/95 shadow-sm ring-1 ring-black/10",
           sizeClass,
           className
         )}
       >
-        <svg viewBox="0 0 1000 324.68" className="h-3 w-auto" aria-label="Visa">
+        <svg
+          viewBox="0 0 1000 324.68"
+          className={cn("w-auto", isXs ? "h-2" : isMd ? "h-3.5" : "h-2.5")}
+          aria-label="Visa"
+        >
           {/* Official 2021+ Visa wordmark */}
           <path
             fill="#1434CB"
@@ -85,14 +96,14 @@ export function CardNetworkLogo({
       <span
         title="RuPay"
         className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-md bg-white/95 px-1.5 shadow-sm ring-1 ring-black/10",
+          "inline-flex shrink-0 items-center justify-center bg-white/95 shadow-sm ring-1 ring-black/10",
           sizeClass,
           className
         )}
       >
         <svg
           viewBox="0 0 71.87 18.91"
-          className="h-3.5 w-auto"
+          className={cn("w-auto", isXs ? "h-2.5" : isMd ? "h-4" : "h-3")}
           aria-label="RuPay"
         >
           {/* Official NPCI RuPay vector mark */}
@@ -142,14 +153,14 @@ export function CardNetworkLogo({
       <span
         title="Mastercard"
         className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-md bg-zinc-950/85 px-1.5 backdrop-blur-sm ring-1 ring-white/15",
+          "inline-flex shrink-0 items-center justify-center bg-zinc-950/90 shadow-sm ring-1 ring-black/15 dark:ring-white/20 backdrop-blur-sm",
           sizeClass,
           className
         )}
       >
         <svg
           viewBox="0 0 1000 618"
-          className="h-4 w-auto"
+          className={cn("w-auto", isXs ? "h-2.5" : isMd ? "h-4" : "h-3")}
           aria-label="Mastercard"
         >
           {/* Official 2019 Mastercard interlocking symbol */}
@@ -169,14 +180,14 @@ export function CardNetworkLogo({
       <span
         title="American Express"
         className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-md bg-[#016FD0] px-1.5 shadow-sm ring-1 ring-white/25",
+          "inline-flex shrink-0 items-center justify-center bg-[#016FD0] shadow-sm ring-1 ring-white/25",
           sizeClass,
           className
         )}
       >
         <svg
           viewBox="0 0 54 20"
-          className="h-3.5 w-auto"
+          className={cn("w-auto", isXs ? "h-2.5" : isMd ? "h-4" : "h-3")}
           aria-label="American Express"
         >
           <text
@@ -200,14 +211,14 @@ export function CardNetworkLogo({
     <span
       title="Diners Club"
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-md bg-white/95 px-1.5 shadow-sm ring-1 ring-black/10",
+        "inline-flex shrink-0 items-center gap-1 bg-white/95 shadow-sm ring-1 ring-black/10",
         sizeClass,
         className
       )}
     >
       <svg
-        viewBox="0 0 68 22"
-        className="h-3.5 w-auto"
+        viewBox="1 1 65 20"
+        className={cn("w-auto", isXs ? "h-2.5" : isMd ? "h-4" : "h-3")}
         aria-label="Diners Club"
       >
         <circle

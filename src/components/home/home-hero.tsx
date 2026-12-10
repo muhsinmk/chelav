@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { CreditCard } from "@/types/finance";
-import { BankLogo } from "../ui/bank-logo";
 import { CardNetworkLogo, resolveCardNetwork } from "../ui/card-network-logo";
 import {
   ActionPanel,
@@ -124,32 +123,27 @@ export function CardActions({ card }: { card?: CreditCard }) {
           <span className="truncate">{card ? "My card" : "Add card"}</span>
           <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
         </span>
-        <span className="shrink-0 whitespace-nowrap tracking-wide tabular-nums">
-          {card
-            ? card.last4
-              ? `•••• ${card.last4}`
-              : card.issuer
-            : "•••• 0000"}
-        </span>
         {card ? (
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
+            <span className="truncate whitespace-nowrap text-xs font-medium tracking-wide text-white/90 tabular-nums sm:text-sm">
+              {card.last4 ? `•••• ${card.last4}` : card.issuer}
+            </span>
             <CardNetworkLogo
               network={resolveCardNetwork(
                 card.card_network,
                 card.card_name,
                 card.issuer
               )}
-              size="sm"
-            />
-            <BankLogo
-              logoKey={card.logo_key}
-              hint={`${card.issuer} ${card.card_name}`}
-              kind="card"
               size="xs"
             />
           </div>
         ) : (
-          <Plus className="h-5 w-5 opacity-70" />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="whitespace-nowrap text-xs tracking-wide text-white/80 tabular-nums">
+              •••• 0000
+            </span>
+            <Plus className="h-4 w-4 opacity-70" />
+          </div>
         )}
       </Link>
 

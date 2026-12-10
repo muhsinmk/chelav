@@ -473,7 +473,7 @@ export function CardsView({
                       hint={`${card.issuer} ${card.card_name}`}
                       kind="card"
                       size="sm"
-                      className="rounded-xl shadow-md"
+                      className="rounded-[10px] shadow-md ring-white/20"
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">

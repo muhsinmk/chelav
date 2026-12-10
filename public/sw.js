@@ -60,7 +60,6 @@ self.addEventListener("fetch", (event) => {
   // Cache static PWA icons/manifest and hashed production Next assets (stale-while-revalidate)
   const isStaticAsset =
     url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/bank-logos/") ||
     url.pathname.startsWith("/icons/") ||
     url.pathname === "/icon.svg" ||
     url.pathname === "/manifest.webmanifest";

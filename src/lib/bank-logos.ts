@@ -17,8 +17,8 @@ export const BANK_PRESETS: BankPreset[] = [
     shortName: "FED",
     aliases: ["federal", "fed bank", "fedbook", "fi money", "jupiter"],
     keralaPopular: true,
-    bgHex: "#004CBE",
-    accentHex: "#FF9C00",
+    bgHex: "#004E96",
+    accentHex: "#F9A61A",
     fgHex: "#FFFFFF",
   },
   {

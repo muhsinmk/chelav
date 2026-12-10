@@ -21,8 +21,8 @@ import { cn } from "@/lib/utils";
 type LogoSize = "xs" | "sm" | "md" | "lg";
 
 const SIZE_CLASSES: Record<LogoSize, string> = {
-  xs: "h-6 w-6 rounded-lg",
-  sm: "h-8 w-8 rounded-xl",
+  xs: "h-6 w-6 rounded-[7px]",
+  sm: "h-8 w-8 rounded-[10px]",
   md: "h-10 w-10 rounded-xl",
   lg: "h-12 w-12 rounded-2xl",
 };
@@ -39,26 +39,62 @@ const ICON_FALLBACK_CLASSES: Record<LogoSize, string> = {
  * so every bank is instantly recognizable even at small avatar sizes.
  */
 function BankAppIconSvg({ preset }: { preset: BankPreset }) {
+  const uid = React.useId().replace(/:/g, "");
+
   switch (preset.id) {
     case "federal":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
-          {/* Official 2025/2026 Federal Bank refreshed Federal Blue (#004CBE) F & #FF9C00 wave underline */}
-          <g transform="translate(8 6) scale(1.02)">
-            <path
-              d="m 20.39,12.43 h 18.31 l 1.76,-8.92 H 22.13 17.1 11.95 L 3.41,47.47 H 13.59 l 3.2,-16.45 H 32.42 l 1.76,-8.92 H 18.52 Z"
-              fill="#004CBE"
-            />
-            <path d="M 39,51.5 H 7 l -1.16,5.5 H 37.84 Z" fill="#FF9C00" />
-          </g>
+          <defs>
+            <linearGradient
+              id={`${uid}-fed-gold`}
+              x1="0"
+              y1="22"
+              x2="0"
+              y2="28"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#9E6204" />
+              <stop offset="55%" stopColor="#E49111" />
+              <stop offset="100%" stopColor="#F9A61A" />
+            </linearGradient>
+            <linearGradient
+              id={`${uid}-fed-blue`}
+              x1="0"
+              y1="32"
+              x2="0"
+              y2="37"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#002F61" />
+              <stop offset="100%" stopColor="#004E96" />
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" fill="#FFFFFF" />
+          {/* Official 2025/2026 Federal Bank Fortuna ribbon "F" mark */}
+          <path
+            d="M14.0 31.8 L27.0 31.8 L24.2 46.8 C23.5 50.3 21.4 52.0 17.6 52.0 L10.2 52.0 Z"
+            fill={`url(#${uid}-fed-blue)`}
+          />
+          <path
+            d="M15.6 22.0 L43.6 22.0 L42.5 27.6 C41.8 31.2 39.4 33.0 35.6 33.0 L20.8 33.0 C16.6 33.0 14.6 33.5 13.5 34.6 L15.6 22.0 Z"
+            fill={`url(#${uid}-fed-gold)`}
+          />
+          <path
+            d="M19.0 12.0 L54.0 12.0 L52.9 17.6 C52.2 21.0 49.8 22.6 46.0 22.6 L21.6 22.6 C17.4 22.6 15.8 23.1 15.1 24.4 L17.4 13.5 C17.7 12.4 18.2 12.0 19.0 12.0 Z"
+            fill="#004E96"
+          />
         </svg>
       );
 
     case "canara":
       return (
-        <svg viewBox="82 -8 86 68" className="h-full w-full" aria-hidden="true">
-          <rect x="82" y="-8" width="86" height="68" rx="15" fill="#FFFFFF" />
+        <svg
+          viewBox="79 -19 92 92"
+          className="h-full w-full"
+          aria-hidden="true"
+        >
+          <rect x="79" y="-19" width="92" height="92" fill="#FFFFFF" />
           {/* Official Canara Bank interlocking Azure Blue (#019EEC) & Gold (#FFB600) triangles emblem */}
           <path
             d="m 120.89,55.50 8.89,-11.73 -6.68,-0.92 -3.76,4.53 c -0.82,0.99 -2.18,0.39 -2.89,-0.11 L 97.19,33.53 c -0.73,-0.52 -0.11,-1.43 0.64,-1.56 l 19.29,-3.18 2.31,-3.93 -30.12,4.96 c -1.12,0.18 -1.98,1.46 -0.95,2.30 l 28.25,23.20 c 1.00,0.82 3.14,1.68 4.28,0.17"
@@ -82,14 +118,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
           className="h-full w-full"
           aria-hidden="true"
         >
-          <rect
-            x="-70"
-            y="-70"
-            width="640"
-            height="640"
-            rx="140"
-            fill="#FFFFFF"
-          />
+          <rect x="-70" y="-70" width="640" height="640" fill="#FFFFFF" />
           {/* Official State Bank of India keyhole disc (#1166DD) */}
           <path
             fill="#1166DD"
@@ -101,7 +130,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "sib":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#C8102E" />
+          <rect width="64" height="64" fill="#C8102E" />
           {/* Official South Indian Bank red/white bold SIB emblem */}
           <rect
             x="9"
@@ -132,7 +161,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "hdfc":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
+          <rect width="64" height="64" fill="#FFFFFF" />
           {/* Official HDFC Bank (#ED232A red & #004C8F blue) square mark */}
           <rect x="11" y="11" width="42" height="42" fill="#ED232A" />
           <rect x="20" y="20" width="24" height="24" fill="#FFFFFF" />
@@ -146,12 +175,12 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
           <defs>
-            <linearGradient id="icici-bg" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id={`${uid}-icici`} x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#F37E20" />
               <stop offset="100%" stopColor="#9E2A2B" />
             </linearGradient>
           </defs>
-          <rect width="64" height="64" rx="14" fill="url(#icici-bg)" />
+          <rect width="64" height="64" fill={`url(#${uid}-icici)`} />
           {/* Official ICICI orange/maroon circle & italicized lowercase 'i' mark */}
           <circle
             cx="32"
@@ -173,7 +202,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "axis":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
+          <rect width="64" height="64" fill="#FFFFFF" />
           {/* Official Axis Bank folded burgundy (#97144D) 'A' mark */}
           <path d="M32 11 11 49h12.6L38.3 22.1 32 11Z" fill="#97144D" />
           <path d="M34.2 35.8 41.8 49H53L45.4 35.8H34.2Z" fill="#AE275F" />
@@ -183,7 +212,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "kerala-bank":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
+          <rect width="64" height="64" fill="#FFFFFF" />
           {/* Official Kerala Bank circle of 14 district dots + pitched roof & green agriculture leaf */}
           <g fill="#B91C1C">
             <circle cx="32" cy="10.5" r="2.2" />
@@ -209,7 +238,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "kgb":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#15803D" />
+          <rect width="64" height="64" fill="#15803D" />
           {/* Kerala Gramin Bank golden leaves emblem */}
           <path
             d="M32 49V20M32 20c-8 0-14 6-14 14 8 0 14-6 14-14Zm0 0c8 0 14 6 14 14-8 0-14-6-14-14Z"
@@ -229,7 +258,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
           className="h-full w-full"
           aria-hidden="true"
         >
-          <rect x="62" y="60" width="100" height="100" rx="22" fill="#03428E" />
+          <rect x="62" y="60" width="100" height="100" fill="#03428E" />
           {/* Official CSB Bank 3 interlocking Tangelo Orange (#F37024) crescents */}
           <path
             fill="#F37024"
@@ -249,7 +278,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "dhanlaxmi":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#5B1A5C" />
+          <rect width="64" height="64" fill="#5B1A5C" />
           {/* Official Dhanlaxmi Bank purple & gold lotus prosperity emblem */}
           <path d="M32 13c4 7 6 14 0 23-6-9-4-16 0-23Z" fill="#F4B41A" />
           <path
@@ -268,14 +297,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
           className="h-full w-full"
           aria-hidden="true"
         >
-          <rect
-            x="0"
-            y="-100"
-            width="757"
-            height="757"
-            rx="165"
-            fill="#243B77"
-          />
+          <rect x="0" y="-100" width="757" height="757" fill="#243B77" />
           {/* Official ESAF Small Finance Bank Royal Blue twin white figures emblem */}
           <g fill="#FFFFFF">
             <polygon points="270,172 171,172 171,74 270,74" />
@@ -291,7 +313,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "union":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
+          <rect width="64" height="64" fill="#FFFFFF" />
           {/* Official Union Bank of India interlocking blue (#00579C) & red (#DA251C) loops */}
           <g transform="translate(8 9) scale(0.0422)">
             <path
@@ -308,8 +330,12 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
 
     case "bob":
       return (
-        <svg viewBox="-6 -6 66 58" className="h-full w-full" aria-hidden="true">
-          <rect x="-6" y="-6" width="66" height="58" rx="14" fill="#F26522" />
+        <svg
+          viewBox="-7 -10 68 68"
+          className="h-full w-full"
+          aria-hidden="true"
+        >
+          <rect x="-7" y="-10" width="68" height="68" fill="#F26522" />
           {/* Official 2026 Bank of Baroda "Baroda Sun" dual-B sunburst emblem from bankofbaroda.bank.in */}
           <path
             fillRule="evenodd"
@@ -329,7 +355,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "kotak":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
+          <rect width="64" height="64" fill="#FFFFFF" />
           {/* Official Kotak Mahindra Bank red (#ED1C24) & deep blue (#003366) "Infinity Ka" */}
           <rect x="6" y="6" width="52" height="52" rx="11" fill="#ED1C24" />
           <path
@@ -346,7 +372,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "indian-bank":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#1E3A8A" />
+          <rect width="64" height="64" fill="#1E3A8A" />
           {/* Official Indian Bank Banyan Tree / prosperity emblem */}
           <path
             d="M32 13c9 0 16 5.5 16 12.5 0 4.5-3.2 8-7.5 9.2H23.5C19.2 33.5 16 30 16 25.5 16 18.5 23 13 32 13Z"
@@ -370,18 +396,11 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "iob":
       return (
         <svg
-          viewBox="-40 -50 560 400"
+          viewBox="-40 -135 560 560"
           className="h-full w-full"
           aria-hidden="true"
         >
-          <rect
-            x="-40"
-            y="-50"
-            width="560"
-            height="400"
-            rx="90"
-            fill="#FFFFFF"
-          />
+          <rect x="-40" y="-135" width="560" height="560" fill="#FFFFFF" />
           {/* Official Indian Overseas Bank stepped Royal Blue (#013CC8) chevron peaks */}
           <path
             d="m 245,15 112.5,106.3 -10.3,10.4 -102,-96.3 -99.9,99.4 -10.7,-10.2 L 245,15 Z"
@@ -401,6 +420,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "pnb":
       return (
         <svg viewBox="-3 -3 68 68" className="h-full w-full" aria-hidden="true">
+          <rect x="-3" y="-3" width="68" height="68" fill="#9E173B" />
           {/* Official Punjab National Bank maroon (#9E173B) & gold (#FAB90C) "प" monogram */}
           <path
             d="m53.114.795h-44.707c-4.178 0-7.613 3.47-7.613 7.71v44.511c0 4.238 3.435 7.709 7.613 7.709h44.707c4.203 0 7.615-3.471 7.615-7.709v-44.51c0-4.24-3.412-7.71-7.615-7.71"
@@ -417,7 +437,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "idfc":
       return (
         <svg viewBox="0 0 71 71" className="h-full w-full" aria-hidden="true">
-          <rect width="71" height="71" rx="15" fill="#9D1D27" />
+          <rect width="71" height="71" fill="#9D1D27" />
           {/* Official IDFC FIRST Bank burgundy & white square stacked bars emblem */}
           <path
             fillRule="evenodd"
@@ -434,7 +454,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "indusind":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#98272A" />
+          <rect width="64" height="64" fill="#98272A" />
           {/* IndusInd Bank emblem sphere & crest */}
           <circle
             cx="32"
@@ -459,7 +479,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "boi":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#004B8D" />
+          <rect width="64" height="64" fill="#004B8D" />
           {/* Official Bank of India saffron-orange (#F37021) 5-point Star */}
           <polygon
             points="32,12 37.2,25.5 51.5,26.3 40.3,35.4 44,49.5 32,41.6 20,49.5 23.7,35.4 12.5,26.3 26.8,25.5"
@@ -472,7 +492,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "yes":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#005192" />
+          <rect width="64" height="64" fill="#005192" />
           {/* Official Yes Bank deep blue (#005192), crimson ribbon (#C4261B) & tick wing */}
           <path d="M14 21h10l8 12 10-16h10L34 45h-8L14 21Z" fill="#FFFFFF" />
           <path d="M35 16 49 12 33 48h-8l10-32Z" fill="#C4261B" />
@@ -482,7 +502,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "rbl":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#1E3A8A" />
+          <rect width="64" height="64" fill="#1E3A8A" />
           <polygon points="18,46 32,16 46,46" fill="#DC2626" />
           <polygon points="25,46 32,29 39,46" fill="#FFFFFF" />
         </svg>
@@ -491,7 +511,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "amex":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#006FCF" />
+          <rect width="64" height="64" fill="#006FCF" />
           <rect
             x="10"
             y="10"
@@ -522,12 +542,12 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
           <defs>
-            <linearGradient id="one-bg" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id={`${uid}-one`} x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#27272A" />
               <stop offset="100%" stopColor="#09090B" />
             </linearGradient>
           </defs>
-          <rect width="64" height="64" rx="14" fill="url(#one-bg)" />
+          <rect width="64" height="64" fill={`url(#${uid}-one)`} />
           <path d="M27 22l7-5v30h-6V24l-4 3-3-5h6Z" fill="#FFFFFF" />
           <circle cx="43" cy="21" r="4" fill="#A855F7" />
         </svg>
@@ -536,7 +556,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "upi-wallet":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#FFFFFF" />
+          <rect width="64" height="64" fill="#FFFFFF" />
           {/* Official NPCI UPI orange & green dual chevrons */}
           <polygon points="20,16 36,32 20,48 26,32" fill="#F37021" />
           <polygon points="31,16 47,32 31,48 37,32" fill="#008B45" />
@@ -546,7 +566,7 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     default:
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill={preset.bgHex} />
+          <rect width="64" height="64" fill={preset.bgHex} />
           <text
             x="32"
             y="37"

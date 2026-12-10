@@ -74,9 +74,6 @@ export function TransactionRowContent({
           {income ? "+" : transfer ? "" : "−"}
           {amountFormat.format(tx.amount)} {CURRENCY}
         </span>
-        <span className="block text-[11px] text-muted-foreground">
-          {income ? "Successful" : "Cleared"}
-        </span>
       </span>
     </>
   );
