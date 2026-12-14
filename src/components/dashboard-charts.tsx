@@ -23,7 +23,13 @@ import {
 import { formatCompactCurrency, formatCurrency, todayISO } from "@/lib/utils";
 import type { CreditCard, RewardCashback, Transaction } from "@/types/finance";
 import { BankLogo } from "./ui/bank-logo";
-import { Card, CardContent, CardHeader, CardTitle } from "./ui/primitives";
+import {
+  Badge,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "./ui/primitives";
 
 const DONUT_COLORS = [
   "#f4414f",
@@ -269,62 +275,128 @@ export function DashboardCharts({
         </CardContent>
       </Card>
 
-      {/* Credit Utilization Gauge per Card */}
+      {/* Credit card balances and available limits */}
       <Card>
-        <CardHeader>
-          <CardTitle>Credit Utilization per Card</CardTitle>
+        <CardHeader className="pb-3">
+          <CardTitle>Credit card usage</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Outstanding balance and available credit for each card.
+          </p>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-2.5">
           {creditCards.length === 0 ? (
-            <div className="h-56">
-              <EmptyChart message="Add a credit card to monitor utilization" />
+            <div className="py-6">
+              <EmptyChart message="Add a credit card to track its balance and available credit." />
             </div>
           ) : (
-            creditCards.map((card) => {
-              const pct =
-                card.credit_limit > 0
-                  ? Math.min(100, (card.used_amount / card.credit_limit) * 100)
-                  : 0;
-              const barColor =
-                pct >= 70
-                  ? "bg-rose-500"
-                  : pct >= 30
-                    ? "bg-amber-500"
-                    : "bg-emerald-500";
-              return (
-                <div key={card.id} className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="flex min-w-0 items-center gap-2 font-medium">
-                      <BankLogo
-                        logoKey={card.logo_key}
-                        hint={`${card.issuer} ${card.card_name}`}
-                        kind="card"
-                        size="xs"
-                      />
-                      <span className="truncate">
-                        {card.card_name}
-                        {card.last4 && (
-                          <span className="text-muted-foreground">
-                            {" "}
-                            (••{card.last4})
-                          </span>
-                        )}
+            [...creditCards]
+              .sort((a, b) => {
+                if (a.status !== b.status)
+                  return a.status === "ACTIVE" ? -1 : 1;
+                const aPct =
+                  a.credit_limit > 0 ? a.used_amount / a.credit_limit : -1;
+                const bPct =
+                  b.credit_limit > 0 ? b.used_amount / b.credit_limit : -1;
+                return bPct - aPct || a.card_name.localeCompare(b.card_name);
+              })
+              .map((card) => {
+                const used = Math.max(0, card.used_amount);
+                const limit = Math.max(0, card.credit_limit);
+                const pct = limit > 0 ? (used / limit) * 100 : null;
+                const available = Math.max(0, limit - used);
+                const overLimit = Math.max(0, used - limit);
+                const barColor =
+                  pct === null
+                    ? "bg-secondary"
+                    : pct >= 70
+                      ? "bg-rose-500"
+                      : pct >= 30
+                        ? "bg-amber-500"
+                        : "bg-emerald-500";
+                return (
+                  <div
+                    key={card.id}
+                    className="rounded-2xl border border-border/60 bg-background/35 p-3.5 sm:p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <BankLogo
+                          logoKey={card.logo_key}
+                          hint={`${card.issuer} ${card.card_name}`}
+                          kind="card"
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold">
+                            {card.card_name}
+                          </p>
+                          <p className="truncate text-[11px] text-muted-foreground">
+                            {card.issuer}
+                            {card.last4 ? ` ··${card.last4}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <Badge
+                        tone={
+                          card.status === "FROZEN"
+                            ? "neutral"
+                            : pct !== null && pct >= 70
+                              ? "danger"
+                              : pct !== null && pct >= 30
+                                ? "warning"
+                                : "success"
+                        }
+                      >
+                        {card.status === "FROZEN"
+                          ? "Frozen"
+                          : pct === null
+                            ? "Limit not set"
+                            : `${pct.toFixed(0)}% used`}
+                      </Badge>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+                      <span className="font-semibold tabular-nums text-foreground">
+                        {formatCurrency(used)}{" "}
+                        <span className="font-normal text-muted-foreground">
+                          used
+                        </span>
                       </span>
-                    </span>
-                    <span className="tabular-nums text-muted-foreground">
-                      {formatCurrency(card.used_amount)} /{" "}
-                      {formatCurrency(card.credit_limit)} ({pct.toFixed(1)}%)
-                    </span>
+                      {pct !== null ? (
+                        <span className="tabular-nums text-muted-foreground">
+                          {overLimit > 0
+                            ? `${formatCurrency(overLimit)} over limit`
+                            : `${formatCurrency(available)} available`}
+                          <span className="opacity-70">
+                            {" "}
+                            · {formatCurrency(limit)} limit
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          Add a credit limit to see available credit.
+                        </span>
+                      )}
+                    </div>
+                    {pct !== null && (
+                      <div
+                        className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-secondary"
+                        role="progressbar"
+                        aria-label={`${card.card_name} credit used`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.min(100, Math.round(pct))}
+                      >
+                        <div
+                          className={`h-full rounded-full transition-all ${barColor}`}
+                          style={{
+                            width: `${Math.min(100, Math.max(0, pct))}%`,
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-secondary">
-                    <div
-                      className={`h-full rounded-full transition-all ${barColor}`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })
+                );
+              })
           )}
         </CardContent>
       </Card>

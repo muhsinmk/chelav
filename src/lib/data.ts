@@ -557,15 +557,23 @@ export async function getRewardsPageData(): Promise<{
 
 export async function getReportsPageData(): Promise<FinanceSnapshot> {
   const userEmail = await requireUserEmail();
-  const [txList, cardList, accountList, rewardList, debtList, peopleList] =
-    await Promise.all([
-      fetchTransactions(userEmail),
-      fetchCreditCards(userEmail),
-      fetchDebitAccounts(userEmail),
-      fetchRewards(userEmail),
-      fetchDebts(userEmail),
-      fetchDebtPeople(userEmail),
-    ]);
+  const [
+    txList,
+    cardList,
+    accountList,
+    rewardList,
+    debtList,
+    peopleList,
+    budgetList,
+  ] = await Promise.all([
+    fetchTransactions(userEmail),
+    fetchCreditCards(userEmail),
+    fetchDebitAccounts(userEmail),
+    fetchRewards(userEmail),
+    fetchDebts(userEmail),
+    fetchDebtPeople(userEmail),
+    fetchBudgets(userEmail),
+  ]);
 
   return {
     transactions: txList,
@@ -576,7 +584,7 @@ export async function getReportsPageData(): Promise<FinanceSnapshot> {
     debtPeople: peopleList,
     subscriptions: [],
     rewards: rewardList,
-    budgets: [],
+    budgets: budgetList,
   };
 }
 
