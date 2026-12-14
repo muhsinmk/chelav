@@ -113,13 +113,18 @@ export function HomeDashboard({
   );
   const upcomingTotal = upcoming7Days.reduce((s, b) => s + b.amount, 0);
 
-  const budgetAlerts = useMemo(
-    () =>
-      computeMonthlyBudgetProgress(
-        snapshot.budgets,
-        snapshot.transactions
-      ).filter((b) => b.status !== "OK"),
+  const budgetProgress = useMemo(
+    () => computeMonthlyBudgetProgress(snapshot.budgets, snapshot.transactions),
     [snapshot.budgets, snapshot.transactions]
+  );
+  const budgetAlerts = budgetProgress.filter((b) => b.status !== "OK");
+  const totalBudgetLimit = budgetProgress.reduce(
+    (sum, budget) => sum + budget.monthlyLimit,
+    0
+  );
+  const totalBudgetSpent = budgetProgress.reduce(
+    (sum, budget) => sum + budget.spent,
+    0
   );
 
   const recentTx = useMemo(
@@ -444,6 +449,78 @@ export function HomeDashboard({
                 className="mt-2 block text-sm font-medium text-brand-400"
               >
                 Reports &amp; budgets
+              </Link>
+            </Card>
+
+            <Card className="rounded-[24px] p-[18px]">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-[17px] font-semibold">Monthly budgets</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {budgetProgress.length === 0
+                      ? "Set category limits to track your spending."
+                      : `${budgetProgress.length} ${budgetProgress.length === 1 ? "category" : "categories"} · ${formatCurrency(totalBudgetSpent)} of ${formatCurrency(totalBudgetLimit)} spent`}
+                  </p>
+                </div>
+                <Link
+                  href="/budgets"
+                  className="shrink-0 text-xs font-semibold text-brand-400 hover:underline"
+                >
+                  Manage
+                </Link>
+              </div>
+              {budgetProgress.length === 0 ? (
+                <Link
+                  href="/budgets"
+                  className="mt-4 flex min-h-10 items-center justify-center rounded-xl border border-dashed border-border px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+                >
+                  Set your first budget
+                </Link>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {budgetProgress.slice(0, 5).map((budget) => (
+                    <div key={budget.id} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <span className="min-w-0 truncate font-medium">
+                          {budget.category}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                          {formatCurrency(budget.spent)} /{" "}
+                          {formatCurrency(budget.monthlyLimit)}
+                        </span>
+                      </div>
+                      <div
+                        className="h-2 overflow-hidden rounded-full bg-secondary"
+                        role="progressbar"
+                        aria-label={`${budget.category} budget used`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.min(
+                          100,
+                          Math.round(budget.utilizationPct)
+                        )}
+                      >
+                        <div
+                          className={`h-full rounded-full ${budget.status === "OVER" ? "bg-rose-500" : budget.status === "WARN" ? "bg-amber-500" : "bg-emerald-500"}`}
+                          style={{
+                            width: `${Math.min(100, Math.max(0, budget.utilizationPct))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                  {budgetProgress.length > 5 && (
+                    <p className="text-[11px] text-muted-foreground">
+                      +{budgetProgress.length - 5} more categories
+                    </p>
+                  )}
+                </div>
+              )}
+              <Link
+                href="/reports"
+                className="mt-3 block text-xs font-medium text-brand-400 hover:underline"
+              >
+                View budget report
               </Link>
             </Card>
 

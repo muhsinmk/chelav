@@ -15,7 +15,10 @@ import {
   exportReportToPDF,
   exportTransactionsToCSV,
 } from "@/lib/export";
-import { buildPeriodReport } from "@/lib/finance-logic";
+import {
+  buildPeriodReport,
+  computeMonthlyBudgetProgress,
+} from "@/lib/finance-logic";
 import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
 import type { FinanceSnapshot, ReportPeriod } from "@/types/finance";
 import { DatePicker } from "./ui/date-picker";
@@ -41,7 +44,8 @@ const PERIODS: ReportPeriod[] = [
   "CUSTOM",
 ];
 
-type ReportSection = "SUMMARY" | "SPENDING" | "PEOPLE" | "CASH_FLOW";
+type ReportSection =
+  "SUMMARY" | "SPENDING" | "BUDGETS" | "PEOPLE" | "CASH_FLOW";
 
 const REPORT_SECTIONS: {
   id: ReportSection;
@@ -57,6 +61,11 @@ const REPORT_SECTIONS: {
     id: "SPENDING",
     label: "Spending",
     description: "Expense categories",
+  },
+  {
+    id: "BUDGETS",
+    label: "Budgets",
+    description: "Limits and category progress",
   },
   {
     id: "PEOPLE",
@@ -83,12 +92,17 @@ function firstDayOfMonthISO(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
 }
 
+function currentMonthValue(): string {
+  return todayISO().slice(0, 7);
+}
+
 export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
   const [period, setPeriod] = useState<ReportPeriod>("MONTHLY");
   const [section, setSection] = useState<ReportSection>("SUMMARY");
   const [customStart, setCustomStart] = useState(firstDayOfMonthISO);
   const [customEnd, setCustomEnd] = useState(todayISO);
   const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [budgetMonth, setBudgetMonth] = useState(currentMonthValue);
   const [pendingExport, setPendingExport] = useState<"pdf" | "csv" | null>(
     null
   );
@@ -126,6 +140,27 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
         category: categoryFilter,
       }),
     [snapshot, period, customStart, customEnd, categoryFilter]
+  );
+  const budgetProgress = useMemo(() => {
+    const [year, month] = budgetMonth.split("-").map(Number);
+    const anchorDate = new Date(year, month - 1, 2, 12);
+    return computeMonthlyBudgetProgress(
+      snapshot.budgets,
+      snapshot.transactions,
+      anchorDate
+    );
+  }, [snapshot.budgets, snapshot.transactions, budgetMonth]);
+  const budgetTotals = useMemo(
+    () =>
+      budgetProgress.reduce(
+        (totals, budget) => ({
+          limit: totals.limit + budget.monthlyLimit,
+          spent: totals.spent + budget.spent,
+          remaining: totals.remaining + Math.max(0, budget.remaining),
+        }),
+        { limit: 0, spent: 0, remaining: 0 }
+      ),
+    [budgetProgress]
   );
   const cashFlowTransactions = report.transactions.filter(
     (tx) => tx.type !== "TRANSFER"
@@ -214,7 +249,7 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
 
   return (
     <div className="space-y-6">
-      {section !== "PEOPLE" && (
+      {section !== "PEOPLE" && section !== "BUDGETS" && (
         <section aria-label="Reporting period" className="space-y-2.5">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -312,7 +347,7 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
 
       <nav
         aria-label="Report sections"
-        className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+        className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5"
       >
         {REPORT_SECTIONS.map((item) => (
           <button
@@ -341,7 +376,7 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
         <ReportsContentSkeleton />
       ) : (
         <div id="report-section-panel" className="space-y-5">
-          {section !== "PEOPLE" && (
+          {section !== "PEOPLE" && section !== "BUDGETS" && (
             <PageHero
               label={`Net savings · ${report.savingsRatePct.toFixed(1)}%`}
               value={report.netSavings}
@@ -447,6 +482,132 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
                       </div>
                     </div>
                   ))
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {section === "BUDGETS" && (
+            <Card>
+              <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                  <CardTitle>Monthly budget report</CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    Compare spending with each category limit for the selected
+                    month.
+                  </p>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                  <span>Month</span>
+                  <input
+                    aria-label="Budget report month"
+                    type="month"
+                    value={budgetMonth}
+                    max={currentMonthValue()}
+                    onChange={(event) => setBudgetMonth(event.target.value)}
+                    className="h-10 rounded-xl border border-border/70 bg-background px-3 text-sm text-foreground shadow-sm outline-none transition-colors focus-visible:border-brand-500/70"
+                  />
+                </label>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {budgetProgress.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-border p-6 text-center">
+                    <p className="text-sm font-semibold">
+                      No budgets to report yet
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Add category limits to see monthly progress here.
+                    </p>
+                    <Link
+                      href="/budgets"
+                      className="mt-3 inline-flex rounded-full border border-border px-4 py-2 text-xs font-semibold text-brand-400 transition-colors hover:bg-accent"
+                    >
+                      Set up budgets
+                    </Link>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      {[
+                        { label: "Total budget", value: budgetTotals.limit },
+                        { label: "Spent", value: budgetTotals.spent },
+                        { label: "Remaining", value: budgetTotals.remaining },
+                      ].map((item) => (
+                        <div
+                          key={item.label}
+                          className="rounded-2xl border border-border/60 bg-background/45 p-3.5"
+                        >
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            {item.label}
+                          </p>
+                          <p className="mt-1 text-base font-bold tabular-nums sm:text-lg">
+                            {formatCurrency(item.value)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="space-y-3">
+                      {budgetProgress.map((budget) => {
+                        const overBy = Math.max(0, -budget.remaining);
+                        return (
+                          <div
+                            key={budget.id}
+                            className="rounded-2xl border border-border/60 bg-background/35 p-3.5 sm:p-4"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <h3 className="truncate text-sm font-semibold">
+                                  {budget.category}
+                                </h3>
+                                <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                                  {formatCurrency(budget.spent)} spent of{" "}
+                                  {formatCurrency(budget.monthlyLimit)}
+                                </p>
+                              </div>
+                              <Badge
+                                tone={
+                                  budget.status === "OVER"
+                                    ? "danger"
+                                    : budget.status === "WARN"
+                                      ? "warning"
+                                      : "success"
+                                }
+                              >
+                                {budget.status === "OVER"
+                                  ? `Over by ${formatCurrency(overBy)}`
+                                  : budget.status === "WARN"
+                                    ? `${budget.utilizationPct.toFixed(0)}% used`
+                                    : `${budget.utilizationPct.toFixed(0)}% used`}
+                              </Badge>
+                            </div>
+                            <div
+                              className="mt-3 h-2.5 overflow-hidden rounded-full bg-secondary"
+                              role="progressbar"
+                              aria-label={`${budget.category} budget usage`}
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-valuenow={Math.min(
+                                100,
+                                Math.round(budget.utilizationPct)
+                              )}
+                            >
+                              <div
+                                className={`h-full rounded-full ${budget.status === "OVER" ? "bg-rose-500" : budget.status === "WARN" ? "bg-amber-500" : "bg-emerald-500"}`}
+                                style={{
+                                  width: `${Math.min(100, Math.max(0, budget.utilizationPct))}%`,
+                                }}
+                              />
+                            </div>
+                            <p className="mt-1.5 text-[11px] text-muted-foreground">
+                              {budget.remaining >= 0
+                                ? `${formatCurrency(budget.remaining)} remaining`
+                                : `${formatCurrency(overBy)} over the limit`}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
                 )}
               </CardContent>
             </Card>

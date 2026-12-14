@@ -722,7 +722,7 @@ export function BiometricLockGuard({
 
   const handlePasswordUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (unlocking || !unlockPassword) return;
+    if (unlocking || autoCheckingPassword || !unlockPassword) return;
     autoCheckSeqRef.current += 1;
     setAutoCheckingPassword(false);
     unlockingRef.current = true;
@@ -875,7 +875,8 @@ export function BiometricLockGuard({
     userEmail,
   ]);
 
-  // Silent auto-verify app password as user finishes typing (zero extra Unlock tap needed)
+  // Auto-verify after a deliberate typing pause. A longer debounce prevents
+  // ordinary pauses between words/PIN groups from checking partial passwords.
   useEffect(() => {
     if (!activeAuthPrompt || !passwordActive || unlockPassword.length < 4) {
       return;
@@ -894,6 +895,10 @@ export function BiometricLockGuard({
         if (!result.ok) {
           if (result.status === 429 && result.error) {
             setUnlockError(result.error);
+          } else if (result.status === 401) {
+            setUnlockError(
+              "That password or PIN doesn’t match. Keep typing or try again."
+            );
           }
           return;
         }
@@ -926,7 +931,7 @@ export function BiometricLockGuard({
           setAutoCheckingPassword(false);
         }
       }
-    }, 520);
+    }, 900);
 
     return () => {
       clearTimeout(timer);
@@ -1193,6 +1198,7 @@ export function BiometricLockGuard({
                         value={unlockPassword}
                         onChange={(e) => {
                           setUnlockPassword(e.target.value);
+                          setAutoCheckingPassword(false);
                           if (unlockError) setUnlockError(null);
                         }}
                         placeholder={
@@ -1227,7 +1233,9 @@ export function BiometricLockGuard({
                     </div>
                     <button
                       type="submit"
-                      disabled={unlocking || !unlockPassword}
+                      disabled={
+                        unlocking || autoCheckingPassword || !unlockPassword
+                      }
                       className={cn(
                         "flex h-12 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold transition-all duration-150 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:rounded-full",
                         canBiometricUnlock
