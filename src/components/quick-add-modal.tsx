@@ -71,6 +71,8 @@ function getInitialAccountId(
   return primaryDebitId;
 }
 
+const WIFE_CASH_DESTINATION = "__WIFE_CASH__";
+
 export function TransactionFormModal({
   open,
   onClose,
@@ -305,7 +307,10 @@ export function TransactionFormModal({
       account_id: accountId,
       account_name: "",
       to_account_id: type === "TRANSFER" || type === "RENT" ? toAccountId : "",
-      to_account_name: "",
+      to_account_name:
+        type === "TRANSFER" && toAccountId === WIFE_CASH_DESTINATION
+          ? "Wife&apos;s Cash"
+          : "",
       tags,
       notes,
     };
@@ -627,11 +632,20 @@ export function TransactionFormModal({
                   From Account
                 </label>
                 <Select
-                  value={accountId}
-                  onChange={(e) => setAccountId(e.target.value)}
+                  value={paymentMode === "CASH" ? "__CASH__" : accountId}
+                  onChange={(e) => {
+                    if (e.target.value === "__CASH__") {
+                      setPaymentMode("CASH");
+                      setAccountId("");
+                    } else {
+                      setPaymentMode("BANK_TRANSFER");
+                      setAccountId(e.target.value);
+                    }
+                  }}
                   required
                 >
                   <option value="">Select source</option>
+                  <option value="__CASH__">Cash In Hand</option>
                   {debitAccounts.map((a) => (
                     <option
                       key={a.id}
@@ -652,7 +666,12 @@ export function TransactionFormModal({
                 </label>
                 <Select
                   value={toAccountId}
-                  onChange={(e) => setToAccountId(e.target.value)}
+                  onChange={(e) => {
+                    setToAccountId(e.target.value);
+                    if (e.target.value === WIFE_CASH_DESTINATION) {
+                      setCategory("Wife&apos;s Cash");
+                    }
+                  }}
                   required
                 >
                   <option value="">Select destination</option>
@@ -681,6 +700,9 @@ export function TransactionFormModal({
                       {c.is_primary ? " · Primary" : ""}
                     </option>
                   ))}
+                  <option value={WIFE_CASH_DESTINATION}>
+                    Wife&apos;s Cash
+                  </option>
                 </Select>
               </div>
             </div>

@@ -118,6 +118,9 @@ export function AccountsView({
       } else if (tx.type === "EXPENSE" || tx.type === "RENT") {
         outflow += tx.amount;
         count += 1;
+      } else if (tx.type === "TRANSFER") {
+        outflow += tx.amount;
+        count += 1;
       }
     }
     return { inflow, outflow, count, balance: inflow - outflow };

@@ -1160,6 +1160,7 @@ export function computeAssetTransactionSummary(
       if (tx.type === "INCOME") inflow += tx.amount;
       else if (tx.type === "EXPENSE" || tx.type === "RENT")
         outflow += tx.amount;
+      else if (tx.type === "TRANSFER") outflow += tx.amount;
     }
     return { count: transactions.length, inflow, outflow };
   }

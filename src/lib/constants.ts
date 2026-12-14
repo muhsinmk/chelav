@@ -26,6 +26,7 @@ export const TRANSFER_CATEGORIES = [
   "Credit Card Bill Payment",
   "Wallet Top-Up",
   "Savings Sweep",
+  "Wife's Cash",
 ] as const;
 
 export const TRANSACTION_TAGS = [

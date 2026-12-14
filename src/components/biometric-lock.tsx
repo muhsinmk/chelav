@@ -549,6 +549,12 @@ export function BiometricLockGuard({
 
   // Keep `inert` attribute synchronized on the blurred background content while locked
   useEffect(() => {
+    if (!userEmail || status) {
+      delete document.documentElement.dataset.chelavLockPending;
+    }
+  }, [userEmail, status]);
+
+  useEffect(() => {
     const el = appWrapperRef.current;
     if (!el) return;
     if (isLocked) {
@@ -1027,7 +1033,7 @@ export function BiometricLockGuard({
         ref={appWrapperRef}
         aria-hidden={isLocked ? "true" : undefined}
         className={cn(
-          "transition-[filter] duration-200",
+          "chelav-lock-content transition-[filter] duration-200",
           isLocked && "pointer-events-none select-none blur-xl"
         )}
       >

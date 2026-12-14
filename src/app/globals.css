@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+html[data-chelav-lock-pending="true"] .chelav-lock-content {
+  visibility: hidden;
+}
+
+html[data-chelav-lock-pending="true"] body {
+  background: hsl(var(--background));
+}
+
 @layer base {
   :root {
     color-scheme: light;

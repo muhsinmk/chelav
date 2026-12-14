@@ -98,7 +98,9 @@ export function buildTransactionRecord(
   const hasDestination = parsed.type === "TRANSFER" || parsed.type === "RENT";
 
   const destLabel = hasDestination
-    ? resolveAccountLabel(lookup, parsed.to_account_id, false) ||
+    ? (parsed.to_account_id === "__WIFE_CASH__"
+        ? "Wife's Cash"
+        : resolveAccountLabel(lookup, parsed.to_account_id, false)) ||
       parsed.to_account_name
     : "";
 

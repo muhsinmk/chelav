@@ -53,6 +53,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try { for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (!key || !key.startsWith("chelav_biometric_hint:")) continue; const hint = JSON.parse(localStorage.getItem(key) || "null"); if (hint && hint.enabled === true) { document.documentElement.dataset.chelavLockPending = "true"; break; } } } catch {}`,
+          }}
+        />
+      </head>
       <body className={`${serif.variable} font-sans`}>
         <Providers>{children}</Providers>
       </body>
