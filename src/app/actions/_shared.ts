@@ -141,8 +141,8 @@ export function buildCardDeltaUpdate(
   return db
     .update(creditCards)
     .set({
-      usedAmount: sql`GREATEST(0, ${creditCards.usedAmount} + ${deltaUsed})`,
-      availableBalance: sql`GREATEST(0, ${creditCards.creditLimit} - GREATEST(0, ${creditCards.usedAmount} + ${deltaUsed}))`,
+      usedAmount: sql`${creditCards.usedAmount} + ${deltaUsed}`,
+      availableBalance: sql`GREATEST(0, ${creditCards.creditLimit} - (${creditCards.usedAmount} + ${deltaUsed}))`,
       updatedAt: now,
     })
     .where(
@@ -183,7 +183,7 @@ interface TransactionBalancePayload {
   toAccountId?: string;
 }
 
-function planToBalanceOps(
+export function planToBalanceOps(
   userEmail: string,
   plan: BalanceDeltaPlan,
   now: string

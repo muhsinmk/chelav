@@ -1,18 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import { Providers } from "@/components/providers";
 import "./globals.css";
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-});
-
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
-});
 
 const serif = localFont({
   src: "./fonts/instrument-serif-latin-400-italic.woff2",
@@ -64,9 +53,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body
-        className={`${inter.variable} ${mono.variable} ${serif.variable} font-sans`}
-      >
+      <body className={`${serif.variable} font-sans`}>
         <Providers>{children}</Providers>
       </body>
     </html>

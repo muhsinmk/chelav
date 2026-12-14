@@ -254,8 +254,8 @@ export const BANK_PRESETS: BankPreset[] = [
     name: "OneCard / FinTech",
     shortName: "ONE",
     aliases: ["onecard", "one card", "slice", "uni"],
-    bgHex: "#18181B",
-    accentHex: "#A855F7",
+    bgHex: "#000000",
+    accentHex: "#FFFFFF",
     fgHex: "#FFFFFF",
   },
   {
@@ -272,9 +272,9 @@ export const BANK_PRESETS: BankPreset[] = [
       "wallet",
       "cash",
     ],
-    bgHex: "#4F46E5",
-    accentHex: "#10B981",
-    fgHex: "#FFFFFF",
+    bgHex: "#FFFFFF",
+    accentHex: "#F37021",
+    fgHex: "#707072",
   },
 ];
 

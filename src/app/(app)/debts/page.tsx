@@ -8,5 +8,12 @@ export default async function DebtsPage() {
   await requirePageAuth();
   const data = await getDebtsPageData();
 
-  return <DebtsView debts={data.debts} debitAccounts={data.debitAccounts} />;
+  return (
+    <DebtsView
+      debts={data.debts}
+      people={data.people}
+      creditCards={data.creditCards}
+      debitAccounts={data.debitAccounts}
+    />
+  );
 }

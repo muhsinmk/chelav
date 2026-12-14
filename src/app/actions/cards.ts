@@ -70,15 +70,32 @@ export async function addCreditCardAction(input: z.input<typeof cardSchema>) {
   const id = generateId("CC");
   const now = new Date().toISOString();
 
+  let shouldBePrimary = Boolean(p.is_primary);
+  if (!shouldBePrimary) {
+    const existingPrimary = await db
+      .select({ id: creditCards.id })
+      .from(creditCards)
+      .where(
+        and(
+          eq(creditCards.userEmail, userEmail),
+          eq(creditCards.isPrimary, true)
+        )
+      )
+      .limit(1);
+    if (existingPrimary.length === 0) {
+      shouldBePrimary = true;
+    }
+  }
+
   const ops: Promise<unknown>[] = [];
-  if (p.is_primary) {
+  if (shouldBePrimary) {
     ops.push(buildClearPrimaryOp(creditCards, userEmail, now));
   }
   ops.push(
     db.insert(creditCards).values({
       id,
       userEmail,
-      ...buildCardFields(p, now),
+      ...buildCardFields({ ...p, is_primary: shouldBePrimary }, now),
     })
   );
 
@@ -142,6 +159,29 @@ export async function setPrimaryCreditCardAction(id: string, isPrimary = true) {
     .returning({ id: creditCards.id });
 
   if (updated.length === 0) throw new Error("Credit card not found");
+  if (!nextPrimary) {
+    const remainingCards = await db
+      .select({ id: creditCards.id, isPrimary: creditCards.isPrimary })
+      .from(creditCards)
+      .where(eq(creditCards.userEmail, userEmail));
+    const hasAnotherPrimary = remainingCards.some((c) => c.isPrimary);
+    if (!hasAnotherPrimary) {
+      const fallback = remainingCards.find((c) => c.id !== validId);
+      if (fallback) {
+        ops.push(
+          db
+            .update(creditCards)
+            .set({ isPrimary: true, updatedAt: now })
+            .where(
+              and(
+                eq(creditCards.id, fallback.id),
+                eq(creditCards.userEmail, userEmail)
+              )
+            )
+        );
+      }
+    }
+  }
   if (ops.length > 0) await Promise.all(ops);
 
   invalidateUserCache(userEmail, ["cards"]);

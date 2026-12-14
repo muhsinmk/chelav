@@ -21,6 +21,7 @@ import {
   EyeOff,
   Fingerprint,
   KeyRound,
+  Loader2,
   Lock,
   LogOut,
   Plus,
@@ -31,6 +32,10 @@ import {
   X,
 } from "lucide-react";
 import { clearAllUserDataAction } from "@/app/actions/finance";
+import {
+  clearOfflineMetaProfile,
+  clearOfflineOutboxForUser,
+} from "@/lib/offline-queue";
 import { cn, formatDate } from "@/lib/utils";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import { LogoMark } from "./ui/logo";
@@ -117,7 +122,7 @@ export function useBiometricSecurity() {
 }
 
 const TIMEOUT_CHOICES: { value: IdleTimeoutMinutes; label: string }[] = [
-  { value: 0, label: "When phone locks" },
+  { value: 0, label: "On app close" },
   { value: 1, label: "1 min idle" },
   { value: 5, label: "5 min idle" },
   { value: 15, label: "15 min idle" },
@@ -601,41 +606,39 @@ export function BiometricLockGuard({
       if (promptActiveRef.current) return;
       if (document.visibilityState === "hidden") {
         hiddenAtRef.current = Date.now();
-        if (timeoutMinutes === 0) {
-          triggerLock();
-        }
-      } else if (document.visibilityState === "visible") {
+        return;
+      }
+      if (document.visibilityState === "visible") {
         const hiddenAt = hiddenAtRef.current;
         hiddenAtRef.current = null;
-        if (timeoutMinutes === 0 && hiddenAt !== null) {
+        if (!readSessionUnlocked(userEmail)) {
           triggerLock();
           return;
         }
-        const elapsedSinceActivity = Date.now() - lastActiveRef.current;
-        const elapsedSinceHidden = hiddenAt ? Date.now() - hiddenAt : 0;
+        const nowTs = Date.now();
+        const elapsedSinceActivity = nowTs - lastActiveRef.current;
+        const elapsedSinceHidden = hiddenAt ? nowTs - hiddenAt : 0;
         if (
           timeoutMinutes > 0 &&
           (elapsedSinceActivity >= timeoutMs || elapsedSinceHidden >= timeoutMs)
         ) {
           triggerLock();
+          return;
         }
+        lastActiveRef.current = nowTs;
+        writeLastActive(userEmail, nowTs);
+        scheduleIdleCheck();
       }
     };
 
     const onPageHide = () => {
       if (promptActiveRef.current) return;
       hiddenAtRef.current = Date.now();
-      if (timeoutMinutes === 0) {
-        triggerLock();
-      }
     };
 
     const onFreeze = () => {
       if (promptActiveRef.current) return;
       hiddenAtRef.current = Date.now();
-      if (timeoutMinutes === 0) {
-        triggerLock();
-      }
     };
 
     const onPageShow = (event: PageTransitionEvent) => {
@@ -644,7 +647,6 @@ export function BiometricLockGuard({
       const elapsedSinceActivity = Date.now() - lastActiveRef.current;
       const hasSession = readSessionUnlocked(userEmail);
       if (
-        timeoutMinutes === 0 ||
         !hasSession ||
         (timeoutMinutes > 0 && elapsedSinceActivity >= timeoutMs)
       ) {
@@ -1038,12 +1040,22 @@ export function BiometricLockGuard({
           aria-modal="true"
           aria-labelledby="biometric-lock-title"
           className={cn(
-            "fixed inset-0 flex min-h-[100dvh] items-center justify-center overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]",
+            "fixed inset-0 flex min-h-[100dvh] justify-center overflow-y-auto overscroll-contain",
             isActionVerify
-              ? "z-[95] bg-black/65 backdrop-blur-md"
-              : "z-[100] bg-background/90 backdrop-blur-2xl"
+              ? "z-[95] items-end bg-black/70 p-0 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:items-center sm:p-4"
+              : "z-[100] items-stretch bg-background/95 p-0 backdrop-blur-2xl sm:items-center sm:p-6"
           )}
         >
+          {!isActionVerify && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none fixed inset-0 overflow-hidden"
+            >
+              <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-brand-600/20 blur-3xl sm:h-96 sm:w-96" />
+              <div className="absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-orange-500/10 blur-3xl sm:h-96 sm:w-96" />
+            </div>
+          )}
+
           {isActionVerify && (
             <div
               className="fixed inset-0"
@@ -1052,11 +1064,26 @@ export function BiometricLockGuard({
               }}
             />
           )}
-          <div className="sheet nav-view-enter relative my-auto w-full max-w-sm overflow-hidden rounded-[30px] p-6 text-center shadow-2xl sm:p-7">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
-            />
+
+          <div
+            className={cn(
+              "nav-view-enter relative flex w-full flex-col overflow-hidden text-center",
+              isActionVerify
+                ? "sheet my-0 rounded-t-[28px] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 shadow-2xl sm:my-auto sm:max-w-sm sm:rounded-[30px] sm:p-7"
+                : "min-h-[100dvh] justify-between px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(2.25rem,calc(env(safe-area-inset-top)+1.25rem))] sm:sheet sm:my-auto sm:min-h-0 sm:max-w-[400px] sm:justify-center sm:rounded-[32px] sm:border sm:border-border/80 sm:p-8 sm:shadow-[0_24px_80px_-16px_rgba(0,0,0,0.65)]"
+            )}
+          >
+            {isActionVerify ? (
+              <div
+                aria-hidden="true"
+                className="mx-auto mb-3 h-1 w-10 rounded-full bg-border sm:hidden"
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-10 top-0 hidden h-px bg-gradient-to-r from-transparent via-white/30 to-transparent sm:block"
+              />
+            )}
 
             {isActionVerify && (
               <button
@@ -1070,303 +1097,335 @@ export function BiometricLockGuard({
               </button>
             )}
 
-            <div className="relative mx-auto flex w-fit items-center justify-center">
-              <span
-                aria-hidden="true"
-                className="logo-halo-pulse absolute -inset-1.5 rounded-[18px] bg-brand-500/25 blur-md"
-              />
-              <LogoMark
-                animated
-                className="relative h-12 w-12 rounded-[14px] shadow-md shadow-brand-600/25"
-              />
-            </div>
-
-            <div className="mt-4 space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-secondary/70 px-3 py-0.5 text-[11px] font-medium text-muted-foreground">
-                <Lock className="h-3 w-3 text-brand-400" />
-                <span>{isActionVerify ? "Security Check" : "App Locked"}</span>
+            <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center sm:flex-none">
+              <div className="relative mx-auto flex w-fit items-center justify-center">
+                <span
+                  aria-hidden="true"
+                  className="logo-halo-pulse absolute -inset-2 rounded-[22px] bg-brand-500/30 blur-lg"
+                />
+                <LogoMark
+                  animated
+                  className="relative h-14 w-14 rounded-[16px] shadow-lg shadow-brand-600/30 ring-1 ring-white/15 sm:h-12 sm:w-12"
+                />
               </div>
-              <h2
-                id="biometric-lock-title"
-                className="text-xl font-bold tracking-tight text-foreground"
-              >
-                {isActionVerify ? pendingVerify.title : "Unlock Chelav"}
-              </h2>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {isActionVerify
-                  ? pendingVerify.subtitle
-                  : canBiometricUnlock && passwordActive
-                    ? "Use biometrics or enter your app password to continue."
-                    : canBiometricUnlock
-                      ? "Verify your biometrics to continue."
-                      : "Enter your app password to continue."}
-              </p>
-            </div>
 
-            {unlockError && (
-              <div className="mt-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-left text-xs text-rose-500 dark:text-rose-400">
-                {unlockError}
-              </div>
-            )}
-
-            <div className="mt-5 space-y-3">
-              {canBiometricUnlock && (
-                <button
-                  type="button"
-                  onClick={() => void runBiometricUnlock({ isAuto: false })}
-                  disabled={unlocking}
-                  className="btn-red flex h-11 w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-all duration-150 hover:opacity-95 active:scale-[0.985] disabled:opacity-60"
-                >
-                  <Fingerprint className="h-4 w-4" />
+              <div className="mt-5 space-y-2">
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/25 bg-brand-500/10 px-3 py-1 text-[11px] font-semibold text-brand-500 dark:text-brand-300">
+                  <Lock className="h-3 w-3" />
                   <span>
-                    {unlocking
-                      ? "Verifying..."
-                      : isActionVerify
-                        ? "Verify with Biometrics"
-                        : "Unlock with Biometrics"}
+                    {isActionVerify ? "Security Check" : "Vault Locked"}
                   </span>
-                </button>
+                </div>
+                <h2
+                  id="biometric-lock-title"
+                  className="text-2xl font-bold tracking-tight text-foreground sm:text-xl"
+                >
+                  {isActionVerify ? pendingVerify.title : "Unlock Chelav"}
+                </h2>
+                <p className="mx-auto max-w-[260px] text-xs leading-relaxed text-muted-foreground">
+                  {isActionVerify
+                    ? pendingVerify.subtitle
+                    : canBiometricUnlock && passwordActive
+                      ? "Use biometrics or enter your app PIN to continue."
+                      : canBiometricUnlock
+                        ? "Verify with Face ID / Fingerprint to continue."
+                        : "Enter your app PIN or password to continue."}
+                </p>
+                {!isActionVerify && userEmail && (
+                  <div className="mx-auto inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/60 bg-background/50 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                    <span className="truncate">{userEmail}</span>
+                  </div>
+                )}
+              </div>
+
+              {unlockError && (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-2xl border border-rose-500/35 bg-rose-500/12 px-3.5 py-2.5 text-left text-xs font-medium text-rose-500 dark:text-rose-400"
+                >
+                  {unlockError}
+                </div>
               )}
 
-              {passwordActive && (
-                <form onSubmit={handlePasswordUnlock} className="space-y-2.5">
-                  {canBiometricUnlock && (
-                    <div className="flex items-center gap-2.5 py-0.5 text-[11px] text-muted-foreground">
-                      <span className="h-px flex-1 bg-border/70" />
-                      <span>or enter backup PIN / password</span>
-                      <span className="h-px flex-1 bg-border/70" />
-                    </div>
-                  )}
-                  <div className="relative">
-                    {autoCheckingPassword && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute left-3.5 top-1/2 h-2 w-2 -translate-y-1/2 animate-ping rounded-full bg-brand-400"
-                      />
-                    )}
-                    <Input
-                      ref={passwordInputRef}
-                      type={showUnlockPassword ? "text" : "password"}
-                      value={unlockPassword}
-                      onChange={(e) => {
-                        setUnlockPassword(e.target.value);
-                        if (unlockError) setUnlockError(null);
-                      }}
-                      placeholder="Enter backup PIN or password"
-                      autoComplete="current-password"
-                      disabled={unlocking}
-                      className="h-11 rounded-full px-10 text-center text-sm"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowUnlockPassword((v) => !v)}
-                      aria-label={
-                        showUnlockPassword ? "Hide password" : "Show password"
-                      }
-                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:text-foreground"
-                    >
-                      {showUnlockPassword ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
-                    </button>
-                  </div>
+              <div className="mt-6 space-y-3">
+                {canBiometricUnlock && (
                   <button
-                    type="submit"
-                    disabled={unlocking || !unlockPassword}
-                    className={cn(
-                      "flex h-11 w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-all duration-150 active:scale-[0.985] disabled:opacity-50",
-                      canBiometricUnlock
-                        ? "orb text-foreground hover:bg-accent/70"
-                        : "btn-red hover:opacity-95"
-                    )}
+                    type="button"
+                    onClick={() => void runBiometricUnlock({ isAuto: false })}
+                    disabled={unlocking}
+                    className="btn-red flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl px-5 text-sm font-semibold shadow-lg shadow-brand-600/20 transition-all duration-150 hover:opacity-95 active:scale-[0.985] disabled:opacity-60 sm:h-11 sm:rounded-full"
                   >
-                    <KeyRound className="h-4 w-4" />
+                    <Fingerprint className="h-5 w-5" />
                     <span>
                       {unlocking
                         ? "Verifying..."
                         : isActionVerify
-                          ? "Verify & Show"
-                          : "Unlock"}
+                          ? "Verify with Biometrics"
+                          : "Unlock with Biometrics"}
                     </span>
                   </button>
-                </form>
-              )}
+                )}
 
-              {!passwordActive && status !== null && needsBackupPinSetup && (
-                <div className="space-y-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-left">
-                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    No backup PIN set for PC access
-                  </p>
-                  <p className="text-[11px] leading-relaxed text-muted-foreground">
-                    Biometric keys from another device cannot unlock directly in
-                    this browser. Set a backup PIN so you can unlock from any PC
-                    or browser.
-                  </p>
-
-                  {status.recentOAuth ? (
-                    <form
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        if (savingRecoveryPin) return;
-                        if (recoveryPin.length < 4) {
-                          setRecoveryError(
-                            "Backup PIN must be at least 4 characters."
-                          );
-                          return;
+                {passwordActive && (
+                  <form onSubmit={handlePasswordUnlock} className="space-y-3">
+                    {canBiometricUnlock && (
+                      <div className="flex items-center gap-2.5 py-0.5 text-[11px] text-muted-foreground">
+                        <span className="h-px flex-1 bg-border/70" />
+                        <span>or enter backup PIN / password</span>
+                        <span className="h-px flex-1 bg-border/70" />
+                      </div>
+                    )}
+                    <div className="relative flex items-center">
+                      <KeyRound
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-4 h-4 w-4 text-muted-foreground/80"
+                      />
+                      <Input
+                        ref={passwordInputRef}
+                        type={showUnlockPassword ? "text" : "password"}
+                        value={unlockPassword}
+                        onChange={(e) => {
+                          setUnlockPassword(e.target.value);
+                          if (unlockError) setUnlockError(null);
+                        }}
+                        placeholder={
+                          canBiometricUnlock
+                            ? "Backup PIN or password"
+                            : "Enter PIN or password"
                         }
-                        if (recoveryPin !== recoveryPinConfirm) {
-                          setRecoveryError("Backup PINs do not match.");
-                          return;
+                        autoComplete="current-password"
+                        enterKeyHint="go"
+                        disabled={unlocking}
+                        className={cn(
+                          "h-12 rounded-2xl border-border/80 bg-background/70 pl-10 pr-11 text-center text-sm shadow-inner transition-colors focus-visible:border-brand-500/70 sm:h-11 sm:rounded-full",
+                          !showUnlockPassword &&
+                            unlockPassword.length > 0 &&
+                            "tracking-[0.22em]"
+                        )}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowUnlockPassword((v) => !v)}
+                        aria-label={
+                          showUnlockPassword ? "Hide password" : "Show password"
                         }
-                        if (isOfflineNow()) {
-                          setRecoveryError(
-                            "You are offline — reconnect and try again."
-                          );
-                          return;
-                        }
-                        setRecoveryError(null);
-                        setSavingRecoveryPin(true);
-                        try {
-                          const res = await fetch("/api/webauthn/recover", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ appPassword: recoveryPin }),
-                          });
-                          const json = await res.json();
-                          if (!res.ok || !json?.ok) {
-                            throw new Error(
-                              json?.error || "Failed to save backup PIN."
-                            );
-                          }
-                          setRecoveryPin("");
-                          setRecoveryPinConfirm("");
-                          writeHint(userEmail, {
-                            enabled: Boolean(json.enabled),
-                            biometricEnabled: Boolean(json.biometricEnabled),
-                            passwordEnabled: Boolean(json.passwordEnabled),
-                            idleTimeoutMinutes:
-                              json.idleTimeoutMinutes ??
-                              status.idleTimeoutMinutes,
-                          });
-                          setStatus((prev) =>
-                            prev
-                              ? {
-                                  ...prev,
-                                  enabled: Boolean(json.enabled),
-                                  biometricEnabled: Boolean(
-                                    json.biometricEnabled
-                                  ),
-                                  passwordEnabled: true,
-                                  hasPassword: true,
-                                  needsBackupPinSetup: false,
-                                  unlocked: true,
-                                  unlockExpiresAt: json.unlockExpiresAt ?? null,
-                                }
-                              : prev
-                          );
-                          markSessionUnlocked(json.unlockExpiresAt ?? null);
-                        } catch (err) {
-                          setRecoveryError(
-                            getActionErrorMessage(
-                              err,
-                              "Failed to save backup PIN."
-                            )
-                          );
-                        } finally {
-                          setSavingRecoveryPin(false);
-                        }
-                      }}
-                      className="space-y-2"
+                        className="absolute right-2.5 rounded-full p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      >
+                        {showUnlockPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={unlocking || !unlockPassword}
+                      className={cn(
+                        "flex h-12 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold transition-all duration-150 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:rounded-full",
+                        canBiometricUnlock
+                          ? "orb text-foreground hover:bg-accent/70"
+                          : "btn-red shadow-lg shadow-brand-600/20 hover:opacity-95"
+                      )}
                     >
-                      <div className="relative">
+                      {autoCheckingPassword || unlocking ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <KeyRound className="h-4 w-4" />
+                      )}
+                      <span>
+                        {autoCheckingPassword || unlocking
+                          ? "Verifying..."
+                          : isActionVerify
+                            ? "Verify & Show"
+                            : "Unlock"}
+                      </span>
+                    </button>
+                  </form>
+                )}
+
+                {!passwordActive && status !== null && needsBackupPinSetup && (
+                  <div className="space-y-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-left">
+                    <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                      No backup PIN set for PC access
+                    </p>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      Biometric keys from another device cannot unlock directly
+                      in this browser. Set a backup PIN so you can unlock from
+                      any PC or browser.
+                    </p>
+
+                    {status.recentOAuth ? (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          if (savingRecoveryPin) return;
+                          if (recoveryPin.length < 4) {
+                            setRecoveryError(
+                              "Backup PIN must be at least 4 characters."
+                            );
+                            return;
+                          }
+                          if (recoveryPin !== recoveryPinConfirm) {
+                            setRecoveryError("Backup PINs do not match.");
+                            return;
+                          }
+                          if (isOfflineNow()) {
+                            setRecoveryError(
+                              "You are offline — reconnect and try again."
+                            );
+                            return;
+                          }
+                          setRecoveryError(null);
+                          setSavingRecoveryPin(true);
+                          try {
+                            const res = await fetch("/api/webauthn/recover", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                appPassword: recoveryPin,
+                              }),
+                            });
+                            const json = await res.json();
+                            if (!res.ok || !json?.ok) {
+                              throw new Error(
+                                json?.error || "Failed to save backup PIN."
+                              );
+                            }
+                            setRecoveryPin("");
+                            setRecoveryPinConfirm("");
+                            writeHint(userEmail, {
+                              enabled: Boolean(json.enabled),
+                              biometricEnabled: Boolean(json.biometricEnabled),
+                              passwordEnabled: Boolean(json.passwordEnabled),
+                              idleTimeoutMinutes:
+                                json.idleTimeoutMinutes ??
+                                status.idleTimeoutMinutes,
+                            });
+                            setStatus((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    enabled: Boolean(json.enabled),
+                                    biometricEnabled: Boolean(
+                                      json.biometricEnabled
+                                    ),
+                                    passwordEnabled: true,
+                                    hasPassword: true,
+                                    needsBackupPinSetup: false,
+                                    unlocked: true,
+                                    unlockExpiresAt:
+                                      json.unlockExpiresAt ?? null,
+                                  }
+                                : prev
+                            );
+                            markSessionUnlocked(json.unlockExpiresAt ?? null);
+                          } catch (err) {
+                            setRecoveryError(
+                              getActionErrorMessage(
+                                err,
+                                "Failed to save backup PIN."
+                              )
+                            );
+                          } finally {
+                            setSavingRecoveryPin(false);
+                          }
+                        }}
+                        className="space-y-2"
+                      >
+                        <div className="relative">
+                          <Input
+                            type={showRecoveryPin ? "text" : "password"}
+                            value={recoveryPin}
+                            onChange={(e) => {
+                              setRecoveryPin(e.target.value);
+                              if (recoveryError) setRecoveryError(null);
+                            }}
+                            placeholder="New backup PIN (min 4 chars)"
+                            minLength={4}
+                            maxLength={64}
+                            autoComplete="new-password"
+                            disabled={savingRecoveryPin}
+                            className="pr-9 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowRecoveryPin((v) => !v)}
+                            aria-label={
+                              showRecoveryPin ? "Hide PIN" : "Show PIN"
+                            }
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+                          >
+                            {showRecoveryPin ? (
+                              <EyeOff className="h-3.5 w-3.5" />
+                            ) : (
+                              <Eye className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
                         <Input
                           type={showRecoveryPin ? "text" : "password"}
-                          value={recoveryPin}
+                          value={recoveryPinConfirm}
                           onChange={(e) => {
-                            setRecoveryPin(e.target.value);
+                            setRecoveryPinConfirm(e.target.value);
                             if (recoveryError) setRecoveryError(null);
                           }}
-                          placeholder="New backup PIN (min 4 chars)"
+                          placeholder="Confirm backup PIN"
                           minLength={4}
                           maxLength={64}
                           autoComplete="new-password"
                           disabled={savingRecoveryPin}
-                          className="pr-9 text-xs"
+                          className="text-xs"
                         />
-                        <button
-                          type="button"
-                          onClick={() => setShowRecoveryPin((v) => !v)}
-                          aria-label={showRecoveryPin ? "Hide PIN" : "Show PIN"}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+                        <SaveStatusNotice
+                          isPending={savingRecoveryPin}
+                          label="Saving backup PIN & unlocking..."
+                          error={recoveryError}
+                        />
+                        <Button
+                          type="submit"
+                          size="sm"
+                          className="w-full"
+                          loading={savingRecoveryPin}
+                          disabled={
+                            !recoveryPin || !recoveryPinConfirm || unlocking
+                          }
                         >
-                          {showRecoveryPin ? (
-                            <EyeOff className="h-3.5 w-3.5" />
-                          ) : (
-                            <Eye className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                      </div>
-                      <Input
-                        type={showRecoveryPin ? "text" : "password"}
-                        value={recoveryPinConfirm}
-                        onChange={(e) => {
-                          setRecoveryPinConfirm(e.target.value);
-                          if (recoveryError) setRecoveryError(null);
-                        }}
-                        placeholder="Confirm backup PIN"
-                        minLength={4}
-                        maxLength={64}
-                        autoComplete="new-password"
-                        disabled={savingRecoveryPin}
-                        className="text-xs"
-                      />
-                      <SaveStatusNotice
-                        isPending={savingRecoveryPin}
-                        label="Saving backup PIN & unlocking..."
-                        error={recoveryError}
-                      />
+                          <KeyRound className="h-3.5 w-3.5" />
+                          <span>Save Backup PIN &amp; Unlock</span>
+                        </Button>
+                      </form>
+                    ) : (
                       <Button
-                        type="submit"
+                        type="button"
                         size="sm"
                         className="w-full"
-                        loading={savingRecoveryPin}
-                        disabled={
-                          !recoveryPin || !recoveryPinConfirm || unlocking
-                        }
+                        disabled={unlocking}
+                        onClick={() => {
+                          writeSessionUnlocked(userEmail, false);
+                          void signIn(
+                            "google",
+                            { callbackUrl: "/" },
+                            { prompt: "login" }
+                          );
+                        }}
                       >
-                        <KeyRound className="h-3.5 w-3.5" />
-                        <span>Save Backup PIN &amp; Unlock</span>
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        <span>Verify Google &amp; Set Backup PIN</span>
                       </Button>
-                    </form>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="w-full"
-                      disabled={unlocking}
-                      onClick={() => {
-                        writeSessionUnlocked(userEmail, false);
-                        void signIn(
-                          "google",
-                          { callbackUrl: "/" },
-                          { prompt: "login" }
-                        );
-                      }}
-                    >
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      <span>Verify Google &amp; Set Backup PIN</span>
-                    </Button>
-                  )}
-                </div>
-              )}
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
 
+            <div className="mx-auto mt-5 w-full max-w-sm shrink-0">
               {isActionVerify ? (
                 <button
                   type="button"
                   disabled={unlocking}
-                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:opacity-40"
+                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:opacity-40"
                   onClick={cancelActionVerification}
                 >
                   <span>Keep Hidden</span>
@@ -1374,9 +1433,11 @@ export function BiometricLockGuard({
               ) : (
                 <button
                   type="button"
-                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full text-xs font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                   onClick={() => {
                     writeSessionUnlocked(userEmail, false);
+                    void clearOfflineOutboxForUser(userEmail);
+                    void clearOfflineMetaProfile(userEmail);
                     void signOut({ callbackUrl: "/login" });
                   }}
                 >
@@ -2019,8 +2080,8 @@ export function SecuritySettingsPanel({
               )}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Always asks for your password or fingerprint when you close &amp;
-              reopen the app, or after this idle/background duration.
+              Stays unlocked when switching apps or minimizing. Locks when you
+              close &amp; reopen the app, or after the selected idle timeout.
             </p>
             <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {TIMEOUT_CHOICES.map((opt) => {
@@ -2253,10 +2314,10 @@ function BiometricSecurityModal({ onClose }: { onClose: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="biometric-security-title"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="modal-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-md sm:items-center sm:p-4"
     >
       <div className="fixed inset-0" onClick={onClose} />
-      <div className="sheet relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-[28px] sm:p-6">
+      <div className="modal-panel-in sheet relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-border/90 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_28px_90px_-16px_rgba(0,0,0,0.65)] ring-1 ring-black/5 dark:border-white/15 dark:shadow-[0_32px_100px_-12px_rgba(0,0,0,0.92)] dark:ring-white/10 sm:rounded-[28px] sm:p-6">
         <div className="flex items-start justify-between gap-3 border-b border-border/70 pb-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-500/15 text-brand-400">
@@ -2476,7 +2537,7 @@ function SecuritySetupOnboardingModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="security-onboarding-title"
-      className="fixed inset-0 z-[90] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="modal-backdrop-in fixed inset-0 z-[90] flex items-end justify-center bg-black/75 p-0 backdrop-blur-md sm:items-center sm:p-4"
     >
       <div
         className="fixed inset-0"
@@ -2484,7 +2545,7 @@ function SecuritySetupOnboardingModal({
           if (!busy) onDismiss(false);
         }}
       />
-      <div className="sheet nav-view-enter relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-[28px] sm:p-6">
+      <div className="modal-panel-in sheet relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] border border-border/90 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_28px_90px_-16px_rgba(0,0,0,0.65)] ring-1 ring-black/5 dark:border-white/15 dark:shadow-[0_32px_100px_-12px_rgba(0,0,0,0.92)] dark:ring-white/10 sm:rounded-[28px] sm:p-6">
         <div className="flex items-start justify-between gap-3 border-b border-border/70 pb-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-500/15 text-brand-400">

@@ -66,6 +66,18 @@ export function TransactionRowContent({
         </span>
         <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
           <span className="shrink-0">{formatWhen(tx, timeFormat)}</span>
+          {tx.pending_sync && (
+            <span
+              className={cn(
+                "shrink-0 rounded-md px-1.5 py-[1px] text-[10px] font-semibold",
+                tx.pending_status === "FAILED"
+                  ? "bg-rose-500/15 text-rose-500"
+                  : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+              )}
+            >
+              {tx.pending_status === "FAILED" ? "Sync failed" : "Pending sync"}
+            </span>
+          )}
           <span className="shrink-0 rounded-md bg-foreground/[0.08] px-1.5 py-[1px] text-[10px] font-medium text-foreground/85">
             {formatPaymentModeLabel(tx.payment_mode)}
           </span>
@@ -92,16 +104,24 @@ export function TransactionRowContent({
   );
 }
 
+export interface TodayTransactionSummary {
+  count: number;
+  spent: number;
+  income: number;
+}
+
 export function RecentTransactions({
   transactions,
   creditCards,
   debitAccounts,
   periodLabel,
+  todaySummary,
 }: {
   transactions: Transaction[];
   creditCards: CreditCard[];
   debitAccounts: DebitAccount[];
   periodLabel?: string;
+  todaySummary?: TodayTransactionSummary;
 }) {
   const [timeFormat] = useTimeFormat();
   const last4ById = new Map(
@@ -125,6 +145,46 @@ export function RecentTransactions({
           See all
         </Link>
       </div>
+
+      {todaySummary && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-border/60 bg-foreground/[0.03] px-3 py-2 text-xs">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-400" />
+            <span className="font-medium text-foreground/90">Today</span>
+            <span className="text-[11px] text-muted-foreground tabular-nums">
+              · {todaySummary.count}{" "}
+              {todaySummary.count === 1 ? "entry" : "entries"}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums">
+            {todaySummary.income > 0 && (
+              <span
+                className={cn(
+                  "text-[11px] font-medium",
+                  getTransactionAmountClass("INCOME")
+                )}
+              >
+                In <CurrencyAmount value={todaySummary.income} prefix="+" />
+              </span>
+            )}
+            <span
+              className={cn(
+                "text-xs font-semibold",
+                todaySummary.spent > 0
+                  ? getTransactionAmountClass("EXPENSE")
+                  : "text-muted-foreground"
+              )}
+            >
+              {todaySummary.income > 0 ? "Out " : ""}
+              <CurrencyAmount
+                value={todaySummary.spent}
+                prefix={todaySummary.spent > 0 ? "−" : ""}
+                fixedDecimals
+              />
+            </span>
+          </div>
+        </div>
+      )}
 
       {transactions.length === 0 ? (
         <p className="py-8 text-center text-[11px] text-muted-foreground">

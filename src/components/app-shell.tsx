@@ -42,7 +42,13 @@ import {
   X,
 } from "lucide-react";
 import { refreshDataAction } from "@/app/actions/finance";
+import {
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+  TRANSFER_CATEGORIES,
+} from "@/lib/constants";
 import { getCreditCardDueReminders } from "@/lib/finance-logic";
+import { saveOfflineMetaProfile } from "@/lib/offline-queue";
 import { cn, formatCurrency } from "@/lib/utils";
 import type {
   CategoryItem,
@@ -50,7 +56,8 @@ import type {
   DebitAccount,
   TransactionType,
 } from "@/types/finance";
-import { InstallAppButton, OfflineBanner, PwaRegistrar } from "./pwa-register";
+import { InstallAppButton, PwaRegistrar } from "./pwa-register";
+import { ConnectionSyncBanner, useOfflineSync } from "./offline-sync";
 import {
   AppPermissionsPrompt,
   useNotificationPermission,
@@ -521,6 +528,7 @@ function SidebarUserFooter({
 }) {
   const { enabled: biometricEnabled, openSecurityModal } =
     useBiometricSecurity();
+  const { clearUserOutbox } = useOfflineSync();
 
   return (
     <div
@@ -570,7 +578,10 @@ function SidebarUserFooter({
           variant="ghost"
           size="icon"
           className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={() => {
+            void clearUserOutbox();
+            void signOut({ callbackUrl: "/login" });
+          }}
           title="Sign out"
           aria-label="Sign out"
         >
@@ -690,6 +701,40 @@ export function AppShell({
     userEmail[0] ||
     "F"
   ).toUpperCase();
+
+  useEffect(() => {
+    if (!userEmail) return;
+    const mapCats = (
+      group: "EXPENSE" | "INCOME" | "TRANSFER",
+      fallback: readonly string[]
+    ) => {
+      const fromMaster = categories
+        .filter((c) => c.type === group)
+        .map((c) => c.name);
+      return fromMaster.length > 0
+        ? Array.from(new Set(fromMaster))
+        : [...fallback];
+    };
+    void saveOfflineMetaProfile({
+      userEmail,
+      updatedAt: new Date().toISOString(),
+      creditCards: creditCards.map((c) => ({
+        id: c.id,
+        label: c.last4 ? `${c.card_name} (••${c.last4})` : c.card_name,
+        isPrimary: Boolean(c.is_primary),
+      })),
+      debitAccounts: debitAccounts.map((a) => ({
+        id: a.id,
+        label: a.last4 ? `${a.account_name} (••${a.last4})` : a.account_name,
+        isPrimary: Boolean(a.is_primary),
+      })),
+      categories: {
+        EXPENSE: mapCats("EXPENSE", EXPENSE_CATEGORIES),
+        INCOME: mapCats("INCOME", INCOME_CATEGORIES),
+        TRANSFER: mapCats("TRANSFER", TRANSFER_CATEGORIES),
+      },
+    });
+  }, [userEmail, creditCards, debitAccounts, categories]);
   const isHome = effectivePathname === "/";
   const openQuickAdd = (type: TransactionType = "EXPENSE") => setQuickAdd(type);
   const openTour = () => {
@@ -838,7 +883,7 @@ export function AppShell({
 
         {/* Main Content */}
         <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
-          <OfflineBanner />
+          <ConnectionSyncBanner />
 
           {/* Mobile header */}
           <header className="sticky top-0 z-30 grid grid-cols-[1fr_auto_1fr] items-center gap-2 bg-gradient-to-b from-background via-background/85 to-transparent pb-3 pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] pt-[max(0.75rem,calc(env(safe-area-inset-top)+0.25rem))] lg:hidden">

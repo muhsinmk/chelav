@@ -31,14 +31,12 @@ import {
   Badge,
   Button,
   Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   EmptyState,
   FieldLabel,
   Input,
   Select,
 } from "./ui/primitives";
+import { ModalDialog } from "./ui/modal-dialog";
 import { useOptionSwitchSkeleton } from "./ui/use-option-skeleton";
 import {
   getActionErrorMessage,
@@ -82,7 +80,7 @@ export function BudgetsView({
     return Array.from(set).sort();
   }, [expenseMaster, transactions, budgets]);
 
-  const [showForm, setShowForm] = useState(budgets.length === 0);
+  const [showForm, setShowForm] = useState(false);
   const [category, setCategory] = useState<string>(
     expenseMaster[0] ?? EXPENSE_CATEGORIES[0]
   );
@@ -270,147 +268,161 @@ export function BudgetsView({
         />
       </section>
 
-      {showForm && (
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2">
-            <CardTitle>Set Monthly Category Budget</CardTitle>
-            <button
-              type="button"
-              onClick={() => {
-                setAddingCat((v) => !v);
-                setCatError(null);
-              }}
-              className="inline-flex items-center gap-1 text-xs font-medium text-brand-400 hover:text-brand-300"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{addingCat ? "Close" : "Add category"}</span>
-            </button>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {addingCat && (
-              <div className="space-y-1.5 rounded-2xl border border-border/70 bg-background/40 p-3">
-                <div className="flex items-center gap-2">
-                  <CategoryIconPicker
-                    value={newCatIcon}
-                    onChange={setNewCatIcon}
-                    compact
-                  />
-                  <Input
-                    placeholder="New expense category name"
-                    value={newCatName}
-                    onChange={(e) => setNewCatName(e.target.value)}
-                    maxLength={60}
-                  />
-                  <Button
-                    type="button"
-                    size="icon"
-                    disabled={isPending || !newCatName.trim()}
-                    onClick={() => {
-                      const trimmed = newCatName.trim();
-                      if (!trimmed) return;
-                      setCatError(null);
-                      startTransition(async () => {
-                        try {
-                          const res = await addCategoryAction({
-                            type: "EXPENSE",
-                            name: trimmed,
-                            icon: newCatIcon,
-                          });
-                          setCategory(res.category.name);
-                          setNewCatName("");
-                          setNewCatIcon(
-                            getDefaultCategoryIconKey("", "EXPENSE")
-                          );
-                          setAddingCat(false);
-                        } catch (err) {
-                          setCatError(
-                            err instanceof Error
-                              ? err.message
-                              : "Could not add category."
-                          );
-                        }
-                      });
-                    }}
-                    title="Save category"
-                  >
-                    <Check className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="outline"
-                    onClick={() => {
-                      setAddingCat(false);
-                      setCatError(null);
-                    }}
-                    title="Cancel"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-                {catError && (
-                  <p className="text-xs text-destructive">{catError}</p>
-                )}
-              </div>
-            )}
-
-            <form
-              onSubmit={handleSave}
-              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:items-end"
-            >
-              <div>
-                <FieldLabel>Category</FieldLabel>
-                <Select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                >
-                  {category && !availableCategories.includes(category) && (
-                    <option value={category}>{category}</option>
-                  )}
-                  {availableCategories.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <FieldLabel>Monthly Limit</FieldLabel>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="1"
-                  placeholder="0.00"
-                  value={monthlyLimit}
-                  onChange={(e) => setMonthlyLimit(e.target.value)}
-                  required
+      <ModalDialog
+        open={showForm}
+        onClose={() => {
+          if (!isPending) setShowForm(false);
+        }}
+        disabled={isPending}
+        size="md"
+        eyebrow="Monthly Limit"
+        title="Set Monthly Category Budget"
+        headerExtra={
+          <button
+            type="button"
+            onClick={() => {
+              setAddingCat((v) => !v);
+              setCatError(null);
+            }}
+            className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-secondary/60 px-2.5 py-1 text-xs font-medium text-brand-400 transition-colors hover:bg-accent"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>{addingCat ? "Close" : "Add category"}</span>
+          </button>
+        }
+      >
+        <div className="space-y-4">
+          {addingCat && (
+            <div className="space-y-1.5 rounded-2xl border border-border/70 bg-background/40 p-3">
+              <div className="flex items-center gap-2">
+                <CategoryIconPicker
+                  value={newCatIcon}
+                  onChange={setNewCatIcon}
+                  compact
                 />
-              </div>
-              <SaveStatusNotice
-                className="sm:col-span-2 lg:col-span-3"
-                isPending={isPending}
-                label="Saving monthly budget..."
-                error={formError}
-              />
-              <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
-                <Button type="submit" className="flex-1" loading={isPending}>
-                  {isPending ? "Saving..." : "Save Budget"}
+                <Input
+                  placeholder="New expense category name"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  maxLength={60}
+                />
+                <Button
+                  type="button"
+                  size="icon"
+                  disabled={isPending || !newCatName.trim()}
+                  onClick={() => {
+                    const trimmed = newCatName.trim();
+                    if (!trimmed) return;
+                    setCatError(null);
+                    startTransition(async () => {
+                      try {
+                        const res = await addCategoryAction({
+                          type: "EXPENSE",
+                          name: trimmed,
+                          icon: newCatIcon,
+                        });
+                        setCategory(res.category.name);
+                        setNewCatName("");
+                        setNewCatIcon(getDefaultCategoryIconKey("", "EXPENSE"));
+                        setAddingCat(false);
+                      } catch (err) {
+                        setCatError(
+                          err instanceof Error
+                            ? err.message
+                            : "Could not add category."
+                        );
+                      }
+                    });
+                  }}
+                  title="Save category"
+                >
+                  <Check className="h-4 w-4" />
                 </Button>
-                {budgets.length > 0 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={isPending}
-                    onClick={() => setShowForm(false)}
-                  >
-                    Cancel
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  onClick={() => {
+                    setAddingCat(false);
+                    setCatError(null);
+                  }}
+                  title="Cancel"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
               </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+              {catError && (
+                <p className="text-xs text-destructive">{catError}</p>
+              )}
+            </div>
+          )}
+
+          <form
+            onSubmit={handleSave}
+            className="grid grid-cols-1 gap-3.5 sm:grid-cols-2"
+          >
+            <div>
+              <FieldLabel>Category</FieldLabel>
+              <Select
+                aria-label="Select Category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                {category && !availableCategories.includes(category) && (
+                  <option
+                    value={category}
+                    data-category-icon={category}
+                    data-category-group="EXPENSE"
+                  >
+                    {category}
+                  </option>
+                )}
+                {availableCategories.map((c) => (
+                  <option
+                    key={c}
+                    value={c}
+                    data-category-icon={c}
+                    data-category-group="EXPENSE"
+                  >
+                    {c}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <FieldLabel>Monthly Limit</FieldLabel>
+              <Input
+                type="number"
+                step="0.01"
+                min="1"
+                placeholder="0.00"
+                value={monthlyLimit}
+                onChange={(e) => setMonthlyLimit(e.target.value)}
+                required
+              />
+            </div>
+            <SaveStatusNotice
+              className="sm:col-span-2"
+              isPending={isPending}
+              label="Saving monthly budget..."
+              error={formError}
+            />
+            <div className="flex justify-end gap-2 border-t border-border/60 pt-3 sm:col-span-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isPending}
+                onClick={() => setShowForm(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" loading={isPending}>
+                {isPending ? "Saving..." : "Save Budget"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      </ModalDialog>
 
       {progress.length > 0 && (
         <div className="flex justify-center">

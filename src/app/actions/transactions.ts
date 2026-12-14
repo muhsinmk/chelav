@@ -4,127 +4,24 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, transactions } from "@/db";
 import { requireUserEmail } from "@/lib/auth";
-import { generateId } from "@/lib/utils";
-import type { PaymentMode, TransactionType } from "@/types/finance";
 import {
-  type AccountLookup,
   buildBalanceEffectPromises,
   buildUpdateBalanceDeltaPromises,
-  clampNonNegative,
   emptyAccountLookup,
   fetchAccountLookup,
   idSchema,
   invalidateUserCache,
-  isoDateSchema,
-  optionalIdSchema,
-  optionalTextSchema,
-  paymentModeEnum,
-  resolveAccountLabel,
-  shortTextSchema,
-  transactionTypeEnum,
 } from "./_shared";
+import {
+  buildTransactionRecord,
+  type TransactionInput,
+  transactionSchema,
+  validateTransferAccounts,
+} from "@/lib/transaction-sync-server";
+import { generateId } from "@/lib/utils";
+import type { PaymentMode, TransactionType } from "@/types/finance";
 
-const transactionSchema = z.object({
-  date: isoDateSchema,
-  type: transactionTypeEnum,
-  category: shortTextSchema,
-  amount: z.coerce.number().finite().nonnegative(),
-  base_rent_amount: z.coerce.number().finite().nonnegative().default(0),
-  platform_fee: z.coerce.number().finite().nonnegative().default(0),
-  bank_fee_gst: z.coerce.number().finite().nonnegative().default(0),
-  rent_platform: z.string().trim().max(40).default(""),
-  payment_mode: paymentModeEnum,
-  account_id: optionalIdSchema,
-  account_name: optionalTextSchema,
-  to_account_id: optionalIdSchema,
-  to_account_name: optionalTextSchema,
-  tags: optionalTextSchema,
-  notes: optionalTextSchema,
-});
-
-function validateTransferAccounts(parsed: z.infer<typeof transactionSchema>) {
-  if (
-    (parsed.type === "TRANSFER" || parsed.type === "RENT") &&
-    parsed.account_id &&
-    parsed.to_account_id &&
-    parsed.account_id === parsed.to_account_id
-  ) {
-    throw new Error("Source and destination accounts cannot be the same.");
-  }
-}
-
-function buildTransactionRecord(
-  id: string,
-  userEmail: string,
-  parsed: z.infer<typeof transactionSchema>,
-  lookup: AccountLookup,
-  createdAt: string
-) {
-  const baseRent =
-    parsed.type === "RENT" ? clampNonNegative(parsed.base_rent_amount) : 0;
-  const platformFee =
-    parsed.type === "RENT" ? clampNonNegative(parsed.platform_fee) : 0;
-  const bankFeeGst =
-    parsed.type === "RENT" ? clampNonNegative(parsed.bank_fee_gst) : 0;
-
-  const totalAmount =
-    parsed.type === "RENT"
-      ? baseRent + platformFee + bankFeeGst
-      : clampNonNegative(parsed.amount);
-
-  const srcLabel =
-    resolveAccountLabel(
-      lookup,
-      parsed.account_id,
-      parsed.payment_mode === "CREDIT_CARD"
-    ) ||
-    (parsed.payment_mode === "CASH" ? "Cash In Hand" : parsed.account_name);
-
-  const hasDestination = parsed.type === "TRANSFER" || parsed.type === "RENT";
-
-  const destLabel = hasDestination
-    ? resolveAccountLabel(lookup, parsed.to_account_id, false) ||
-      parsed.to_account_name
-    : "";
-
-  const displayAccountName =
-    hasDestination && srcLabel && destLabel
-      ? `${srcLabel} → ${destLabel}`
-      : srcLabel;
-
-  return {
-    totalAmount,
-    values: {
-      id,
-      userEmail,
-      date: parsed.date,
-      type: parsed.type,
-      category:
-        parsed.type === "RENT"
-          ? "Rent"
-          : parsed.type === "TRANSFER"
-            ? parsed.category || "Transfer"
-            : parsed.category,
-      amount: totalAmount,
-      baseRentAmount: baseRent,
-      platformFee,
-      bankFeeGst,
-      rentPlatform: parsed.type === "RENT" ? parsed.rent_platform : "",
-      paymentMode: parsed.payment_mode,
-      accountId: parsed.account_id,
-      accountName: displayAccountName,
-      tags: parsed.tags,
-      notes: parsed.notes,
-      createdAt,
-      toAccountId: hasDestination ? parsed.to_account_id : "",
-      toAccountName: destLabel,
-    },
-  };
-}
-
-export async function addTransactionAction(
-  input: z.input<typeof transactionSchema>
-) {
+export async function addTransactionAction(input: TransactionInput) {
   const userEmail = await requireUserEmail();
   const parsed = transactionSchema.parse(input);
   validateTransferAccounts(parsed);
@@ -171,7 +68,7 @@ export async function addTransactionAction(
 
 export async function updateTransactionAction(
   id: string,
-  input: z.input<typeof transactionSchema>
+  input: TransactionInput
 ) {
   const userEmail = await requireUserEmail();
   const validId = idSchema.parse(id);
@@ -241,9 +138,7 @@ export async function updateTransactionAction(
   return { ok: true };
 }
 
-export async function importTransactionsAction(
-  rowsInput: z.input<typeof transactionSchema>[]
-) {
+export async function importTransactionsAction(rowsInput: TransactionInput[]) {
   const userEmail = await requireUserEmail();
   const parsedRows = z
     .array(transactionSchema)

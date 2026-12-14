@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, type LucideIcon, X } from "lucide-react";
 import { Button, Input } from "./primitives";
 import { cn } from "@/lib/utils";
+
+const emptySubscribe = () => () => {};
 
 export function ConfirmDialog({
   open,
@@ -35,29 +38,37 @@ export function ConfirmDialog({
   onCancel: () => void;
 }) {
   const [typed, setTyped] = useState("");
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !isClient) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !isPending) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
         onCancel();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, isPending, onCancel]);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [open, isClient, isPending, onCancel]);
 
-  if (!open) return null;
+  if (!open || !isClient) return null;
 
   const keywordMatched =
     !requireKeyword || typed.trim().toUpperCase() === requireKeyword;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="modal-backdrop-in fixed inset-0 z-[80] flex items-end justify-center bg-black/75 p-0 backdrop-blur-md sm:items-center sm:p-4"
     >
       <div
         className="fixed inset-0"
@@ -65,7 +76,7 @@ export function ConfirmDialog({
           if (!isPending) onCancel();
         }}
       />
-      <div className="sheet relative z-10 w-full max-w-md rounded-t-[28px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-[28px] sm:p-6">
+      <div className="modal-panel-in sheet relative z-10 w-full max-w-md rounded-t-[28px] border border-border/90 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_28px_90px_-16px_rgba(0,0,0,0.65)] ring-1 ring-black/5 dark:border-white/15 dark:shadow-[0_32px_100px_-12px_rgba(0,0,0,0.92)] dark:ring-white/10 sm:rounded-[28px] sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div
@@ -150,6 +161,7 @@ export function ConfirmDialog({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -6,78 +6,1087 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#df1f37" />
-    <title>Chelav — Offline</title>
+    <meta name="theme-color" content="#060304" />
+    <title>Chelav — Offline Quick Entry</title>
     <style>
+      :root {
+        --bg: #060304;
+        --card: #140d10;
+        --card-2: #1c1317;
+        --border: rgba(255, 255, 255, 0.11);
+        --text: #fafafa;
+        --muted: #a6999d;
+        --brand: #df1f37;
+        --brand-soft: rgba(223, 31, 55, 0.14);
+        --emerald: #10b981;
+        --emerald-soft: rgba(16, 185, 129, 0.14);
+        --amber: #f59e0b;
+        --amber-soft: rgba(245, 158, 11, 0.14);
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
       body {
         margin: 0;
-        min-height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 24px;
+        min-height: 100dvh;
         font-family:
           system-ui,
           -apple-system,
-          Segoe UI,
+          "Segoe UI",
+          Roboto,
           sans-serif;
-        background: #060304;
-        color: #fafafa;
+        background:
+          radial-gradient(circle at top right, rgba(223, 31, 55, 0.16), transparent 45%),
+          var(--bg);
+        color: var(--text);
+        padding:
+          max(16px, env(safe-area-inset-top))
+          max(14px, env(safe-area-inset-right))
+          max(28px, env(safe-area-inset-bottom))
+          max(14px, env(safe-area-inset-left));
       }
-      .card {
-        max-width: 380px;
-        width: 100%;
-        padding: 28px;
-        border-radius: 20px;
-        border: 1px solid #2e2427;
-        background: #161012;
-        text-align: center;
+      .wrap {
+        max-width: 520px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 4px 2px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
       }
       .logo {
-        width: 48px;
-        height: 48px;
-        border-radius: 14px;
-        background: url(/icons/icon-192.png) center / cover;
-        color: #fff;
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: url(/icons/icon-192.png) center / cover no-repeat;
+        flex-shrink: 0;
+        box-shadow: 0 6px 18px rgba(223, 31, 55, 0.25);
+      }
+      .brand-title {
+        font-size: 16px;
         font-weight: 700;
-        font-size: 18px;
+        letter-spacing: -0.01em;
+      }
+      .brand-sub {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .pill {
         display: inline-flex;
         align-items: center;
-        justify-content: center;
-        margin-bottom: 16px;
+        gap: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 5px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(245, 158, 11, 0.35);
+        background: var(--amber-soft);
+        color: #fbbf24;
+        white-space: nowrap;
       }
-      h1 {
-        margin: 0 0 8px;
-        font-size: 18px;
+      .pill.online {
+        border-color: rgba(16, 185, 129, 0.4);
+        background: var(--emerald-soft);
+        color: #34d399;
       }
-      p {
-        margin: 0 0 20px;
-        font-size: 13px;
-        line-height: 1.5;
-        color: #a39a9c;
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 22px;
+        padding: 18px;
+        box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.65);
       }
-      button {
-        height: 40px;
-        padding: 0 20px;
+      .hidden {
+        display: none !important;
+      }
+      .online-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 14px;
+        border-radius: 16px;
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        background: var(--emerald-soft);
+        color: #a7f3d0;
+        font-size: 12px;
+      }
+      .btn-sync {
+        border: 0;
+        border-radius: 999px;
+        background: #10b981;
+        color: #052e16;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 8px 14px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .tabs {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 4px;
+        padding: 4px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--border);
+        margin-bottom: 14px;
+      }
+      .tab-btn {
+        border: 0;
+        border-radius: 12px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        padding: 9px 4px;
+        cursor: pointer;
+        transition: background 0.15s, color 0.15s;
+      }
+      .tab-btn.active {
+        background: var(--brand);
+        color: #fff;
+        box-shadow: 0 6px 14px rgba(223, 31, 55, 0.35);
+      }
+      .tab-btn.active[data-type="INCOME"] {
+        background: #059669;
+        box-shadow: 0 6px 14px rgba(16, 185, 129, 0.3);
+      }
+      .tab-btn.active[data-type="RENT"] {
+        background: #d97706;
+        box-shadow: 0 6px 14px rgba(245, 158, 11, 0.28);
+      }
+      .tab-btn.active[data-type="TRANSFER"] {
+        background: #2563eb;
+        box-shadow: 0 6px 14px rgba(37, 99, 235, 0.28);
+      }
+      .grid2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      @media (max-width: 420px) {
+        .grid2 {
+          grid-template-columns: 1fr;
+        }
+      }
+      .field {
+        margin-bottom: 12px;
+      }
+      label {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--muted);
+        margin-bottom: 5px;
+      }
+      input,
+      select {
+        width: 100%;
+        height: 44px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--card-2);
+        color: var(--text);
+        font-size: 16px;
+        padding: 0 12px;
+        outline: none;
+      }
+      input:focus,
+      select:focus {
+        border-color: rgba(223, 31, 55, 0.7);
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 4px;
+      }
+      .chip {
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--muted);
+        border-radius: 999px;
+        padding: 6px 11px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .chip.selected {
+        border-color: rgba(223, 31, 55, 0.7);
+        background: var(--brand-soft);
+        color: #fff;
+        font-weight: 600;
+      }
+      .rent-box {
+        border-radius: 16px;
+        border: 1px solid rgba(245, 158, 11, 0.28);
+        background: rgba(245, 158, 11, 0.06);
+        padding: 12px;
+        margin-bottom: 12px;
+      }
+      .rent-total {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        font-weight: 600;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .msg {
+        border-radius: 12px;
+        padding: 10px 12px;
+        font-size: 12px;
+        margin-bottom: 12px;
+      }
+      .msg.error {
+        background: rgba(239, 68, 68, 0.14);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        color: #fca5a5;
+      }
+      .msg.success {
+        background: var(--emerald-soft);
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        color: #6ee7b7;
+      }
+      .btn-primary {
+        width: 100%;
+        height: 46px;
         border-radius: 999px;
         border: 0;
-        background: #df1f37;
+        background: var(--brand);
         color: #fff;
-        font-size: 14px;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 10px 24px rgba(223, 31, 55, 0.32);
+      }
+      .btn-secondary {
+        width: 100%;
+        height: 42px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--text);
+        font-size: 13px;
         font-weight: 600;
         cursor: pointer;
+        margin-top: 8px;
+      }
+      .queue-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .queue-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 14px;
+        background: var(--card-2);
+        border: 1px solid var(--border);
+        font-size: 12px;
+      }
+      .queue-title {
+        font-weight: 600;
+        color: var(--text);
+      }
+      .queue-sub {
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+      .btn-del {
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        background: rgba(239, 68, 68, 0.12);
+        color: #fca5a5;
+        border-radius: 10px;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 6px 10px;
+        cursor: pointer;
+      }
+      .center-card {
+        text-align: center;
+        padding: 28px 20px;
+      }
+      .center-card h1 {
+        margin: 8px 0;
+        font-size: 18px;
+      }
+      .center-card p {
+        margin: 0 0 18px;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+      .note-privacy {
+        text-align: center;
+        font-size: 11px;
+        color: var(--muted);
+        padding: 0 8px;
       }
     </style>
   </head>
   <body>
-    <div class="card">
-      <div class="logo" role="img" aria-label="Chelav"></div>
-      <h1>You&rsquo;re Offline</h1>
-      <p>
-        Chelav syncs live with your Neon database and requires an internet
-        connection to load or save ledger data.
+    <main class="wrap">
+      <header class="topbar">
+        <div class="brand">
+          <div class="logo" role="img" aria-label="Chelav"></div>
+          <div>
+            <div class="brand-title">Chelav</div>
+            <div class="brand-sub">Write-only offline entry</div>
+          </div>
+        </div>
+        <span id="net-pill" class="pill">Offline</span>
+      </header>
+
+      <div id="online-banner" class="online-banner hidden">
+        <span>Connection restored! Open Chelav to sync your queued entries.</span>
+        <button id="open-sync-btn" type="button" class="btn-sync">
+          Open &amp; Sync
+        </button>
+      </div>
+
+      <!-- Fallback card when no signed-in profile metadata exists locally -->
+      <section id="no-profile-card" class="card center-card hidden">
+        <div class="logo" style="width:48px;height:48px;margin-bottom:8px;"></div>
+        <h1>You&rsquo;re Offline</h1>
+        <p>
+          Sign in to Chelav once while online so offline quick entry knows which
+          account and categories to save to.
+        </p>
+        <button id="retry-btn" type="button" class="btn-primary">
+          Retry Connection
+        </button>
+      </section>
+
+      <!-- Write-only Offline Quick Entry Form -->
+      <section id="entry-card" class="card hidden">
+        <div class="tabs" role="tablist" aria-label="Transaction type">
+          <button type="button" class="tab-btn active" data-type="EXPENSE">Expense</button>
+          <button type="button" class="tab-btn" data-type="INCOME">Income</button>
+          <button type="button" class="tab-btn" data-type="RENT">CC Rent</button>
+          <button type="button" class="tab-btn" data-type="TRANSFER">Transfer</button>
+        </div>
+
+        <form id="offline-form" novalidate>
+          <div class="grid2">
+            <div class="field">
+              <label for="tx-date">Date</label>
+              <input id="tx-date" type="date" required />
+            </div>
+            <div id="amount-wrap" class="field">
+              <label for="tx-amount">Amount (₹)</label>
+              <input
+                id="tx-amount"
+                type="number"
+                inputmode="decimal"
+                step="0.01"
+                min="0"
+                placeholder="0.00"
+              />
+            </div>
+          </div>
+
+          <div id="category-wrap" class="field">
+            <label for="tx-category">Category</label>
+            <select id="tx-category"></select>
+          </div>
+
+          <div id="rent-wrap" class="rent-box hidden">
+            <div class="grid2">
+              <div class="field">
+                <label for="rent-base">Base Rent (₹)</label>
+                <input
+                  id="rent-base"
+                  type="number"
+                  inputmode="decimal"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                />
+              </div>
+              <div class="field">
+                <label for="rent-platform">Platform</label>
+                <select id="rent-platform">
+                  <option value="">Select platform</option>
+                  <option value="cred">CRED</option>
+                  <option value="cheq">CheQ</option>
+                  <option value="supermoney">super.money</option>
+                  <option value="nobroker">NoBroker</option>
+                  <option value="phonepe">PhonePe</option>
+                  <option value="paytm">Paytm</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid2">
+              <div class="field">
+                <label for="rent-fee">Platform Fee (₹)</label>
+                <input
+                  id="rent-fee"
+                  type="number"
+                  inputmode="decimal"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                />
+              </div>
+              <div class="field">
+                <label for="rent-gst">Bank Fee + GST (₹)</label>
+                <input
+                  id="rent-gst"
+                  type="number"
+                  inputmode="decimal"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                />
+              </div>
+            </div>
+            <div class="rent-total">
+              <span>True Total</span>
+              <span id="rent-total-label">₹0.00</span>
+            </div>
+          </div>
+
+          <div id="mode-account-wrap" class="grid2">
+            <div class="field">
+              <label for="tx-mode">Payment Mode</label>
+              <select id="tx-mode">
+                <option value="UPI">UPI</option>
+                <option value="CREDIT_CARD">Credit Card</option>
+                <option value="DEBIT_CARD">Debit Card</option>
+                <option value="BANK_TRANSFER">Bank Transfer</option>
+                <option value="CASH">Cash</option>
+              </select>
+            </div>
+            <div class="field">
+              <label id="account-label" for="tx-account">Account / Card</label>
+              <select id="tx-account"></select>
+            </div>
+          </div>
+
+          <div id="transfer-wrap" class="grid2 hidden">
+            <div class="field">
+              <label for="tx-from">From Account</label>
+              <select id="tx-from"></select>
+            </div>
+            <div class="field">
+              <label for="tx-to">To Account / Card</label>
+              <select id="tx-to"></select>
+            </div>
+          </div>
+
+          <div id="rent-dest-wrap" class="field hidden">
+            <label for="rent-to">Transfer Base Rent To Account (Optional)</label>
+            <select id="rent-to"></select>
+          </div>
+
+          <div class="field">
+            <label>Tags (Optional)</label>
+            <div id="tag-chips" class="chips"></div>
+          </div>
+
+          <div class="field">
+            <label for="tx-notes">Notes (Optional)</label>
+            <input
+              id="tx-notes"
+              type="text"
+              maxlength="300"
+              placeholder="Coffee, groceries, cab..."
+            />
+          </div>
+
+          <div id="form-msg" class="msg hidden"></div>
+
+          <button type="submit" class="btn-primary">Save to Offline Queue</button>
+          <button id="reload-app-btn" type="button" class="btn-secondary">
+            Retry Online Connection
+          </button>
+        </form>
+      </section>
+
+      <section id="queue-card" class="card hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <strong id="queue-heading" style="font-size:13px;">Queued Offline (0)</strong>
+          <span style="font-size:11px;color:var(--muted);">Auto-syncs on reconnect</span>
+        </div>
+        <div id="queue-list" class="queue-list"></div>
+      </section>
+
+      <p class="note-privacy">
+        Write-only mode: saved balances and past ledger records stay protected and
+        hidden while offline.
       </p>
-      <button onclick="window.location.reload()">Retry Connection</button>
-    </div>
+    </main>
+
+    <script>
+      (function () {
+        var DB_NAME = "chelav_offline_v1";
+        var DB_VERSION = 2;
+        var STORE_OUTBOX = "tx_outbox";
+        var STORE_META = "offline_meta";
+        var TAGS = [
+          "essential",
+          "monthly",
+          "recurring",
+          "dining",
+          "travel",
+          "work",
+          "family",
+          "urgent",
+        ];
+        var DEFAULT_CATEGORIES = {
+          EXPENSE: [
+            "Food & Dining",
+            "Groceries",
+            "Utilities & Bills",
+            "Shopping",
+            "Travel & Fuel",
+            "Health & Medical",
+            "Entertainment",
+            "Subscription",
+            "Other",
+          ],
+          INCOME: [
+            "Salary",
+            "Freelance",
+            "Dividends / Interest",
+            "Refund / Cashback",
+            "Other Income",
+          ],
+          TRANSFER: [
+            "Self Transfer",
+            "Credit Card Bill Payment",
+            "Wallet Top-Up",
+            "Savings Sweep",
+          ],
+        };
+
+        var profile = null;
+        var currentType = "EXPENSE";
+        var selectedTags = new Set();
+
+        function localTodayISO() {
+          var d = new Date();
+          var y = d.getFullYear();
+          var m = String(d.getMonth() + 1).padStart(2, "0");
+          var day = String(d.getDate()).padStart(2, "0");
+          return y + "-" + m + "-" + day;
+        }
+
+        function createReqId() {
+          if (window.crypto && typeof window.crypto.randomUUID === "function") {
+            return window.crypto.randomUUID();
+          }
+          return (
+            "REQ_" +
+            Date.now().toString(36) +
+            "_" +
+            Math.random().toString(36).slice(2, 10)
+          );
+        }
+
+        function openDb() {
+          return new Promise(function (resolve, reject) {
+            if (!window.indexedDB) {
+              reject(new Error("IndexedDB unavailable"));
+              return;
+            }
+            var req = window.indexedDB.open(DB_NAME, DB_VERSION);
+            req.onupgradeneeded = function () {
+              var db = req.result;
+              if (!db.objectStoreNames.contains(STORE_OUTBOX)) {
+                var outbox = db.createObjectStore(STORE_OUTBOX, {
+                  keyPath: "clientRequestId",
+                });
+                outbox.createIndex("userEmail", "userEmail", { unique: false });
+              }
+              if (!db.objectStoreNames.contains(STORE_META)) {
+                db.createObjectStore(STORE_META, { keyPath: "key" });
+              }
+            };
+            req.onsuccess = function () {
+              resolve(req.result);
+            };
+            req.onerror = function () {
+              reject(req.error || new Error("Database open failed"));
+            };
+          });
+        }
+
+        function readMeta() {
+          return openDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+              var tx = db.transaction(STORE_META, "readonly");
+              var req = tx.objectStore(STORE_META).get("active_profile");
+              req.onsuccess = function () {
+                resolve(req.result || null);
+              };
+              req.onerror = function () {
+                reject(req.error);
+              };
+              tx.oncomplete = function () {
+                db.close();
+              };
+            });
+          });
+        }
+
+        function listOutbox(email) {
+          return openDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+              var tx = db.transaction(STORE_OUTBOX, "readonly");
+              var idx = tx.objectStore(STORE_OUTBOX).index("userEmail");
+              var req = idx.getAll(email);
+              req.onsuccess = function () {
+                var items = (req.result || []).sort(function (a, b) {
+                  return String(b.createdAt).localeCompare(String(a.createdAt));
+                });
+                resolve(items);
+              };
+              req.onerror = function () {
+                reject(req.error);
+              };
+              tx.oncomplete = function () {
+                db.close();
+              };
+            });
+          });
+        }
+
+        function putOutboxItem(item) {
+          return openDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+              var tx = db.transaction(STORE_OUTBOX, "readwrite");
+              tx.objectStore(STORE_OUTBOX).put(item);
+              tx.oncomplete = function () {
+                db.close();
+                resolve();
+              };
+              tx.onerror = function () {
+                db.close();
+                reject(tx.error);
+              };
+            });
+          });
+        }
+
+        function deleteOutboxItem(id) {
+          return openDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+              var tx = db.transaction(STORE_OUTBOX, "readwrite");
+              tx.objectStore(STORE_OUTBOX).delete(id);
+              tx.oncomplete = function () {
+                db.close();
+                resolve();
+              };
+              tx.onerror = function () {
+                db.close();
+                reject(tx.error);
+              };
+            });
+          });
+        }
+
+        function el(id) {
+          return document.getElementById(id);
+        }
+
+        function showMessage(text, kind) {
+          var box = el("form-msg");
+          if (!text) {
+            box.className = "msg hidden";
+            box.textContent = "";
+            return;
+          }
+          box.className = "msg " + (kind === "error" ? "error" : "success");
+          box.textContent = text;
+        }
+
+        function pickPrimary(list) {
+          if (!list || !list.length) return "";
+          var found = list.find(function (x) {
+            return x.isPrimary;
+          });
+          return (found || list[0]).id;
+        }
+
+        function fillSelect(selectEl, options, emptyLabel) {
+          selectEl.innerHTML = "";
+          if (emptyLabel !== null) {
+            var opt0 = document.createElement("option");
+            opt0.value = "";
+            opt0.textContent = emptyLabel;
+            selectEl.appendChild(opt0);
+          }
+          options.forEach(function (item) {
+            var opt = document.createElement("option");
+            opt.value = item.id;
+            opt.textContent = item.label + (item.isPrimary ? " · Primary" : "");
+            selectEl.appendChild(opt);
+          });
+        }
+
+        function populateCategories() {
+          var catSel = el("tx-category");
+          var group =
+            currentType === "INCOME"
+              ? "INCOME"
+              : currentType === "TRANSFER"
+                ? "TRANSFER"
+                : "EXPENSE";
+          var cats =
+            (profile &&
+              profile.categories &&
+              profile.categories[group] &&
+              profile.categories[group].length
+              ? profile.categories[group]
+              : DEFAULT_CATEGORIES[group]) || [];
+          catSel.innerHTML = "";
+          var blank = document.createElement("option");
+          blank.value = "";
+          blank.textContent = "Select category";
+          catSel.appendChild(blank);
+          cats.forEach(function (name) {
+            var opt = document.createElement("option");
+            opt.value = name;
+            opt.textContent = name;
+            catSel.appendChild(opt);
+          });
+        }
+
+        function populateAccountsForMode() {
+          var mode = el("tx-mode").value;
+          var accSel = el("tx-account");
+          var cards = (profile && profile.creditCards) || [];
+          var banks = (profile && profile.debitAccounts) || [];
+
+          if (mode === "CREDIT_CARD") {
+            el("account-label").textContent = "Credit Card";
+            fillSelect(accSel, cards, "None / Unlinked");
+            accSel.value = pickPrimary(cards);
+          } else if (mode === "CASH") {
+            el("account-label").textContent = "Cash / Wallet";
+            fillSelect(accSel, banks, "Cash In Hand");
+            accSel.value = "";
+          } else {
+            el("account-label").textContent = "Bank / Wallet";
+            fillSelect(accSel, banks, "None / Cash");
+            accSel.value = pickPrimary(banks);
+          }
+        }
+
+        function populateTransferAndRentTargets() {
+          var cards = (profile && profile.creditCards) || [];
+          var banks = (profile && profile.debitAccounts) || [];
+          fillSelect(el("tx-from"), banks, "Select source");
+          el("tx-from").value = pickPrimary(banks);
+
+          var allDest = banks.concat(
+            cards.map(function (c) {
+              return { id: c.id, label: "Card: " + c.label, isPrimary: c.isPrimary };
+            })
+          );
+          fillSelect(el("tx-to"), allDest, "Select destination");
+          var primaryFrom = el("tx-from").value;
+          var altBank = banks.find(function (b) {
+            return b.id !== primaryFrom;
+          });
+          el("tx-to").value = altBank
+            ? altBank.id
+            : cards.length
+              ? cards[0].id
+              : "";
+
+          fillSelect(
+            el("rent-to"),
+            banks,
+            "External / Landlord (don't credit my accounts)"
+          );
+        }
+
+        function syncTypeLayout() {
+          var isRent = currentType === "RENT";
+          var isTransfer = currentType === "TRANSFER";
+
+          el("amount-wrap").classList.toggle("hidden", isRent);
+          el("category-wrap").classList.toggle("hidden", isRent);
+          el("rent-wrap").classList.toggle("hidden", !isRent);
+          el("mode-account-wrap").classList.toggle("hidden", isTransfer);
+          el("transfer-wrap").classList.toggle("hidden", !isTransfer);
+          el("rent-dest-wrap").classList.toggle("hidden", !isRent);
+
+          var cards = (profile && profile.creditCards) || [];
+          var banks = (profile && profile.debitAccounts) || [];
+          if (currentType === "INCOME") {
+            el("tx-mode").value = "BANK_TRANSFER";
+          } else if (currentType === "RENT") {
+            el("tx-mode").value = "CREDIT_CARD";
+          } else if (!isTransfer) {
+            el("tx-mode").value = cards.length
+              ? "CREDIT_CARD"
+              : banks.length
+                ? "UPI"
+                : "CASH";
+          }
+
+          populateCategories();
+          populateAccountsForMode();
+          if (isTransfer || isRent) {
+            populateTransferAndRentTargets();
+          }
+          showMessage("", "success");
+        }
+
+        function updateRentTotal() {
+          var base = parseFloat(el("rent-base").value) || 0;
+          var fee = parseFloat(el("rent-fee").value) || 0;
+          var gst = parseFloat(el("rent-gst").value) || 0;
+          var total = Math.max(0, base) + Math.max(0, fee) + Math.max(0, gst);
+          el("rent-total-label").textContent = "₹" + total.toFixed(2);
+        }
+
+        function renderTags() {
+          var wrap = el("tag-chips");
+          wrap.innerHTML = "";
+          TAGS.forEach(function (tag) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "chip" + (selectedTags.has(tag) ? " selected" : "");
+            btn.textContent = "#" + tag;
+            btn.addEventListener("click", function () {
+              if (selectedTags.has(tag)) selectedTags.delete(tag);
+              else selectedTags.add(tag);
+              btn.classList.toggle("selected", selectedTags.has(tag));
+            });
+            wrap.appendChild(btn);
+          });
+        }
+
+        function renderQueue() {
+          if (!profile || !profile.userEmail) return;
+          listOutbox(profile.userEmail)
+            .then(function (items) {
+              var card = el("queue-card");
+              var list = el("queue-list");
+              el("queue-heading").textContent =
+                "Queued Offline (" + items.length + ")";
+              if (!items.length) {
+                card.classList.add("hidden");
+                list.innerHTML = "";
+                return;
+              }
+              card.classList.remove("hidden");
+              list.innerHTML = "";
+              items.forEach(function (item) {
+                var row = document.createElement("div");
+                row.className = "queue-item";
+
+                var left = document.createElement("div");
+                var title = document.createElement("div");
+                title.className = "queue-title";
+                var cat =
+                  item.payload.type === "RENT"
+                    ? "Rent"
+                    : item.payload.category || item.payload.type;
+                title.textContent =
+                  cat + " · ₹" + Number(item.payload.amount || 0).toFixed(2);
+
+                var sub = document.createElement("div");
+                sub.className = "queue-sub";
+                sub.textContent =
+                  item.payload.date +
+                  " · " +
+                  item.payload.type +
+                  (item.status === "FAILED" ? " · Needs attention" : " · Pending sync");
+
+                left.appendChild(title);
+                left.appendChild(sub);
+
+                var del = document.createElement("button");
+                del.type = "button";
+                del.className = "btn-del";
+                del.textContent = "Discard";
+                del.addEventListener("click", function () {
+                  deleteOutboxItem(item.clientRequestId).then(renderQueue);
+                });
+
+                row.appendChild(left);
+                row.appendChild(del);
+                list.appendChild(row);
+              });
+            })
+            .catch(function () {});
+        }
+
+        function updateConnectionUI() {
+          var isOnline = navigator.onLine;
+          var pill = el("net-pill");
+          pill.textContent = isOnline ? "Back Online" : "Offline";
+          pill.className = isOnline ? "pill online" : "pill";
+          el("online-banner").classList.toggle("hidden", !isOnline);
+        }
+
+        function handleOpenHome() {
+          window.location.href = "/";
+        }
+
+        el("retry-btn").addEventListener("click", handleOpenHome);
+        el("reload-app-btn").addEventListener("click", handleOpenHome);
+        el("open-sync-btn").addEventListener("click", handleOpenHome);
+
+        window.addEventListener("online", updateConnectionUI);
+        window.addEventListener("offline", updateConnectionUI);
+
+        document.querySelectorAll(".tab-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            currentType = btn.getAttribute("data-type") || "EXPENSE";
+            document.querySelectorAll(".tab-btn").forEach(function (b) {
+              b.classList.toggle("active", b === btn);
+            });
+            syncTypeLayout();
+          });
+        });
+
+        el("tx-mode").addEventListener("change", populateAccountsForMode);
+        ["rent-base", "rent-fee", "rent-gst"].forEach(function (id) {
+          el(id).addEventListener("input", updateRentTotal);
+        });
+
+        el("offline-form").addEventListener("submit", function (e) {
+          e.preventDefault();
+          if (!profile || !profile.userEmail) return;
+
+          var dateVal = el("tx-date").value;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+            showMessage("Please select a valid date.", "error");
+            return;
+          }
+
+          var isRent = currentType === "RENT";
+          var isTransfer = currentType === "TRANSFER";
+          var categoryVal = isRent ? "Rent" : el("tx-category").value.trim();
+          if (!isRent && !categoryVal) {
+            showMessage("Please select a category.", "error");
+            return;
+          }
+
+          var baseRent = isRent ? Math.max(0, parseFloat(el("rent-base").value) || 0) : 0;
+          var platFee = isRent ? Math.max(0, parseFloat(el("rent-fee").value) || 0) : 0;
+          var bankGst = isRent ? Math.max(0, parseFloat(el("rent-gst").value) || 0) : 0;
+          var amountVal = isRent
+            ? baseRent + platFee + bankGst
+            : parseFloat(el("tx-amount").value);
+
+          if (!isFinite(amountVal) || amountVal < 0 || (!isRent && el("tx-amount").value.trim() === "")) {
+            showMessage("Please enter a valid amount.", "error");
+            return;
+          }
+          if (isRent && baseRent <= 0) {
+            showMessage("Please enter a Base Rent amount.", "error");
+            return;
+          }
+
+          var paymentMode = isTransfer ? "BANK_TRANSFER" : el("tx-mode").value;
+          var accountId = isTransfer ? el("tx-from").value : el("tx-account").value;
+          var toAccountId = isTransfer
+            ? el("tx-to").value
+            : isRent
+              ? el("rent-to").value
+              : "";
+
+          if (isTransfer && (!accountId || !toAccountId)) {
+            showMessage("Please choose both From and To accounts.", "error");
+            return;
+          }
+          if ((isTransfer || isRent) && accountId && toAccountId && accountId === toAccountId) {
+            showMessage("Source and destination accounts cannot be the same.", "error");
+            return;
+          }
+
+          var item = {
+            clientRequestId: createReqId(),
+            userEmail: profile.userEmail,
+            payload: {
+              date: dateVal,
+              type: currentType,
+              category: categoryVal,
+              amount: Number(amountVal.toFixed(2)),
+              base_rent_amount: Number(baseRent.toFixed(2)),
+              platform_fee: Number(platFee.toFixed(2)),
+              bank_fee_gst: Number(bankGst.toFixed(2)),
+              rent_platform: isRent ? el("rent-platform").value : "",
+              payment_mode: paymentMode,
+              account_id: accountId || "",
+              account_name: "",
+              to_account_id: toAccountId || "",
+              to_account_name: "",
+              tags: Array.from(selectedTags).join(", "),
+              notes: el("tx-notes").value.trim(),
+            },
+            status: "PENDING",
+            createdAt: new Date().toISOString(),
+            retryCount: 0,
+          };
+
+          putOutboxItem(item)
+            .then(function () {
+              el("tx-amount").value = "";
+              el("rent-base").value = "";
+              el("rent-fee").value = "";
+              el("rent-gst").value = "";
+              el("tx-notes").value = "";
+              selectedTags.clear();
+              renderTags();
+              updateRentTotal();
+              showMessage(
+                "Saved locally (" + categoryVal + " · ₹" + item.payload.amount.toFixed(2) + "). Auto-syncs when online.",
+                "success"
+              );
+              renderQueue();
+            })
+            .catch(function () {
+              showMessage("Could not save to local storage on this device.", "error");
+            });
+        });
+
+        updateConnectionUI();
+        el("tx-date").value = localTodayISO();
+        renderTags();
+
+        readMeta()
+          .then(function (meta) {
+            if (!meta || !meta.userEmail) {
+              el("no-profile-card").classList.remove("hidden");
+              return;
+            }
+            profile = meta;
+            el("entry-card").classList.remove("hidden");
+            syncTypeLayout();
+            renderQueue();
+          })
+          .catch(function () {
+            el("no-profile-card").classList.remove("hidden");
+          });
+      })();
+    </script>
   </body>
 </html>

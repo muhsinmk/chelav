@@ -146,7 +146,7 @@ export function CardActions({
           hint={`${c.issuer} ${c.card_name}`}
           kind="card"
           size="xs"
-          className="h-5 w-5 rounded-full bg-white/95 p-0.5 ring-1 ring-black/10"
+          className="h-6 w-6 rounded-full bg-card ring-1 ring-white/35"
         />
       </span>
     );
@@ -195,7 +195,7 @@ export function CardActions({
                   ? `•••• ${activeCard.last4}`
                   : activeCard.card_name || activeCard.issuer}
               </span>
-              <span className="flex items-center -space-x-1.5">
+              <span className="flex items-center -space-x-1">
                 {stackedCards.map((c) =>
                   renderRoundBadge(c, c.id === activeCard.id)
                 )}

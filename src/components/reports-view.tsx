@@ -1,7 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, FileText } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileText,
+  Handshake,
+} from "lucide-react";
 import { EXPENSE_CATEGORIES } from "@/lib/constants";
 import {
   exportCashFlowToCSV,
@@ -13,6 +20,7 @@ import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
 import type { FinanceSnapshot, ReportPeriod } from "@/types/finance";
 import { DatePicker } from "./ui/date-picker";
 import {
+  Badge,
   Card,
   CardContent,
   CardHeader,
@@ -84,6 +92,78 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
   const cashFlowTransactions = report.transactions.filter(
     (tx) => tx.type !== "TRANSFER"
   );
+  const debtPersonSummary = useMemo(() => {
+    const peopleMap = new Map(
+      (snapshot.debtPeople ?? []).map((p) => [p.id, p])
+    );
+    const peopleByLower = new Map(
+      (snapshot.debtPeople ?? []).map((p) => [p.name.trim().toLowerCase(), p])
+    );
+
+    const rowsMap = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        relation: string;
+        lentTotal: number;
+        lentRemaining: number;
+        borrowedTotal: number;
+        borrowedRemaining: number;
+        settledTotal: number;
+        activeCount: number;
+        totalCount: number;
+      }
+    >();
+
+    for (const d of snapshot.debts) {
+      const matched =
+        (d.person_id ? peopleMap.get(d.person_id) : undefined) ??
+        peopleByLower.get(d.person_name.trim().toLowerCase());
+      const key = matched?.id ?? d.person_name.trim().toLowerCase();
+      const current = rowsMap.get(key) ?? {
+        key,
+        name: matched?.name ?? d.person_name,
+        relation: matched?.notes || matched?.relation || "",
+        lentTotal: 0,
+        lentRemaining: 0,
+        borrowedTotal: 0,
+        borrowedRemaining: 0,
+        settledTotal: 0,
+        activeCount: 0,
+        totalCount: 0,
+      };
+      current.totalCount += 1;
+      if (d.status !== "SETTLED") current.activeCount += 1;
+      current.settledTotal += d.settled_amount;
+      if (d.direction === "LENT") {
+        current.lentTotal += d.total_amount;
+        current.lentRemaining += d.remaining_amount;
+      } else {
+        current.borrowedTotal += d.total_amount;
+        current.borrowedRemaining += d.remaining_amount;
+      }
+      rowsMap.set(key, current);
+    }
+
+    const rows = Array.from(rowsMap.values()).sort(
+      (a, b) =>
+        Math.abs(b.lentRemaining - b.borrowedRemaining) -
+          Math.abs(a.lentRemaining - a.borrowedRemaining) ||
+        a.name.localeCompare(b.name)
+    );
+    const totalOwedToYou = rows.reduce((s, r) => s + r.lentRemaining, 0);
+    const totalYouOwe = rows.reduce((s, r) => s + r.borrowedRemaining, 0);
+    const totalSettled = rows.reduce((s, r) => s + r.settledTotal, 0);
+
+    return {
+      rows,
+      totalOwedToYou,
+      totalYouOwe,
+      totalSettled,
+      netPosition: totalOwedToYou - totalYouOwe,
+    };
+  }, [snapshot.debts, snapshot.debtPeople]);
   const cashFlowPageCount = Math.max(
     1,
     Math.ceil(cashFlowTransactions.length / cashFlowPageSize)
@@ -273,6 +353,127 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
           </Card>
 
           <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
+              <div className="space-y-1">
+                <CardTitle className="flex items-center gap-2">
+                  <Handshake className="h-4 w-4 text-brand-400" />
+                  <span>Personal Debts by Person</span>
+                </CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  Person-wise lent, borrowed, and settled totals from Person
+                  Master.
+                </p>
+              </div>
+              <Link
+                href="/debts"
+                className="shrink-0 rounded-lg border border-border/70 px-3 py-1.5 text-xs font-medium text-brand-400 transition-colors hover:bg-accent"
+              >
+                Manage Debts
+              </Link>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {debtPersonSummary.rows.length === 0 ? (
+                <p className="py-5 text-center text-xs text-muted-foreground">
+                  No personal debt records yet. Add contacts in Personal Debts
+                  to see person-wise summaries here.
+                </p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    <div className="rounded-xl border border-border/60 bg-background/45 p-3">
+                      <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Owed to you
+                      </span>
+                      <p className="mt-0.5 text-sm font-bold tabular-nums text-emerald-500 sm:text-base">
+                        {formatCurrency(debtPersonSummary.totalOwedToYou)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-border/60 bg-background/45 p-3">
+                      <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
+                        You owe
+                      </span>
+                      <p className="mt-0.5 text-sm font-bold tabular-nums text-rose-500 sm:text-base">
+                        {formatCurrency(debtPersonSummary.totalYouOwe)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-border/60 bg-background/45 p-3">
+                      <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Settled
+                      </span>
+                      <p className="mt-0.5 text-sm font-bold tabular-nums text-foreground sm:text-base">
+                        {formatCurrency(debtPersonSummary.totalSettled)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-border/60 bg-background/45 p-3">
+                      <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Net Position
+                      </span>
+                      <p
+                        className={`mt-0.5 text-sm font-bold tabular-nums sm:text-base ${
+                          debtPersonSummary.netPosition >= 0
+                            ? "text-emerald-500"
+                            : "text-rose-500"
+                        }`}
+                      >
+                        {formatCurrency(debtPersonSummary.netPosition)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-border/50 rounded-2xl border border-border/60 bg-background/35">
+                    {debtPersonSummary.rows.map((row) => {
+                      const net = row.lentRemaining - row.borrowedRemaining;
+                      return (
+                        <div
+                          key={row.key}
+                          className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="truncate text-sm font-semibold text-foreground">
+                                {row.name}
+                              </span>
+                              {row.relation && (
+                                <Badge tone="neutral">{row.relation}</Badge>
+                              )}
+                              <span className="text-[11px] text-muted-foreground">
+                                {row.activeCount > 0
+                                  ? `${row.activeCount} active · ${row.totalCount} total`
+                                  : `${row.totalCount} settled`}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                              Lent {formatCurrency(row.lentTotal)} · Borrowed{" "}
+                              {formatCurrency(row.borrowedTotal)} · Settled{" "}
+                              {formatCurrency(row.settledTotal)}
+                            </p>
+                          </div>
+                          <Badge
+                            className="self-start sm:self-center"
+                            tone={
+                              net > 0
+                                ? "success"
+                                : net < 0
+                                  ? "danger"
+                                  : "neutral"
+                            }
+                          >
+                            {net > 0
+                              ? `+${formatCurrency(net)} owed`
+                              : net < 0
+                                ? `${formatCurrency(Math.abs(net))} you owe`
+                                : "Settled"}
+                          </Badge>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
             <CardHeader className="flex flex-row items-start justify-between gap-3">
               <div className="space-y-1">
                 <CardTitle>Detailed Cash Flow</CardTitle>
@@ -446,7 +647,7 @@ export function ReportsView({ snapshot }: { snapshot: FinanceSnapshot }) {
             setIsExporting(true);
             try {
               if (pendingExport === "pdf") {
-                await exportReportToPDF(report);
+                await exportReportToPDF(report, debtPersonSummary.rows);
               } else {
                 exportTransactionsToCSV(
                   report.transactions,

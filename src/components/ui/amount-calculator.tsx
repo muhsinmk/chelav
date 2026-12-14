@@ -124,6 +124,8 @@ export function AmountInputWithCalculator({
     const handleWindowKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
         setCalcOpen(false);
         return;
       }
@@ -161,8 +163,9 @@ export function AmountInputWithCalculator({
       }
     };
 
-    window.addEventListener("keydown", handleWindowKeyDown);
-    return () => window.removeEventListener("keydown", handleWindowKeyDown);
+    window.addEventListener("keydown", handleWindowKeyDown, true);
+    return () =>
+      window.removeEventListener("keydown", handleWindowKeyDown, true);
   }, [calcOpen, applyAndClose]);
 
   const modalWindow =

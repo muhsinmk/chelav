@@ -20,7 +20,6 @@ import {
   Search,
   Trash2,
   Upload,
-  X,
 } from "lucide-react";
 import {
   deleteRecordAction,
@@ -45,6 +44,7 @@ import {
 } from "@/lib/utils";
 import { formatRentPlatformLabel } from "@/lib/rent-platforms";
 import type { CreditCard, DebitAccount, Transaction } from "@/types/finance";
+import { useMergedPendingTransactions, useOfflineSync } from "./offline-sync";
 import { TransactionRowContent } from "./home/recent-transactions";
 import { TransactionFormModal } from "./quick-add-modal";
 import { BankLogo } from "./ui/bank-logo";
@@ -63,6 +63,7 @@ import {
 import { PageHero, useCommonActions } from "./ui/page-hero";
 import { TransactionsResultsSkeleton } from "./ui/page-skeletons";
 import { ConfirmDialog } from "./ui/confirm-dialog";
+import { ModalDialog } from "./ui/modal-dialog";
 import { useShell } from "./shell-context";
 import { useOptionSwitchSkeleton } from "./ui/use-option-skeleton";
 import { useTimeFormat } from "./ui/time-format-store";
@@ -102,6 +103,12 @@ export function TransactionsView({
     (state: Transaction[], deletedId: string) =>
       state.filter((t) => t.id !== deletedId)
   );
+  const { discardPendingItem } = useOfflineSync();
+  const mergedTransactions = useMergedPendingTransactions(
+    optimisticTransactions,
+    creditCards,
+    debitAccounts
+  );
 
   const cardById = useMemo(
     () => new Map(creditCards.map((c) => [c.id, c])),
@@ -139,23 +146,23 @@ export function TransactionsView({
 
   const categories = useMemo(() => {
     const set = new Set<string>(masterCategories.map((c) => c.name));
-    for (const t of optimisticTransactions) {
+    for (const t of mergedTransactions) {
       if (t.category) set.add(t.category);
     }
     return Array.from(set).sort();
-  }, [masterCategories, optimisticTransactions]);
+  }, [masterCategories, mergedTransactions]);
 
   const availableMonths = useMemo(() => {
-    const base = listAvailableMonths(optimisticTransactions, currentMonthKey);
+    const base = listAvailableMonths(mergedTransactions, currentMonthKey);
     if (monthFilter && !base.includes(monthFilter)) {
       return [...base, monthFilter].sort((a, b) => b.localeCompare(a));
     }
     return base;
-  }, [optimisticTransactions, currentMonthKey, monthFilter]);
+  }, [mergedTransactions, currentMonthKey, monthFilter]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return [...optimisticTransactions]
+    return [...mergedTransactions]
       .sort(
         (a, b) =>
           b.date.localeCompare(a.date) ||
@@ -178,7 +185,7 @@ export function TransactionsView({
           formatPaymentModeLabel(t.payment_mode).toLowerCase().includes(q)
         );
       });
-  }, [optimisticTransactions, query, monthFilter, typeFilter, categoryFilter]);
+  }, [mergedTransactions, query, monthFilter, typeFilter, categoryFilter]);
 
   const visibleTransactions = useMemo(
     () =>
@@ -516,23 +523,44 @@ export function TransactionsView({
                                     </p>
                                   )}
                                   <div className="flex justify-end gap-2">
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={isPending}
-                                      onClick={() => setEditingTx(tx)}
-                                    >
-                                      <Pencil className="h-3.5 w-3.5" /> Edit
-                                    </Button>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={isPending}
-                                      onClick={() => setPendingDelete(tx)}
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5 text-destructive" />{" "}
-                                      Delete
-                                    </Button>
+                                    {tx.pending_sync ? (
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={isPending}
+                                        onClick={() => {
+                                          if (tx.client_request_id) {
+                                            void discardPendingItem(
+                                              tx.client_request_id
+                                            );
+                                          }
+                                        }}
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5 text-destructive" />{" "}
+                                        Discard queued
+                                      </Button>
+                                    ) : (
+                                      <>
+                                        <Button
+                                          variant="outline"
+                                          size="sm"
+                                          disabled={isPending}
+                                          onClick={() => setEditingTx(tx)}
+                                        >
+                                          <Pencil className="h-3.5 w-3.5" />{" "}
+                                          Edit
+                                        </Button>
+                                        <Button
+                                          variant="outline"
+                                          size="sm"
+                                          disabled={isPending}
+                                          onClick={() => setPendingDelete(tx)}
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5 text-destructive" />{" "}
+                                          Delete
+                                        </Button>
+                                      </>
+                                    )}
                                   </div>
                                 </div>
                               )}
@@ -624,6 +652,9 @@ export function TransactionsView({
                         isPending={isPending}
                         onEdit={setEditingTx}
                         onDelete={setPendingDelete}
+                        onDiscardPending={(reqId) =>
+                          void discardPendingItem(reqId)
+                        }
                       />
                     ))
                   )}
@@ -661,119 +692,102 @@ export function TransactionsView({
         />
       )}
 
-      {showImport && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 pt-[env(safe-area-inset-top)] backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="app-scroll max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] w-full space-y-4 overflow-y-auto overscroll-contain sheet rounded-t-[28px] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-5 sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-[28px] sm:p-6 sm:pb-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-semibold">
-                  Import Transactions from CSV
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  Supports Chelav CSV exports or bank CSVs with Date, Amount,
-                  Type, Category, Payment Mode, and Notes columns.
-                </p>
+      <ModalDialog
+        open={showImport}
+        onClose={() => {
+          setConfirmImport(false);
+          setShowImport(false);
+        }}
+        disabled={isPending}
+        size="lg"
+        eyebrow="CSV Import"
+        title="Import Transactions from CSV"
+        subtitle="Supports Chelav CSV exports or bank CSVs with Date, Amount, Type, Category, Payment Mode, and Notes columns."
+      >
+        <div className="space-y-4">
+          <Input type="file" accept=".csv,text/csv" onChange={handleCsvFile} />
+
+          {csvPreview && (
+            <div className="space-y-3">
+              <div className="text-xs text-muted-foreground">
+                Parsed{" "}
+                <strong className="text-foreground">
+                  {csvPreview.rows.length}
+                </strong>{" "}
+                valid row(s)
+                {csvPreview.errors.length > 0 &&
+                  ` · ${csvPreview.errors.length} skipped`}
+                .
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmImport(false);
-                  setShowImport(false);
-                }}
-                className="rounded-lg p-1.5 text-muted-foreground hover:bg-accent"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            <Input
-              type="file"
-              accept=".csv,text/csv"
-              onChange={handleCsvFile}
-            />
-
-            {csvPreview && (
-              <div className="space-y-3">
-                <div className="text-xs text-muted-foreground">
-                  Parsed{" "}
-                  <strong className="text-foreground">
-                    {csvPreview.rows.length}
-                  </strong>{" "}
-                  valid row(s)
-                  {csvPreview.errors.length > 0 &&
-                    ` · ${csvPreview.errors.length} skipped`}
-                  .
+              {csvPreview.errors.length > 0 && (
+                <div className="app-scroll max-h-24 overflow-y-auto rounded-lg bg-amber-500/10 p-2.5 text-xs text-amber-600 dark:text-amber-400">
+                  {csvPreview.errors.slice(0, 5).map((err, i) => (
+                    <div key={i}>{err}</div>
+                  ))}
                 </div>
+              )}
 
-                {csvPreview.errors.length > 0 && (
-                  <div className="app-scroll max-h-24 overflow-y-auto rounded-lg bg-amber-500/10 p-2.5 text-xs text-amber-600 dark:text-amber-400">
-                    {csvPreview.errors.slice(0, 5).map((err, i) => (
-                      <div key={i}>{err}</div>
-                    ))}
-                  </div>
-                )}
-
-                {csvPreview.rows.length > 0 && (
-                  <div className="app-scroll max-h-56 overflow-y-auto rounded-lg border border-border">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b border-border bg-muted/40 text-muted-foreground">
-                        <tr>
-                          <th className="px-3 py-2">Date</th>
-                          <th className="px-3 py-2">Type</th>
-                          <th className="px-3 py-2">Category</th>
-                          <th className="px-3 py-2 text-right">Amount</th>
+              {csvPreview.rows.length > 0 && (
+                <div className="app-scroll max-h-56 overflow-y-auto rounded-lg border border-border">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                      <tr>
+                        <th className="px-3 py-2">Date</th>
+                        <th className="px-3 py-2">Type</th>
+                        <th className="px-3 py-2">Category</th>
+                        <th className="px-3 py-2 text-right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {csvPreview.rows.slice(0, 15).map((r, i) => (
+                        <tr key={i}>
+                          <td className="px-3 py-1.5">{r.date}</td>
+                          <td className="px-3 py-1.5">{r.type}</td>
+                          <td className="px-3 py-1.5">{r.category}</td>
+                          <td className="px-3 py-1.5 text-right tabular-nums">
+                            {formatCurrency(r.amount)}
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
-                        {csvPreview.rows.slice(0, 15).map((r, i) => (
-                          <tr key={i}>
-                            <td className="px-3 py-1.5">{r.date}</td>
-                            <td className="px-3 py-1.5">{r.type}</td>
-                            <td className="px-3 py-1.5">{r.category}</td>
-                            <td className="px-3 py-1.5 text-right tabular-nums">
-                              {formatCurrency(r.amount)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {importError && (
-              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                {importError}
-              </p>
-            )}
-
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setConfirmImport(false);
-                  setShowImport(false);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                disabled={
-                  isPending || !csvPreview || csvPreview.rows.length === 0
-                }
-                onClick={() => {
-                  setImportError(null);
-                  setConfirmImport(true);
-                }}
-              >
-                {`Import ${csvPreview?.rows.length ?? 0} Rows`}
-              </Button>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
+          )}
+
+          {importError && (
+            <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {importError}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setConfirmImport(false);
+                setShowImport(false);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={
+                isPending || !csvPreview || csvPreview.rows.length === 0
+              }
+              onClick={() => {
+                setImportError(null);
+                setConfirmImport(true);
+              }}
+            >
+              {`Import ${csvPreview?.rows.length ?? 0} Rows`}
+            </Button>
           </div>
         </div>
-      )}
+      </ModalDialog>
 
       {confirmExport && (
         <ConfirmDialog
@@ -843,6 +857,7 @@ function DayTableGroupRows({
   isPending,
   onEdit,
   onDelete,
+  onDiscardPending,
 }: {
   group: TransactionDayGroup;
   last4ById: Map<string, string>;
@@ -850,6 +865,7 @@ function DayTableGroupRows({
   isPending: boolean;
   onEdit: (tx: Transaction) => void;
   onDelete: (tx: Transaction) => void;
+  onDiscardPending: (clientRequestId: string) => void;
 }) {
   return (
     <Fragment>
@@ -991,24 +1007,40 @@ function DayTableGroupRows({
               />
             </td>
             <td className="whitespace-nowrap px-4 py-3 text-right">
-              <div className="inline-flex items-center gap-1">
+              {tx.pending_sync ? (
                 <button
+                  type="button"
                   disabled={isPending}
-                  onClick={() => onEdit(tx)}
-                  className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                  title="Edit transaction"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  disabled={isPending}
-                  onClick={() => onDelete(tx)}
+                  onClick={() => {
+                    if (tx.client_request_id) {
+                      onDiscardPending(tx.client_request_id);
+                    }
+                  }}
                   className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  title="Delete transaction (reverts linked balance)"
+                  title="Discard queued transaction"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
-              </div>
+              ) : (
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    disabled={isPending}
+                    onClick={() => onEdit(tx)}
+                    className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    title="Edit transaction"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    disabled={isPending}
+                    onClick={() => onDelete(tx)}
+                    className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    title="Delete transaction (reverts linked balance)"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
             </td>
           </tr>
         );

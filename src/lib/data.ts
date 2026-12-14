@@ -9,6 +9,7 @@ import {
   creditCards,
   db,
   debitAccounts,
+  debtPeople,
   debts,
   loansEmis,
   rewardsCashback,
@@ -39,7 +40,10 @@ import type {
   CategoryMasterType,
   CreditCard,
   DebitAccount,
+  DebtPerson,
   DebtRecord,
+  DebtSettlementMode,
+  DebtSourceMode,
   FinanceSnapshot,
   LoanEmi,
   PaymentMode,
@@ -68,7 +72,7 @@ function createUserCachedQuery<T>(
     const normalized = userEmail.trim().toLowerCase();
     const cached = unstable_cache(
       () => loader(normalized),
-      ["chelav-data", scope, normalized],
+      ["chelav-data-v2", scope, normalized],
       {
         revalidate: 300,
         tags: [
@@ -108,6 +112,7 @@ const fetchTransactions = createUserCachedQuery(
       created_at: r.createdAt,
       to_account_id: r.toAccountId,
       to_account_name: r.toAccountName,
+      client_request_id: r.clientRequestId || undefined,
     }));
   }
 );
@@ -178,6 +183,8 @@ const fetchLoans = createUserCachedQuery(
       lender: r.lender,
       loan_type: r.loanType as LoanEmi["loan_type"],
       linked_card_id: r.linkedCardId,
+      credit_mode: (r.creditMode || "NONE") as LoanEmi["credit_mode"],
+      credit_account_id: r.creditAccountId,
       principal_amount: r.principalAmount,
       interest_rate_pct: r.interestRatePct,
       tenure_months: r.tenureMonths,
@@ -189,8 +196,29 @@ const fetchLoans = createUserCachedQuery(
       next_emi_date: r.nextEmiDate,
       end_date: r.endDate,
       already_spent: r.alreadySpent,
+      notes: r.notes,
       status: r.status as LoanEmi["status"],
       closed_at: r.closedAt,
+    }));
+  }
+);
+
+const fetchDebtPeople = createUserCachedQuery(
+  "debt_people",
+  async (userEmail: string): Promise<DebtPerson[]> => {
+    const rows = await db
+      .select()
+      .from(debtPeople)
+      .where(eq(debtPeople.userEmail, userEmail))
+      .orderBy(asc(debtPeople.name));
+
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      phone: r.phone,
+      relation: r.relation,
+      notes: r.notes,
+      created_at: r.createdAt,
     }));
   }
 );
@@ -205,11 +233,24 @@ const fetchDebts = createUserCachedQuery(
 
     return rows.map((r) => ({
       id: r.id,
+      person_id: r.personId,
       person_name: r.personName,
       direction: r.direction as DebtRecord["direction"],
       total_amount: r.totalAmount,
       settled_amount: r.settledAmount,
       remaining_amount: Math.max(0, r.remainingAmount),
+      source_mode: (r.sourceMode || "NONE") as DebtSourceMode,
+      source_account_id: r.sourceAccountId,
+      source_label: r.sourceLabel,
+      payment_tool: r.paymentTool,
+      fee_amount: r.feeAmount,
+      gst_amount: r.gstAmount,
+      balance_tracked: Boolean(r.balanceTracked),
+      settled_mode: (r.settledMode || undefined) as
+        DebtSettlementMode | undefined,
+      settled_account_id: r.settledAccountId,
+      settled_account_label: r.settledAccountLabel,
+      settled_tool: r.settledTool,
       due_date: r.dueDate,
       status: r.status as DebtRecord["status"],
       notes: r.notes,
@@ -456,17 +497,20 @@ export async function getLoansPageData(): Promise<{
 
 export async function getDebtsPageData(): Promise<{
   debts: DebtRecord[];
+  people: DebtPerson[];
   creditCards: CreditCard[];
   debitAccounts: DebitAccount[];
 }> {
   const userEmail = await requireUserEmail();
-  const [debtList, cardList, accountList] = await Promise.all([
+  const [debtList, peopleList, cardList, accountList] = await Promise.all([
     fetchDebts(userEmail),
+    fetchDebtPeople(userEmail),
     fetchCreditCards(userEmail),
     fetchDebitAccounts(userEmail),
   ]);
   return {
     debts: debtList,
+    people: peopleList,
     creditCards: cardList,
     debitAccounts: accountList,
   };
@@ -513,19 +557,23 @@ export async function getRewardsPageData(): Promise<{
 
 export async function getReportsPageData(): Promise<FinanceSnapshot> {
   const userEmail = await requireUserEmail();
-  const [txList, cardList, accountList, rewardList] = await Promise.all([
-    fetchTransactions(userEmail),
-    fetchCreditCards(userEmail),
-    fetchDebitAccounts(userEmail),
-    fetchRewards(userEmail),
-  ]);
+  const [txList, cardList, accountList, rewardList, debtList, peopleList] =
+    await Promise.all([
+      fetchTransactions(userEmail),
+      fetchCreditCards(userEmail),
+      fetchDebitAccounts(userEmail),
+      fetchRewards(userEmail),
+      fetchDebts(userEmail),
+      fetchDebtPeople(userEmail),
+    ]);
 
   return {
     transactions: txList,
     creditCards: cardList,
     debitAccounts: accountList,
     loans: [],
-    debts: [],
+    debts: debtList,
+    debtPeople: peopleList,
     subscriptions: [],
     rewards: rewardList,
     budgets: [],

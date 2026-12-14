@@ -5,6 +5,7 @@ export type DataCacheScope =
   | "accounts"
   | "loans"
   | "debts"
+  | "debt_people"
   | "subscriptions"
   | "rewards"
   | "budgets"

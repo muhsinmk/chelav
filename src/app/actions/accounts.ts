@@ -51,10 +51,28 @@ export async function addDebitAccountAction(
   const p = debitAccountSchema.parse(input);
   const id = generateId("ACC");
   const now = new Date().toISOString();
-  const fields = buildAccountFields(p, now);
+
+  let shouldBePrimary = Boolean(p.is_primary);
+  if (!shouldBePrimary) {
+    const existingPrimary = await db
+      .select({ id: debitAccounts.id })
+      .from(debitAccounts)
+      .where(
+        and(
+          eq(debitAccounts.userEmail, userEmail),
+          eq(debitAccounts.isPrimary, true)
+        )
+      )
+      .limit(1);
+    if (existingPrimary.length === 0) {
+      shouldBePrimary = true;
+    }
+  }
+
+  const fields = buildAccountFields({ ...p, is_primary: shouldBePrimary }, now);
 
   const ops: Promise<unknown>[] = [];
-  if (p.is_primary) {
+  if (shouldBePrimary) {
     ops.push(buildClearPrimaryOp(debitAccounts, userEmail, now));
   }
   ops.push(
@@ -133,6 +151,29 @@ export async function setPrimaryDebitAccountAction(
     .returning({ id: debitAccounts.id });
 
   if (updated.length === 0) throw new Error("Debit account not found");
+  if (!nextPrimary) {
+    const remainingAccounts = await db
+      .select({ id: debitAccounts.id, isPrimary: debitAccounts.isPrimary })
+      .from(debitAccounts)
+      .where(eq(debitAccounts.userEmail, userEmail));
+    const hasAnotherPrimary = remainingAccounts.some((a) => a.isPrimary);
+    if (!hasAnotherPrimary) {
+      const fallback = remainingAccounts.find((a) => a.id !== validId);
+      if (fallback) {
+        ops.push(
+          db
+            .update(debitAccounts)
+            .set({ isPrimary: true, updatedAt: now })
+            .where(
+              and(
+                eq(debitAccounts.id, fallback.id),
+                eq(debitAccounts.userEmail, userEmail)
+              )
+            )
+        );
+      }
+    }
+  }
   if (ops.length > 0) await Promise.all(ops);
 
   invalidateUserCache(userEmail, ["accounts"]);

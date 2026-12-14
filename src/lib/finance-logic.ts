@@ -1124,14 +1124,21 @@ export function getHomePeriodLabel(
   return formatMonthLabel(shiftMonthKey(todayYmd.slice(0, 7), safeOffset));
 }
 
+export const CASH_ASSET_ID = "__CASH__";
+
 /** Returns all transactions where `assetId` was either the source or destination account/card, newest first. */
 export function getTransactionsForAsset(
   transactions: Transaction[],
   assetId: string
 ): Transaction[] {
   if (!assetId) return [];
+  const matches =
+    assetId === CASH_ASSET_ID
+      ? (t: Transaction) => t.payment_mode === "CASH"
+      : (t: Transaction) =>
+          t.account_id === assetId || t.to_account_id === assetId;
   return transactions
-    .filter((t) => t.account_id === assetId || t.to_account_id === assetId)
+    .filter(matches)
     .sort(
       (a, b) =>
         b.date.localeCompare(a.date) ||
@@ -1146,6 +1153,16 @@ export function computeAssetTransactionSummary(
 ): { count: number; inflow: number; outflow: number } {
   let inflow = 0;
   let outflow = 0;
+
+  if (assetId === CASH_ASSET_ID) {
+    for (const tx of transactions) {
+      if (tx.payment_mode !== "CASH") continue;
+      if (tx.type === "INCOME") inflow += tx.amount;
+      else if (tx.type === "EXPENSE" || tx.type === "RENT")
+        outflow += tx.amount;
+    }
+    return { count: transactions.length, inflow, outflow };
+  }
 
   for (const tx of transactions) {
     if (tx.type === "INCOME") {

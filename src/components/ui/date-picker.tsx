@@ -148,7 +148,12 @@ export function DatePicker({
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setOpen(false);
+      }
     };
     const onClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -171,12 +176,12 @@ export function DatePicker({
       updatePosition();
     };
 
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     document.addEventListener("mousedown", onClickOutside);
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", onScroll, true);
     return () => {
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("mousedown", onClickOutside);
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", onScroll, true);

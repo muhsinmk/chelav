@@ -21,6 +21,7 @@ import {
 } from "@/lib/finance-logic";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import type { FinanceSnapshot } from "@/types/finance";
+import { useMergedPendingTransactions } from "../offline-sync";
 import { Card, Skeleton } from "../ui/primitives";
 import { useOptionSwitchSkeleton } from "../ui/use-option-skeleton";
 import {
@@ -60,6 +61,11 @@ export function HomeDashboard({
   const [period, setPeriod] = useHomePeriod();
   const [periodOffset, setPeriodOffset] = useState(0);
   const { isSwitching, triggerSwitch } = useOptionSwitchSkeleton(140);
+  const mergedTransactions = useMergedPendingTransactions(
+    snapshot.transactions,
+    snapshot.creditCards,
+    snapshot.debitAccounts
+  );
 
   const rawPeriodLabel = getHomePeriodLabel(period, todayYmd, periodOffset);
   const periodLabel =
@@ -69,8 +75,8 @@ export function HomeDashboard({
 
   const periodTx = useMemo(
     () =>
-      filterByHomePeriod(snapshot.transactions, period, todayYmd, periodOffset),
-    [snapshot.transactions, period, todayYmd, periodOffset]
+      filterByHomePeriod(mergedTransactions, period, todayYmd, periodOffset),
+    [mergedTransactions, period, todayYmd, periodOffset]
   );
 
   const periodRewards = useMemo(
@@ -127,6 +133,19 @@ export function HomeDashboard({
         .slice(0, 4),
     [periodTx]
   );
+
+  const todaySummary = useMemo(() => {
+    let count = 0;
+    let spent = 0;
+    let income = 0;
+    for (const t of mergedTransactions) {
+      if (t.date !== todayYmd) continue;
+      count += 1;
+      if (t.type === "EXPENSE" || t.type === "RENT") spent += t.amount;
+      else if (t.type === "INCOME") income += t.amount;
+    }
+    return { count, spent, income };
+  }, [mergedTransactions, todayYmd]);
 
   const primaryCard = getPrimaryCreditCard(snapshot.creditCards);
   const orderedCards = useMemo(() => {
@@ -349,6 +368,7 @@ export function HomeDashboard({
             creditCards={snapshot.creditCards}
             debitAccounts={snapshot.debitAccounts}
             periodLabel={periodLabel}
+            todaySummary={todaySummary}
           />
         )}
       </div>
@@ -428,7 +448,7 @@ export function HomeDashboard({
             </Card>
 
             <DashboardCharts
-              transactions={snapshot.transactions}
+              transactions={mergedTransactions}
               creditCards={snapshot.creditCards}
               rewards={snapshot.rewards}
               period={period}

@@ -22,6 +22,7 @@ import {
 import type { HomePeriod } from "@/lib/finance-logic";
 import { cn } from "@/lib/utils";
 import { SecuritySettingsPanel, useBiometricSecurity } from "./biometric-lock";
+import { useOfflineSync } from "./offline-sync";
 import { useHomePeriod } from "./home/home-period-store";
 import {
   PermissionsSettingsCard,
@@ -130,6 +131,7 @@ export function SettingsView() {
     userEmail,
     lockNow,
   } = useBiometricSecurity();
+  const { clearUserOutbox } = useOfflineSync();
   const [homePeriod, setHomePeriod] = useHomePeriod();
   const [timeFormat, setTimeFormat] = useTimeFormat();
   const notifPerm = useNotificationPermission();
@@ -472,7 +474,10 @@ export function SettingsView() {
                       variant="outline"
                       size="sm"
                       className="text-muted-foreground hover:border-destructive/40 hover:text-destructive"
-                      onClick={() => signOut({ callbackUrl: "/login" })}
+                      onClick={() => {
+                        void clearUserOutbox();
+                        void signOut({ callbackUrl: "/login" });
+                      }}
                     >
                       <LogOut className="h-3.5 w-3.5" />
                       <span>Sign Out</span>

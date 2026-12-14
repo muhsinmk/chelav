@@ -12,6 +12,7 @@ export interface SavedSummary {
   amount: number;
   category: string;
   date: string;
+  queued?: boolean;
 }
 
 const SIGN: Record<TransactionType, string> = {
@@ -73,8 +74,15 @@ export function TransactionSuccess({
           </p>
           <p className="mt-3 text-sm font-medium">{summary.category}</p>
           <p className="mt-1 text-xs text-white/60">
-            Saved · {formatDate(summary.date)}
+            {summary.queued
+              ? `Saved locally · ${formatDate(summary.date)}`
+              : `Saved · ${formatDate(summary.date)}`}
           </p>
+          {summary.queued && (
+            <p className="mx-auto mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/20 px-3 py-1 text-[11px] font-medium text-white/90">
+              Will auto-sync to database when online
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col items-center gap-4 pb-2">

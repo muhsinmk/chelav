@@ -2,7 +2,7 @@
 
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { creditCards, db, loansEmis, transactions } from "@/db";
+import { creditCards, db, debitAccounts, loansEmis, transactions } from "@/db";
 import { requireUserEmail } from "@/lib/auth";
 import {
   advanceMonthlyDateWithDay,
@@ -46,9 +46,20 @@ const loanSchema = z
     next_emi_date: optionalIsoDateSchema,
     end_date: optionalIsoDateSchema,
     already_spent: z.boolean().optional().default(false),
+    credit_mode: z.enum(["BANK", "CASH", "NONE"]).optional().default("NONE"),
+    credit_account_id: optionalIdSchema,
+    credit_balance_on_create: z.boolean().optional().default(false),
+    notes: z.string().trim().max(500).optional().default(""),
     status: z.enum(["ACTIVE", "CLOSED"]).optional(),
   })
   .superRefine((p, ctx) => {
+    if (p.credit_mode === "BANK" && !p.credit_account_id) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["credit_account_id"],
+        message: "Select the bank account to credit or link.",
+      });
+    }
     if (p.loan_type !== "GOLD_LOAN" && p.monthly_emi <= 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -63,12 +74,17 @@ const loanSchema = z
         message: "Select the gold loan maturity date.",
       });
     }
-    if (!p.already_spent && p.principal_amount <= 0) {
+    if (
+      (!p.already_spent || p.loan_type === "GOLD_LOAN") &&
+      p.principal_amount <= 0
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["principal_amount"],
         message:
-          "Enter the principal amount unless the loan amount is already spent.",
+          p.loan_type === "GOLD_LOAN"
+            ? "Enter the gold loan principal amount."
+            : "Enter the principal amount unless the loan amount is already spent.",
       });
     }
     if (p.loan_type === "CC_EMI" && !p.linked_card_id) {
@@ -96,24 +112,52 @@ const loanSchema = z
     }
   });
 
-async function validateLinkedCard(
+async function validateLoanReferences(
   userEmail: string,
   p: z.infer<typeof loanSchema>
 ) {
-  if (!p.linked_card_id) return;
+  let creditAccount: {
+    id: string;
+    accountName: string;
+    last4: string;
+  } | null = null;
 
-  const [card] = await db
-    .select({ id: creditCards.id })
-    .from(creditCards)
-    .where(
-      and(
-        eq(creditCards.id, p.linked_card_id),
-        eq(creditCards.userEmail, userEmail)
+  if (p.linked_card_id) {
+    const [card] = await db
+      .select({ id: creditCards.id })
+      .from(creditCards)
+      .where(
+        and(
+          eq(creditCards.id, p.linked_card_id),
+          eq(creditCards.userEmail, userEmail)
+        )
       )
-    )
-    .limit(1);
+      .limit(1);
 
-  if (!card) throw new Error("Linked credit card not found");
+    if (!card) throw new Error("Linked credit card not found");
+  }
+
+  if (p.credit_mode === "BANK" && p.credit_account_id) {
+    const [acc] = await db
+      .select({
+        id: debitAccounts.id,
+        accountName: debitAccounts.accountName,
+        last4: debitAccounts.last4,
+      })
+      .from(debitAccounts)
+      .where(
+        and(
+          eq(debitAccounts.id, p.credit_account_id),
+          eq(debitAccounts.userEmail, userEmail)
+        )
+      )
+      .limit(1);
+
+    if (!acc) throw new Error("Selected bank account not found");
+    creditAccount = acc;
+  }
+
+  return { creditAccount };
 }
 
 function buildLoanFields(p: z.infer<typeof loanSchema>, closedAt = "") {
@@ -137,6 +181,9 @@ function buildLoanFields(p: z.infer<typeof loanSchema>, closedAt = "") {
     nextEmiDate: p.next_emi_date,
     endDate: p.end_date,
     alreadySpent: Boolean(p.already_spent),
+    creditMode: p.credit_mode,
+    creditAccountId: p.credit_mode === "BANK" ? p.credit_account_id : "",
+    notes: p.notes,
     status,
     closedAt: status === "CLOSED" ? closedAt : "",
   };
@@ -145,17 +192,89 @@ function buildLoanFields(p: z.infer<typeof loanSchema>, closedAt = "") {
 export async function addLoanEmiAction(input: z.input<typeof loanSchema>) {
   const userEmail = await requireUserEmail();
   const p = loanSchema.parse(input);
-  await validateLinkedCard(userEmail, p);
+  const { creditAccount } = await validateLoanReferences(userEmail, p);
   const id = generateId("LOAN");
   const now = new Date().toISOString();
 
-  await db.insert(loansEmis).values({
-    id,
-    userEmail,
-    ...buildLoanFields(p, now),
-  });
+  const ops: Promise<unknown>[] = [
+    db.insert(loansEmis).values({
+      id,
+      userEmail,
+      ...buildLoanFields(p, now),
+    }),
+  ];
+  const tagsToInvalidate: Array<"loans" | "accounts" | "transactions"> = [
+    "loans",
+  ];
 
-  invalidateUserCache(userEmail, ["loans"]);
+  const shouldCreditAccount =
+    !p.already_spent &&
+    p.principal_amount > 0 &&
+    p.credit_balance_on_create &&
+    (p.credit_mode === "BANK" || p.credit_mode === "CASH");
+
+  if (shouldCreditAccount && p.credit_mode === "BANK" && creditAccount) {
+    const accountLabel = creditAccount.last4
+      ? `${creditAccount.accountName} (••${creditAccount.last4})`
+      : creditAccount.accountName;
+    ops.push(
+      buildDebitDeltaUpdate(
+        userEmail,
+        creditAccount.id,
+        p.principal_amount,
+        p.principal_amount,
+        0,
+        now
+      ),
+      db.insert(transactions).values({
+        id: generateId("TX"),
+        userEmail,
+        date: todayISO(),
+        type: "INCOME",
+        category: "Loan Disbursement",
+        amount: p.principal_amount,
+        baseRentAmount: 0,
+        platformFee: 0,
+        bankFeeGst: 0,
+        paymentMode: "BANK_TRANSFER",
+        accountId: creditAccount.id,
+        accountName: accountLabel,
+        tags: "loan,disbursement",
+        notes: `${p.loan_name} disbursement credited`,
+        createdAt: now,
+        toAccountId: "",
+        toAccountName: "",
+      })
+    );
+    tagsToInvalidate.push("accounts", "transactions");
+  } else if (shouldCreditAccount && p.credit_mode === "CASH") {
+    ops.push(
+      db.insert(transactions).values({
+        id: generateId("TX"),
+        userEmail,
+        date: todayISO(),
+        type: "INCOME",
+        category: "Loan Disbursement",
+        amount: p.principal_amount,
+        baseRentAmount: 0,
+        platformFee: 0,
+        bankFeeGst: 0,
+        paymentMode: "CASH",
+        accountId: "CASH",
+        accountName: "Cash",
+        tags: "loan,disbursement",
+        notes: `${p.loan_name} disbursement received in cash`,
+        createdAt: now,
+        toAccountId: "",
+        toAccountName: "",
+      })
+    );
+    tagsToInvalidate.push("transactions");
+  }
+
+  await Promise.all(ops);
+
+  invalidateUserCache(userEmail, tagsToInvalidate);
   return { ok: true, id };
 }
 
@@ -166,7 +285,7 @@ export async function updateLoanEmiAction(
   const userEmail = await requireUserEmail();
   const validId = idSchema.parse(id);
   const p = loanSchema.parse(input);
-  await validateLinkedCard(userEmail, p);
+  await validateLoanReferences(userEmail, p);
   const current = await db
     .select({ closedAt: loansEmis.closedAt })
     .from(loansEmis)

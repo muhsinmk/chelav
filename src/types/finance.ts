@@ -22,6 +22,10 @@ export interface Transaction {
   created_at: string;
   to_account_id?: string;
   to_account_name?: string;
+  client_request_id?: string;
+  pending_sync?: boolean;
+  pending_status?: "PENDING" | "SYNCING" | "FAILED";
+  pending_error?: string;
 }
 
 export interface CreditCard {
@@ -74,17 +78,45 @@ export interface LoanEmi {
   next_emi_date: string; // YYYY-MM-DD
   end_date?: string; // YYYY-MM-DD or ""
   already_spent?: boolean;
+  credit_mode?: "BANK" | "CASH" | "NONE";
+  credit_account_id?: string;
+  notes?: string;
   status: "ACTIVE" | "CLOSED";
   closed_at?: string;
 }
 
+export type DebtSourceMode = "BANK" | "CASH" | "CREDIT_CARD" | "NONE";
+export type DebtSettlementMode =
+  "UPI" | "BANK_TRANSFER" | "CASH" | "CREDIT_CARD" | "NONE";
+
+export interface DebtPerson {
+  id: string;
+  name: string;
+  phone: string;
+  relation: string;
+  notes: string;
+  created_at: string;
+}
+
 export interface DebtRecord {
   id: string;
+  person_id?: string;
   person_name: string;
   direction: "LENT" | "BORROWED";
   total_amount: number;
   settled_amount: number;
   remaining_amount: number;
+  source_mode?: DebtSourceMode;
+  source_account_id?: string;
+  source_label?: string;
+  payment_tool?: string;
+  fee_amount?: number;
+  gst_amount?: number;
+  balance_tracked?: boolean;
+  settled_mode?: DebtSettlementMode;
+  settled_account_id?: string;
+  settled_account_label?: string;
+  settled_tool?: string;
   due_date: string; // YYYY-MM-DD
   status: "OPEN" | "PARTIAL" | "SETTLED";
   notes: string;
@@ -145,6 +177,7 @@ export interface FinanceSnapshot {
   debitAccounts: DebitAccount[];
   loans: LoanEmi[];
   debts: DebtRecord[];
+  debtPeople?: DebtPerson[];
   subscriptions: Subscription[];
   rewards: RewardCashback[];
   budgets: Budget[];

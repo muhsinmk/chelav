@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, History, Search, X } from "lucide-react";
+import { ArrowRight, Banknote, History, Search, X } from "lucide-react";
 import {
   computeAssetTransactionSummary,
   formatMonthLabel,
@@ -28,7 +28,7 @@ const emptySubscribe = () => () => {};
 
 export interface SelectedAssetMeta {
   id: string;
-  kind: "card" | "bank";
+  kind: "card" | "bank" | "cash";
   title: string;
   subtitle: string;
   logoKey?: string;
@@ -122,7 +122,7 @@ export function AssetTransactionsModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-0 pt-[env(safe-area-inset-top)] backdrop-blur-sm sm:items-center sm:p-4"
+      className="modal-backdrop-in fixed inset-0 z-[60] flex items-end justify-center bg-black/75 p-0 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:items-center sm:p-6"
       onClick={onClose}
     >
       <div
@@ -130,7 +130,7 @@ export function AssetTransactionsModal({
         aria-modal="true"
         aria-label={`${asset.title} transactions`}
         onClick={(e) => e.stopPropagation()}
-        className="sheet flex max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] w-full flex-col rounded-t-[28px] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-3 sm:max-h-[86dvh] sm:max-w-2xl sm:rounded-[28px] sm:p-6"
+        className="modal-panel-in sheet relative flex max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] w-full flex-col rounded-t-[28px] border border-border/90 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-3 shadow-[0_28px_90px_-16px_rgba(0,0,0,0.65)] ring-1 ring-black/5 dark:border-white/15 dark:shadow-[0_32px_100px_-12px_rgba(0,0,0,0.92)] dark:ring-white/10 sm:max-h-[86dvh] sm:max-w-2xl sm:rounded-[28px] sm:p-6"
       >
         {/* Mobile grab handle */}
         <div
@@ -141,13 +141,19 @@ export function AssetTransactionsModal({
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/70 pb-3.5">
           <div className="flex min-w-0 items-center gap-3">
-            <BankLogo
-              logoKey={asset.logoKey}
-              hint={asset.bankHint}
-              kind={asset.kind}
-              size="sm"
-              className="rounded-xl shadow-sm"
-            />
+            {asset.kind === "cash" ? (
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-500 shadow-sm">
+                <Banknote className="h-4 w-4" />
+              </span>
+            ) : (
+              <BankLogo
+                logoKey={asset.logoKey}
+                hint={asset.bankHint}
+                kind={asset.kind}
+                size="sm"
+                className="rounded-xl shadow-sm"
+              />
+            )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-base font-bold text-foreground">

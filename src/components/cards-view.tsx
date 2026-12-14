@@ -23,7 +23,7 @@ import {
   getPrimaryDebitAccount,
   getTransactionsForAsset,
 } from "@/lib/finance-logic";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import type {
   CardNetwork,
   CreditCard,
@@ -36,6 +36,7 @@ import {
 } from "./asset-transactions-modal";
 import { BankLogo, BankLogoPicker } from "./ui/bank-logo";
 import { ConfirmDialog } from "./ui/confirm-dialog";
+import { CurrencyAmount } from "./ui/currency";
 import {
   CARD_NETWORK_OPTIONS,
   CardNetworkLogo,
@@ -44,14 +45,12 @@ import {
 import {
   Button,
   Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   EmptyState,
   FieldLabel,
   Input,
   Select,
 } from "./ui/primitives";
+import { ModalDialog } from "./ui/modal-dialog";
 import { PageHero, useCommonActions } from "./ui/page-hero";
 import {
   getActionErrorMessage,
@@ -238,215 +237,209 @@ export function CardsView({
         ]}
       />
 
-      {showForm && (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {editingId ? "Edit Credit Card" : "New Credit Card"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form
-              onSubmit={handleSubmit}
-              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
-            >
-              <div>
-                <FieldLabel>Bank / Card Logo</FieldLabel>
-                <BankLogoPicker
-                  value={logoKey}
-                  kind="card"
-                  bankHint={`${issuer} ${cardName}`}
-                  onChange={(nextKey, bankLabel) => {
-                    setLogoKey(nextKey);
-                    if (nextKey === "amex") {
-                      setCardNetwork("AMEX");
-                    }
-                    if (bankLabel && !issuer.trim()) {
-                      setIssuer(bankLabel);
-                    }
-                  }}
-                />
-              </div>
-              <div>
-                <FieldLabel>Card Name</FieldLabel>
-                <Input
-                  placeholder="e.g. Federal Imperio / HDFC Infinia"
-                  value={cardName}
-                  onChange={(e) => setCardName(e.target.value)}
-                  required
-                />
-              </div>
-              <div>
-                <FieldLabel>Issuer Bank</FieldLabel>
-                <Input
-                  placeholder="e.g. Federal Bank"
-                  value={issuer}
-                  onChange={(e) => setIssuer(e.target.value)}
-                  required
-                />
-              </div>
-              <div>
-                <FieldLabel>Credit Limit</FieldLabel>
-                <Input
-                  type="number"
-                  placeholder="500000"
-                  value={limit}
-                  onChange={(e) => setLimit(e.target.value)}
-                  required
-                />
-              </div>
-              <div>
-                <FieldLabel>Current Used Amount</FieldLabel>
-                <Input
-                  type="number"
-                  placeholder="0"
-                  value={used}
-                  onChange={(e) => setUsed(e.target.value)}
-                />
-              </div>
-              <div>
-                <FieldLabel>Statement Day (1-31)</FieldLabel>
-                <Input
-                  type="number"
-                  min={1}
-                  max={31}
-                  placeholder="5"
-                  value={stmtDay}
-                  onChange={(e) => setStmtDay(e.target.value)}
-                  required
-                />
-              </div>
-              <div>
-                <FieldLabel>Due Day (1-31)</FieldLabel>
-                <Input
-                  type="number"
-                  min={1}
-                  max={31}
-                  placeholder="25"
-                  value={dueDay}
-                  onChange={(e) => setDueDay(e.target.value)}
-                  required
-                />
-              </div>
-              <div>
-                <FieldLabel>Base Reward %</FieldLabel>
-                <Input
-                  type="number"
-                  step="0.1"
-                  placeholder="0"
-                  value={rewardRate}
-                  onChange={(e) => setRewardRate(e.target.value)}
-                />
-              </div>
-              {editingId && (
-                <div>
-                  <FieldLabel>Status</FieldLabel>
-                  <Select
-                    value={status}
-                    onChange={(e) =>
-                      setStatus(e.target.value as CreditCard["status"])
-                    }
-                  >
-                    <option value="ACTIVE">Active</option>
-                    <option value="FROZEN">Frozen</option>
-                  </Select>
-                </div>
-              )}
-              <div className="sm:col-span-2 lg:col-span-4">
-                <FieldLabel>
-                  Card Network (Visa, RuPay, Mastercard...)
-                </FieldLabel>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                  {CARD_NETWORK_OPTIONS.map((net) => {
-                    const selected = cardNetwork === net.id;
-                    return (
-                      <button
-                        key={net.id}
-                        type="button"
-                        onClick={() => setCardNetwork(net.id)}
-                        className={cn(
-                          "flex h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-medium transition-all active:scale-95",
-                          selected
-                            ? "border-brand-500/50 bg-brand-500/15 text-foreground ring-1 ring-brand-500/30"
-                            : "border-border/70 bg-background/45 text-muted-foreground hover:border-foreground/20 hover:bg-accent/60 hover:text-foreground"
-                        )}
-                      >
-                        {net.id === "OTHER" ? (
-                          <span>{net.label}</span>
-                        ) : (
-                          <>
-                            <CardNetworkLogo network={net.id} size="sm" />
-                            <span className="sr-only">{net.label}</span>
-                          </>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="sm:col-span-2 lg:col-span-4">
-                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/70 bg-background/40 px-3.5 py-2.5 transition-colors hover:border-brand-500/40">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                        isPrimary
-                          ? "bg-brand-500/20 text-brand-400"
-                          : "bg-secondary text-muted-foreground"
-                      }`}
-                    >
-                      <Star
-                        className={`h-4 w-4 ${isPrimary ? "fill-current" : ""}`}
-                      />
-                    </span>
-                    <div className="min-w-0">
-                      <span className="block text-sm font-medium">
-                        Set as primary credit card
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        Auto-selected by default when logging card expenses,
-                        rent, and subscriptions
-                      </span>
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={isPrimary}
-                    onChange={(e) => setIsPrimary(e.target.checked)}
-                    className="h-4 w-4 shrink-0 accent-brand-500"
-                  />
-                </label>
-              </div>
-              <SaveStatusNotice
-                className="sm:col-span-2 lg:col-span-4"
-                isPending={isPending}
-                label={
-                  editingId
-                    ? "Updating credit card..."
-                    : "Saving credit card..."
+      <ModalDialog
+        open={showForm}
+        onClose={resetForm}
+        disabled={isPending}
+        size="xl"
+        eyebrow={editingId ? "Update Card" : "Add Credit Card"}
+        title={editingId ? "Edit Credit Card" : "New Credit Card"}
+      >
+        <form
+          onSubmit={handleSubmit}
+          className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <div>
+            <FieldLabel>Bank / Card Logo</FieldLabel>
+            <BankLogoPicker
+              value={logoKey}
+              kind="card"
+              bankHint={`${issuer} ${cardName}`}
+              onChange={(nextKey, bankLabel) => {
+                setLogoKey(nextKey);
+                if (nextKey === "amex") {
+                  setCardNetwork("AMEX");
                 }
-                error={formError}
-              />
-              <div className="sm:col-span-2 lg:col-span-4 flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isPending}
-                  onClick={resetForm}
+                if (bankLabel && !issuer.trim()) {
+                  setIssuer(bankLabel);
+                }
+              }}
+            />
+          </div>
+          <div>
+            <FieldLabel>Card Name</FieldLabel>
+            <Input
+              placeholder="e.g. Federal Imperio / HDFC Infinia"
+              value={cardName}
+              onChange={(e) => setCardName(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <FieldLabel>Issuer Bank</FieldLabel>
+            <Input
+              placeholder="e.g. Federal Bank"
+              value={issuer}
+              onChange={(e) => setIssuer(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <FieldLabel>Credit Limit</FieldLabel>
+            <Input
+              type="number"
+              placeholder="500000"
+              value={limit}
+              onChange={(e) => setLimit(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <FieldLabel>Current Used Amount</FieldLabel>
+            <Input
+              type="number"
+              placeholder="0"
+              value={used}
+              onChange={(e) => setUsed(e.target.value)}
+            />
+          </div>
+          <div>
+            <FieldLabel>Statement Day (1-31)</FieldLabel>
+            <Input
+              type="number"
+              min={1}
+              max={31}
+              placeholder="5"
+              value={stmtDay}
+              onChange={(e) => setStmtDay(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <FieldLabel>Due Day (1-31)</FieldLabel>
+            <Input
+              type="number"
+              min={1}
+              max={31}
+              placeholder="25"
+              value={dueDay}
+              onChange={(e) => setDueDay(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <FieldLabel>Base Reward %</FieldLabel>
+            <Input
+              type="number"
+              step="0.1"
+              placeholder="0"
+              value={rewardRate}
+              onChange={(e) => setRewardRate(e.target.value)}
+            />
+          </div>
+          {editingId && (
+            <div>
+              <FieldLabel>Status</FieldLabel>
+              <Select
+                value={status}
+                onChange={(e) =>
+                  setStatus(e.target.value as CreditCard["status"])
+                }
+              >
+                <option value="ACTIVE">Active</option>
+                <option value="FROZEN">Frozen</option>
+              </Select>
+            </div>
+          )}
+          <div className="sm:col-span-2 lg:col-span-4">
+            <FieldLabel>Card Network (Visa, RuPay, Mastercard...)</FieldLabel>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+              {CARD_NETWORK_OPTIONS.map((net) => {
+                const selected = cardNetwork === net.id;
+                return (
+                  <button
+                    key={net.id}
+                    type="button"
+                    onClick={() => setCardNetwork(net.id)}
+                    className={cn(
+                      "flex h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-medium transition-all active:scale-95",
+                      selected
+                        ? "border-brand-500/50 bg-brand-500/15 text-foreground ring-1 ring-brand-500/30"
+                        : "border-border/70 bg-background/45 text-muted-foreground hover:border-foreground/20 hover:bg-accent/60 hover:text-foreground"
+                    )}
+                  >
+                    {net.id === "OTHER" ? (
+                      <span>{net.label}</span>
+                    ) : (
+                      <>
+                        <CardNetworkLogo network={net.id} size="sm" />
+                        <span className="sr-only">{net.label}</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/70 bg-background/40 px-3.5 py-2.5 transition-colors hover:border-brand-500/40">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span
+                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    isPrimary
+                      ? "bg-brand-500/20 text-brand-400"
+                      : "bg-secondary text-muted-foreground"
+                  }`}
                 >
-                  Cancel
-                </Button>
-                <Button type="submit" loading={isPending}>
-                  {isPending
-                    ? "Saving..."
-                    : editingId
-                      ? "Update Card"
-                      : "Save Card"}
-                </Button>
+                  <Star
+                    className={`h-4 w-4 ${isPrimary ? "fill-current" : ""}`}
+                  />
+                </span>
+                <div className="min-w-0">
+                  <span className="block text-sm font-medium">
+                    Set as primary credit card
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    Auto-selected by default when logging card expenses, rent,
+                    and subscriptions
+                  </span>
+                </div>
               </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+              <input
+                type="checkbox"
+                checked={isPrimary}
+                onChange={(e) => setIsPrimary(e.target.checked)}
+                className="h-4 w-4 shrink-0 accent-brand-500"
+              />
+            </label>
+          </div>
+          <SaveStatusNotice
+            className="sm:col-span-2 lg:col-span-4"
+            isPending={isPending}
+            label={
+              editingId ? "Updating credit card..." : "Saving credit card..."
+            }
+            error={formError}
+          />
+          <div className="sm:col-span-2 lg:col-span-4 flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isPending}
+              onClick={resetForm}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" loading={isPending}>
+              {isPending
+                ? "Saving..."
+                : editingId
+                  ? "Update Card"
+                  : "Save Card"}
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {optimisticCards.length === 0 ? (
         <EmptyState
@@ -479,19 +472,26 @@ export function CardsView({
               <Card
                 key={card.id}
                 className={cn(
-                  "relative flex flex-col justify-between overflow-hidden rounded-[22px] border p-4 text-white transition-all duration-200",
+                  "group relative flex flex-col justify-between overflow-hidden rounded-[24px] border p-4 text-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.68)] active:scale-[0.992] sm:p-5",
                   card.is_primary
-                    ? "border-brand-400/55 ring-1 ring-brand-500/25"
+                    ? "border-brand-400/55 ring-1 ring-brand-500/30"
                     : isFrozen
-                      ? "border-sky-300/20"
-                      : "border-white/10 hover:border-white/25"
+                      ? "border-sky-300/25 hover:border-sky-300/40"
+                      : "border-white/12 hover:border-white/25"
                 )}
                 style={{
                   background: isFrozen
-                    ? "radial-gradient(90% 130% at 15% 0%, rgba(125,211,252,0.18) 0%, transparent 65%), linear-gradient(145deg, #1b2432 0%, #111722 70%, #0b0f17 100%)"
-                    : "radial-gradient(95% 135% at 18% 0%, rgba(212,62,82,0.42) 0%, transparent 62%), radial-gradient(80% 100% at 95% 100%, rgba(153,27,45,0.34) 0%, transparent 60%), linear-gradient(145deg, #3c1219 0%, #1d090d 62%, #110608 100%)",
+                    ? "radial-gradient(90% 130% at 15% 0%, rgba(125,211,252,0.2) 0%, transparent 65%), linear-gradient(145deg, #1b2432 0%, #111722 70%, #0b0f17 100%)"
+                    : "radial-gradient(95% 135% at 18% 0%, rgba(212,62,82,0.44) 0%, transparent 62%), radial-gradient(80% 100% at 95% 100%, rgba(153,27,45,0.34) 0%, transparent 60%), linear-gradient(145deg, #3c1219 0%, #1d090d 62%, #110608 100%)",
                 }}
               >
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    "pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent to-transparent",
+                    isFrozen ? "via-sky-300/45" : "via-white/30"
+                  )}
+                />
                 <button
                   type="button"
                   onClick={() =>
@@ -513,17 +513,17 @@ export function CardsView({
                 >
                   {/* Row 1: Bank App Icon + Name + Digits + Status Pills */}
                   <div className="flex items-start justify-between gap-2.5">
-                    <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex min-w-0 items-center gap-3">
                       <BankLogo
                         logoKey={card.logo_key}
                         hint={`${card.issuer} ${card.card_name}`}
                         kind="card"
-                        size="sm"
-                        className="rounded-[10px] shadow-md ring-white/20"
+                        size="md"
+                        className="rounded-xl shadow-md ring-1 ring-white/20 transition-transform duration-200 group-hover:scale-[1.04]"
                       />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <h3 className="truncate text-sm font-semibold tracking-tight text-white">
+                          <h3 className="truncate text-[15px] font-bold tracking-tight text-white">
                             {card.card_name}
                           </h3>
                           <Wifi
@@ -531,7 +531,7 @@ export function CardsView({
                             className="h-3.5 w-3.5 shrink-0 rotate-90 text-white/45"
                           />
                         </div>
-                        <p className="truncate text-[11px] text-white/65 tabular-nums">
+                        <p className="mt-0.5 truncate text-[11px] text-white/65 tabular-nums">
                           {card.issuer}
                           {card.last4 ? ` · •••• ${card.last4}` : ""}
                         </p>
@@ -567,70 +567,81 @@ export function CardsView({
                             : `Due in ${rem.daysLeft}d`}
                         </span>
                       ) : (
-                        <span className="rounded-full bg-emerald-500/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 ring-1 ring-emerald-300/25">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 ring-1 ring-emerald-300/25">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
                           Active
                         </span>
                       )}
                     </div>
                   </div>
 
-                  {/* Row 2: Used / Available Balance + Chip & Card Network Logo */}
-                  <div className="mt-4 flex items-end justify-between gap-3">
+                  {/* Row 2: Used / Available Balance + Metallic Chip & Network Logo */}
+                  <div className="mt-4 flex items-end justify-between gap-3 rounded-2xl border border-white/10 bg-black/20 p-3">
                     <div className="min-w-0">
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-xl font-bold tracking-tight text-white tabular-nums">
-                          {formatCurrency(card.used_amount)}
-                        </span>
-                        <span className="text-[11px] font-medium text-white/55">
-                          used
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-white/55">
+                        Current Spend
+                      </span>
+                      <div className="mt-0.5 flex items-baseline gap-1.5">
+                        <span className="text-xl font-extrabold tracking-tight text-white tabular-nums sm:text-2xl">
+                          <CurrencyAmount value={card.used_amount} />
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[11px] text-white/70 tabular-nums">
-                        Avail{" "}
-                        <span className="font-semibold text-emerald-300">
-                          {formatCurrency(card.available_balance)}
-                        </span>{" "}
-                        <span className="text-white/40">/</span> Limit{" "}
-                        <span className="text-white/85">
-                          {formatCurrency(card.credit_limit)}
+                      <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-white/70 tabular-nums">
+                        <span>
+                          Avail{" "}
+                          <span className="font-semibold text-emerald-300">
+                            <CurrencyAmount value={card.available_balance} />
+                          </span>
+                        </span>
+                        <span className="text-white/35">·</span>
+                        <span>
+                          Limit{" "}
+                          <span className="font-medium text-white/90">
+                            <CurrencyAmount value={card.credit_limit} />
+                          </span>
                         </span>
                       </p>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 flex-col items-end gap-2">
                       <div
                         aria-hidden="true"
-                        className="h-5 w-7 rounded-[4px] border border-amber-200/45 bg-gradient-to-br from-amber-200/80 via-amber-300/55 to-amber-500/65 shadow-inner"
-                      />
+                        className="relative h-5 w-7 overflow-hidden rounded-[5px] border border-amber-200/50 bg-gradient-to-br from-amber-200/85 via-amber-300/55 to-amber-500/70 shadow-inner"
+                      >
+                        <span className="absolute inset-x-0 top-1/2 h-[1px] -translate-y-1/2 bg-amber-950/30" />
+                        <span className="absolute inset-y-0 left-1/2 w-[1px] -translate-x-1/2 bg-amber-950/30" />
+                      </div>
                       {displayNetwork && displayNetwork !== "OTHER" && (
                         <CardNetworkLogo network={displayNetwork} size="sm" />
                       )}
                     </div>
                   </div>
 
-                  {/* Row 3: Slim Utilization Bar + Compact Billing Info */}
+                  {/* Row 3: Utilization Bar + Compact Billing Info */}
                   <div className="mt-3 space-y-1.5">
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-white/10 p-[1px]">
                       <div
                         className={cn(
-                          "h-full rounded-full transition-all duration-300",
+                          "h-full rounded-full transition-all duration-500",
                           pct >= 70
-                            ? "bg-rose-400"
+                            ? "bg-gradient-to-r from-rose-500 to-rose-300"
                             : pct >= 30
-                              ? "bg-amber-400"
-                              : "bg-emerald-400"
+                              ? "bg-gradient-to-r from-amber-500 to-amber-300"
+                              : "bg-gradient-to-r from-emerald-500 to-emerald-300"
                         )}
-                        style={{ width: `${pct}%` }}
+                        style={{
+                          width: `${pct > 0 ? Math.max(3, pct) : 0}%`,
+                        }}
                       />
                     </div>
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-white/60 tabular-nums">
-                      <span>
-                        {pct.toFixed(1)}% utilized · Bill {card.statement_date}{" "}
-                        · Due {card.due_date}
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-white/65 tabular-nums">
+                      <span className="truncate">
+                        {pct.toFixed(1)}% used · Bill {card.statement_date} ·
+                        Due {card.due_date}
                       </span>
-                      <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-white/85">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-white/90 transition-transform duration-200 group-hover:translate-x-0.5">
                         {cardTxCount} txn{cardTxCount === 1 ? "" : "s"}
-                        <ChevronRight className="h-3 w-3 opacity-75" />
+                        <ChevronRight className="h-3.5 w-3.5 opacity-80" />
                       </span>
                     </div>
                   </div>

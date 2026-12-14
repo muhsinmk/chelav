@@ -16,6 +16,7 @@ import {
 } from "@/lib/utils";
 import { formatRentPlatformLabel } from "@/lib/rent-platforms";
 import type { CreditCard, DebitAccount, Transaction } from "@/types/finance";
+import { useMergedPendingTransactions } from "./offline-sync";
 import { TransactionRowContent } from "./home/recent-transactions";
 import { BankLogo } from "./ui/bank-logo";
 import { CategoryIcon } from "./ui/category-icon";
@@ -59,6 +60,11 @@ export function PaymentHistoryView({
   const [timeFormat] = useTimeFormat();
   const { isSwitching, triggerSwitch } = useOptionSwitchSkeleton(140);
   const { categories: masterCategories } = useShell();
+  const mergedTransactions = useMergedPendingTransactions(
+    transactions,
+    creditCards,
+    debitAccounts
+  );
 
   const cardById = useMemo(
     () => new Map(creditCards.map((c) => [c.id, c])),
@@ -97,28 +103,28 @@ export function PaymentHistoryView({
 
   const categories = useMemo(() => {
     const set = new Set<string>(masterCategories.map((c) => c.name));
-    for (const t of transactions) {
+    for (const t of mergedTransactions) {
       if (t.category) set.add(t.category);
     }
     return Array.from(set).sort();
-  }, [masterCategories, transactions]);
+  }, [masterCategories, mergedTransactions]);
 
   const months = useMemo(() => {
     const set = new Set<string>();
     if (monthFilter !== "ALL" && /^\d{4}-\d{2}$/.test(monthFilter)) {
       set.add(monthFilter);
     }
-    for (const t of transactions) {
+    for (const t of mergedTransactions) {
       if (t.date && t.date.length >= 7) {
         set.add(t.date.slice(0, 7));
       }
     }
     return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [transactions, monthFilter]);
+  }, [mergedTransactions, monthFilter]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return [...transactions]
+    return [...mergedTransactions]
       .sort(
         (a, b) =>
           b.date.localeCompare(a.date) ||
@@ -151,7 +157,7 @@ export function PaymentHistoryView({
         );
       });
   }, [
-    transactions,
+    mergedTransactions,
     query,
     accountFilter,
     typeFilter,

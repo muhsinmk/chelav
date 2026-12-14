@@ -96,9 +96,9 @@ export function clearChallengeCookie(response: NextResponse, secure: boolean) {
 
 export function getUnlockTtlMs(idleTimeoutMinutes: IdleTimeoutMinutes): number {
   if (idleTimeoutMinutes === 0) {
-    // Immediate-on-reopen is enforced via tab/PWA launch lifecycle + visibility lock;
-    // keep the HTTP-only cookie valid for 30 min during active uninterrupted use.
-    return 30 * 60 * 1000;
+    // Session-scoped unlock: omits maxAge so cookie clears on app/browser close,
+    // while keeping background app switches unlocked for up to 12 hours.
+    return 12 * 60 * 60 * 1000;
   }
   return idleTimeoutMinutes * 60 * 1000;
 }

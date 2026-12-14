@@ -27,6 +27,7 @@ import {
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
 import { ConfirmDialog } from "./ui/confirm-dialog";
+import { ModalDialog } from "./ui/modal-dialog";
 import {
   getActionErrorMessage,
   isOfflineNow,
@@ -178,188 +179,183 @@ export function RewardsView({
         ]}
       />
 
-      {showForm && (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {editingId
-                ? "Edit Reward / Gift Card"
-                : "Log Cashback, Points Value, or Gift Card"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form
-              onSubmit={handleSubmit}
-              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      <ModalDialog
+        open={showForm}
+        onClose={resetForm}
+        disabled={isPending}
+        size="lg"
+        eyebrow={editingId ? "Update Reward" : "Add Reward / Gift Card"}
+        title={
+          editingId
+            ? "Edit Reward / Gift Card"
+            : "Log Cashback, Points Value, or Gift Card"
+        }
+      >
+        <form
+          onSubmit={handleSubmit}
+          className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          <div>
+            <FieldLabel>Date</FieldLabel>
+            <DatePicker value={date} onChange={setDate} required />
+          </div>
+          <div>
+            <FieldLabel>Reward Type</FieldLabel>
+            <Select
+              value={rewardType}
+              onChange={(e) =>
+                setRewardType(e.target.value as RewardCashback["reward_type"])
+              }
             >
-              <div>
-                <FieldLabel>Date</FieldLabel>
-                <DatePicker value={date} onChange={setDate} required />
-              </div>
-              <div>
-                <FieldLabel>Reward Type</FieldLabel>
-                <Select
-                  value={rewardType}
-                  onChange={(e) =>
-                    setRewardType(
-                      e.target.value as RewardCashback["reward_type"]
-                    )
-                  }
+              <option value="CASHBACK">Cashback</option>
+              <option value="REWARD_POINTS">Reward Points Value</option>
+              <option value="GIFT_CARD">Brand Gift Card</option>
+            </Select>
+          </div>
+          <div>
+            <FieldLabel>Source / Brand</FieldLabel>
+            <Input
+              placeholder="e.g. Amazon Pay"
+              value={brand}
+              onChange={(e) => setBrand(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <FieldLabel>Linked Credit Card</FieldLabel>
+            <Select value={cardId} onChange={(e) => setCardId(e.target.value)}>
+              <option value="">Optional</option>
+              {creditCards.map((c) => (
+                <option
+                  key={c.id}
+                  value={c.id}
+                  data-bank-logo={c.logo_key || ""}
+                  data-bank-hint={`${c.issuer} ${c.card_name}`}
+                  data-bank-kind="card"
                 >
-                  <option value="CASHBACK">Cashback</option>
-                  <option value="REWARD_POINTS">Reward Points Value</option>
-                  <option value="GIFT_CARD">Brand Gift Card</option>
-                </Select>
-              </div>
+                  {c.card_name}
+                  {c.last4 ? ` (••${c.last4})` : ""}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <FieldLabel>Linked Transaction</FieldLabel>
+            <Select value={txId} onChange={(e) => setTxId(e.target.value)}>
+              <option value="">Optional</option>
+              {transactions.slice(0, 25).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.date} · {t.category} ({formatCurrency(t.amount)})
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <FieldLabel>Gross Spend</FieldLabel>
+            <Input
+              type="number"
+              step="0.01"
+              placeholder="0.00"
+              value={grossSpend}
+              onChange={(e) => setGrossSpend(e.target.value)}
+            />
+          </div>
+          <div>
+            <FieldLabel>Reward / Cashback Value</FieldLabel>
+            <Input
+              type="number"
+              step="0.01"
+              placeholder="0.00"
+              value={rewardValue}
+              onChange={(e) => setRewardValue(e.target.value)}
+              required
+            />
+          </div>
+          {rewardType === "GIFT_CARD" ? (
+            <>
               <div>
-                <FieldLabel>Source / Brand</FieldLabel>
-                <Input
-                  placeholder="e.g. Amazon Pay"
-                  value={brand}
-                  onChange={(e) => setBrand(e.target.value)}
-                  required
-                />
-              </div>
-              <div>
-                <FieldLabel>Linked Credit Card</FieldLabel>
-                <Select
-                  value={cardId}
-                  onChange={(e) => setCardId(e.target.value)}
-                >
-                  <option value="">Optional</option>
-                  {creditCards.map((c) => (
-                    <option
-                      key={c.id}
-                      value={c.id}
-                      data-bank-logo={c.logo_key || ""}
-                      data-bank-hint={`${c.issuer} ${c.card_name}`}
-                      data-bank-kind="card"
-                    >
-                      {c.card_name}
-                      {c.last4 ? ` (••${c.last4})` : ""}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <FieldLabel>Linked Transaction</FieldLabel>
-                <Select value={txId} onChange={(e) => setTxId(e.target.value)}>
-                  <option value="">Optional</option>
-                  {transactions.slice(0, 25).map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.date} · {t.category} ({formatCurrency(t.amount)})
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <FieldLabel>Gross Spend</FieldLabel>
+                <FieldLabel>Gift Card Balance</FieldLabel>
                 <Input
                   type="number"
                   step="0.01"
-                  placeholder="0.00"
-                  value={grossSpend}
-                  onChange={(e) => setGrossSpend(e.target.value)}
+                  placeholder="Remaining balance"
+                  value={gcBalance}
+                  onChange={(e) => setGcBalance(e.target.value)}
                 />
               </div>
               <div>
-                <FieldLabel>Reward / Cashback Value</FieldLabel>
-                <Input
-                  type="number"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={rewardValue}
-                  onChange={(e) => setRewardValue(e.target.value)}
-                  required
+                <FieldLabel>Expiry Date (Optional)</FieldLabel>
+                <DatePicker
+                  value={expiryDate}
+                  onChange={setExpiryDate}
+                  placeholder="No Expiry"
+                  allowClear
                 />
               </div>
-              {rewardType === "GIFT_CARD" ? (
-                <>
-                  <div>
-                    <FieldLabel>Gift Card Balance</FieldLabel>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      placeholder="Remaining balance"
-                      value={gcBalance}
-                      onChange={(e) => setGcBalance(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <FieldLabel>Expiry Date (Optional)</FieldLabel>
-                    <DatePicker
-                      value={expiryDate}
-                      onChange={setExpiryDate}
-                      placeholder="No Expiry"
-                      allowClear
-                    />
-                  </div>
-                </>
-              ) : (
-                <div>
-                  <FieldLabel>Notes</FieldLabel>
-                  <Input
-                    placeholder="Optional memo"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                  />
-                </div>
-              )}
-              {editingId && (
-                <div>
-                  <FieldLabel>Status</FieldLabel>
-                  <Select
-                    value={status}
-                    onChange={(e) =>
-                      setStatus(e.target.value as RewardCashback["status"])
-                    }
-                  >
-                    <option value="ACTIVE">Active</option>
-                    <option value="REDEEMED">Redeemed</option>
-                    <option value="EXPIRED">Expired</option>
-                  </Select>
-                </div>
-              )}
-              <SaveStatusNotice
-                className="sm:col-span-2 lg:col-span-4"
-                isPending={isPending}
-                label={editingId ? "Updating reward..." : "Saving reward..."}
-                error={formError}
+            </>
+          ) : (
+            <div>
+              <FieldLabel>Notes</FieldLabel>
+              <Input
+                placeholder="Optional memo"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
               />
-              <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3 pt-1">
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  Net Effective Spend:{" "}
-                  <strong className="text-foreground">
-                    {formatCurrency(
-                      Math.max(
-                        0,
-                        (Number(grossSpend) || 0) - (Number(rewardValue) || 0)
-                      )
-                    )}
-                  </strong>
-                </span>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={isPending}
-                    onClick={resetForm}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" loading={isPending}>
-                    {isPending
-                      ? "Saving..."
-                      : editingId
-                        ? "Update Reward"
-                        : "Save Reward"}
-                  </Button>
-                </div>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+            </div>
+          )}
+          {editingId && (
+            <div>
+              <FieldLabel>Status</FieldLabel>
+              <Select
+                value={status}
+                onChange={(e) =>
+                  setStatus(e.target.value as RewardCashback["status"])
+                }
+              >
+                <option value="ACTIVE">Active</option>
+                <option value="REDEEMED">Redeemed</option>
+                <option value="EXPIRED">Expired</option>
+              </Select>
+            </div>
+          )}
+          <SaveStatusNotice
+            className="sm:col-span-2 lg:col-span-3"
+            isPending={isPending}
+            label={editingId ? "Updating reward..." : "Saving reward..."}
+            error={formError}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3 sm:col-span-2 lg:col-span-3">
+            <span className="text-xs text-muted-foreground tabular-nums">
+              Net Effective Spend:{" "}
+              <strong className="text-foreground">
+                {formatCurrency(
+                  Math.max(
+                    0,
+                    (Number(grossSpend) || 0) - (Number(rewardValue) || 0)
+                  )
+                )}
+              </strong>
+            </span>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isPending}
+                onClick={resetForm}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" loading={isPending}>
+                {isPending
+                  ? "Saving..."
+                  : editingId
+                    ? "Update Reward"
+                    : "Save Reward"}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </ModalDialog>
 
       {rewards.length === 0 ? (
         <EmptyState

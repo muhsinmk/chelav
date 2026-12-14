@@ -17,6 +17,31 @@ const GLYPH_CLASSES: Record<ModeIconSize, string> = {
   sm: "h-4 w-4",
 };
 
+export function UpiLogoSvg({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+      <rect width="64" height="64" fill="#FFFFFF" />
+      {/* Official NPCI UPI grey italicized wordmark + orange & green triangles */}
+      <path
+        d="M12.0 22.0 H15.5 L10.3 37.7 H16.0 L21.2 22.0 H24.7 L18.2 41.5 H5.5 L12.0 22.0 Z"
+        fill="#707072"
+      />
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M27.0 22.0 H39.4 L35.4 34.4 H26.4 L24.0 41.5 H20.5 L27.0 22.0 Z M29.8 25.6 L28.1 30.8 H33.0 L34.7 25.6 H29.8 Z"
+        fill="#707072"
+      />
+      <polygon
+        points="41.8,22.0 45.3,22.0 38.8,41.5 35.3,41.5"
+        fill="#707072"
+      />
+      <polygon points="52.5,20.5 54.8,32.8 42.8,43.0" fill="#F37021" />
+      <polygon points="55.6,21.0 58.6,32.8 46.2,42.8" fill="#008B45" />
+    </svg>
+  );
+}
+
 export function PaymentModeIcon({
   mode,
   size = "xs",
@@ -34,26 +59,12 @@ export function PaymentModeIcon({
       <span
         title={title}
         className={cn(
-          "inline-flex shrink-0 items-center justify-center bg-white/95 shadow-sm ring-1 ring-black/15 dark:ring-white/20",
+          "inline-flex shrink-0 items-center justify-center overflow-hidden bg-white shadow-sm ring-1 ring-black/15 dark:ring-white/20",
           SIZE_CLASSES[size],
           className
         )}
       >
-        <svg
-          viewBox="0 0 24 24"
-          className={size === "xs" ? "h-4 w-4" : "h-5 w-5"}
-          aria-hidden="true"
-        >
-          {/* NPCI UPI double-chevron emblem */}
-          <path
-            d="M5.5 4.5 13 12 5.5 19.5h4L17 12 9.5 4.5h-4Z"
-            fill="#097939"
-          />
-          <path
-            d="M10.5 4.5 18 12l-7.5 7.5h4L22 12l-7.5-7.5h-4Z"
-            fill="#EC671A"
-          />
-        </svg>
+        <UpiLogoSvg className="h-full w-full" />
       </span>
     );
   }

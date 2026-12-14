@@ -44,6 +44,7 @@ import {
 } from "./ui/primitives";
 import { PageHero, useCommonActions } from "./ui/page-hero";
 import { ConfirmDialog } from "./ui/confirm-dialog";
+import { ModalDialog } from "./ui/modal-dialog";
 import { useShell } from "./shell-context";
 import {
   getActionErrorMessage,
@@ -192,186 +193,180 @@ export function SubscriptionsView({
         ]}
       />
 
-      {showForm && (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {editingId ? "Edit Subscription" : "New Subscription"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form
-              onSubmit={handleSubmit}
-              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      <ModalDialog
+        open={showForm}
+        onClose={resetForm}
+        disabled={isPending}
+        size="lg"
+        eyebrow={editingId ? "Update Subscription" : "Add Subscription"}
+        title={editingId ? "Edit Subscription" : "New Subscription"}
+      >
+        <form
+          onSubmit={handleSubmit}
+          className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          <div>
+            <FieldLabel>Service Name</FieldLabel>
+            <Input
+              placeholder="e.g. Spotify, iCloud+"
+              value={serviceName}
+              onChange={(e) => setServiceName(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <FieldLabel>Category</FieldLabel>
+            <Input
+              list="subscription-category-options"
+              placeholder="Software / Cloud"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              required
+            />
+            <datalist id="subscription-category-options">
+              {subscriptionCategories.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </div>
+          <div>
+            <FieldLabel>Amount</FieldLabel>
+            <Input
+              type="number"
+              step="0.01"
+              placeholder="0.00"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <FieldLabel>Billing Cycle</FieldLabel>
+            <Select
+              value={cycle}
+              onChange={(e) =>
+                setCycle(e.target.value as Subscription["billing_cycle"])
+              }
             >
-              <div>
-                <FieldLabel>Service Name</FieldLabel>
-                <Input
-                  placeholder="e.g. Spotify, iCloud+"
-                  value={serviceName}
-                  onChange={(e) => setServiceName(e.target.value)}
-                  required
-                />
-              </div>
-              <div>
-                <FieldLabel>Category</FieldLabel>
-                <Input
-                  list="subscription-category-options"
-                  placeholder="Software / Cloud"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  required
-                />
-                <datalist id="subscription-category-options">
-                  {subscriptionCategories.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
-              </div>
-              <div>
-                <FieldLabel>Amount</FieldLabel>
-                <Input
-                  type="number"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  required
-                />
-              </div>
-              <div>
-                <FieldLabel>Billing Cycle</FieldLabel>
-                <Select
-                  value={cycle}
-                  onChange={(e) =>
-                    setCycle(e.target.value as Subscription["billing_cycle"])
-                  }
-                >
-                  <option value="MONTHLY">Monthly</option>
-                  <option value="QUARTERLY">Quarterly</option>
-                  <option value="YEARLY">Yearly</option>
-                </Select>
-              </div>
-              <div>
-                <FieldLabel>Payment Mode</FieldLabel>
-                <Select
-                  value={mode}
-                  onChange={(e) => {
-                    const nextMode = e.target.value as PaymentMode;
-                    setMode(nextMode);
-                    if (!editingId) {
-                      setAccountId(
-                        nextMode === "CREDIT_CARD"
-                          ? primaryCardId
-                          : primaryDebitId
-                      );
-                    }
-                  }}
-                >
-                  <option value="CREDIT_CARD" data-payment-mode="CREDIT_CARD">
-                    Credit Card
-                  </option>
-                  <option value="DEBIT_CARD" data-payment-mode="DEBIT_CARD">
-                    Debit Card
-                  </option>
-                  <option value="UPI" data-payment-mode="UPI">
-                    UPI AutoPay
-                  </option>
-                </Select>
-              </div>
-              <div>
-                <FieldLabel>Linked Card / Account</FieldLabel>
-                <Select
-                  value={accountId}
-                  onChange={(e) => setAccountId(e.target.value)}
-                >
-                  <option value="">Select Card / Account</option>
-                  {creditCards.map((c) => (
-                    <option
-                      key={c.id}
-                      value={c.id}
-                      data-bank-logo={c.logo_key || ""}
-                      data-bank-hint={`${c.issuer} ${c.card_name}`}
-                      data-bank-kind="card"
-                    >
-                      {c.card_name}
-                      {c.last4 ? ` (••${c.last4})` : ""}
-                    </option>
-                  ))}
-                  {debitAccounts.map((a) => (
-                    <option
-                      key={a.id}
-                      value={a.id}
-                      data-bank-logo={a.logo_key || ""}
-                      data-bank-hint={`${a.bank_name} ${a.account_name}`}
-                      data-bank-kind="bank"
-                    >
-                      {a.account_name} (••{a.last4})
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <FieldLabel>Next Renewal Date</FieldLabel>
-                <DatePicker
-                  value={renewalDate}
-                  onChange={setRenewalDate}
-                  required
-                />
-              </div>
-              {editingId && (
-                <div>
-                  <FieldLabel>Status</FieldLabel>
-                  <Select
-                    value={status}
-                    onChange={(e) =>
-                      setStatus(e.target.value as Subscription["status"])
-                    }
-                  >
-                    <option value="ACTIVE">Active</option>
-                    <option value="PAUSED">Paused</option>
-                    <option value="CANCELLED">Cancelled</option>
-                  </Select>
-                </div>
-              )}
-              <SaveStatusNotice
-                className="sm:col-span-2 lg:col-span-4"
-                isPending={isPending}
-                label={
-                  editingId
-                    ? "Updating subscription..."
-                    : "Saving subscription..."
+              <option value="MONTHLY">Monthly</option>
+              <option value="QUARTERLY">Quarterly</option>
+              <option value="YEARLY">Yearly</option>
+            </Select>
+          </div>
+          <div>
+            <FieldLabel>Payment Mode</FieldLabel>
+            <Select
+              value={mode}
+              onChange={(e) => {
+                const nextMode = e.target.value as PaymentMode;
+                setMode(nextMode);
+                if (!editingId) {
+                  setAccountId(
+                    nextMode === "CREDIT_CARD" ? primaryCardId : primaryDebitId
+                  );
                 }
-                error={formError}
+              }}
+            >
+              <option value="CREDIT_CARD" data-payment-mode="CREDIT_CARD">
+                Credit Card
+              </option>
+              <option value="DEBIT_CARD" data-payment-mode="DEBIT_CARD">
+                Debit Card
+              </option>
+              <option value="UPI" data-payment-mode="UPI">
+                UPI AutoPay
+              </option>
+            </Select>
+          </div>
+          <div>
+            <FieldLabel>Linked Card / Account</FieldLabel>
+            <Select
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+            >
+              <option value="">Select Card / Account</option>
+              {creditCards.map((c) => (
+                <option
+                  key={c.id}
+                  value={c.id}
+                  data-bank-logo={c.logo_key || ""}
+                  data-bank-hint={`${c.issuer} ${c.card_name}`}
+                  data-bank-kind="card"
+                >
+                  {c.card_name}
+                  {c.last4 ? ` (••${c.last4})` : ""}
+                </option>
+              ))}
+              {debitAccounts.map((a) => (
+                <option
+                  key={a.id}
+                  value={a.id}
+                  data-bank-logo={a.logo_key || ""}
+                  data-bank-hint={`${a.bank_name} ${a.account_name}`}
+                  data-bank-kind="bank"
+                >
+                  {a.account_name} (••{a.last4})
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <FieldLabel>Next Renewal Date</FieldLabel>
+            <DatePicker
+              value={renewalDate}
+              onChange={setRenewalDate}
+              required
+            />
+          </div>
+          {editingId && (
+            <div>
+              <FieldLabel>Status</FieldLabel>
+              <Select
+                value={status}
+                onChange={(e) =>
+                  setStatus(e.target.value as Subscription["status"])
+                }
+              >
+                <option value="ACTIVE">Active</option>
+                <option value="PAUSED">Paused</option>
+                <option value="CANCELLED">Cancelled</option>
+              </Select>
+            </div>
+          )}
+          <SaveStatusNotice
+            className="sm:col-span-2 lg:col-span-3"
+            isPending={isPending}
+            label={
+              editingId ? "Updating subscription..." : "Saving subscription..."
+            }
+            error={formError}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3 sm:col-span-2 lg:col-span-3">
+            <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={autoDebit}
+                onChange={(e) => setAutoDebit(e.target.checked)}
+                className="rounded border-input"
               />
-              <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3">
-                <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={autoDebit}
-                    onChange={(e) => setAutoDebit(e.target.checked)}
-                    className="rounded border-input"
-                  />
-                  Auto-Debit Enabled
-                </label>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={isPending}
-                    onClick={resetForm}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" loading={isPending}>
-                    {isPending ? "Saving..." : editingId ? "Update" : "Save"}
-                  </Button>
-                </div>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+              Auto-Debit Enabled
+            </label>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isPending}
+                onClick={resetForm}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" loading={isPending}>
+                {isPending ? "Saving..." : editingId ? "Update" : "Save"}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </ModalDialog>
 
       {subscriptions.length === 0 ? (
         <EmptyState

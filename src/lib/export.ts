@@ -103,7 +103,20 @@ export function exportCashFlowToCSV(
   URL.revokeObjectURL(url);
 }
 
-export async function exportReportToPDF(report: PeriodReportSummary) {
+export interface DebtReportPersonSummary {
+  name: string;
+  relation: string;
+  lentTotal: number;
+  borrowedTotal: number;
+  settledTotal: number;
+  lentRemaining: number;
+  borrowedRemaining: number;
+}
+
+export async function exportReportToPDF(
+  report: PeriodReportSummary,
+  debtPeopleSummary: DebtReportPersonSummary[] = []
+) {
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),
@@ -162,6 +175,40 @@ export async function exportReportToPDF(report: PeriodReportSummary) {
     styles: { fontSize: 8 },
     headStyles: { fillColor: [15, 23, 42] },
   });
+
+  if (debtPeopleSummary.length > 0) {
+    const afterTxY =
+      (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable
+        ?.finalY ?? 140;
+
+    doc.setFontSize(12);
+    doc.setTextColor(15);
+    doc.text("Personal Debts by Person", 14, afterTxY + 12);
+
+    autoTable(doc, {
+      startY: afterTxY + 16,
+      head: [
+        ["Person", "Details", "Lent", "Borrowed", "Settled", "Net Pending"],
+      ],
+      body: debtPeopleSummary.map((row) => {
+        const net = row.lentRemaining - row.borrowedRemaining;
+        return [
+          row.name,
+          row.relation || "—",
+          formatCurrency(row.lentTotal),
+          formatCurrency(row.borrowedTotal),
+          formatCurrency(row.settledTotal),
+          net > 0
+            ? `+${formatCurrency(net)} owed`
+            : net < 0
+              ? `${formatCurrency(Math.abs(net))} you owe`
+              : "Settled",
+        ];
+      }),
+      styles: { fontSize: 8 },
+      headStyles: { fillColor: [15, 23, 42] },
+    });
+  }
 
   doc.save(`chelav-${report.period.toLowerCase()}-report.pdf`);
 }

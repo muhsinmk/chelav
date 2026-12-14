@@ -17,6 +17,7 @@ import {
   type BankPreset,
 } from "@/lib/bank-logos";
 import { cn } from "@/lib/utils";
+import { UpiLogoSvg } from "./payment-mode-icon";
 
 type LogoSize = "xs" | "sm" | "md" | "lg";
 
@@ -541,27 +542,45 @@ function BankAppIconSvg({ preset }: { preset: BankPreset }) {
     case "onecard":
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <defs>
-            <linearGradient id={`${uid}-one`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#27272A" />
-              <stop offset="100%" stopColor="#09090B" />
-            </linearGradient>
-          </defs>
-          <rect width="64" height="64" fill={`url(#${uid}-one)`} />
-          <path d="M27 22l7-5v30h-6V24l-4 3-3-5h6Z" fill="#FFFFFF" />
-          <circle cx="43" cy="21" r="4" fill="#A855F7" />
+          <rect width="64" height="64" fill="#000000" />
+          {/* Official OneCard monochrome "(1)ne / card" mark optically centered with safe circular padding */}
+          <g transform="translate(32 24.5) scale(0.92) translate(-32.15 -26.5)">
+            <circle cx="19.5" cy="26.5" r="6.8" fill="#FFFFFF" />
+            <path
+              d="M18.3 22.1H21.2V30.9H18.1V25.3H16.3V23.4C17.3 23.4 17.9 22.9 18.3 22.1Z"
+              fill="#000000"
+            />
+            <path
+              d="M27.9 20H30.9V21.5C31.6 20.4 32.8 19.7 34.3 19.7C36.8 19.7 38.2 21.4 38.2 24.3V33.3H35V24.9C35 23.2 34.1 22.3 32.9 22.3C31.7 22.3 31 23.2 31 24.8V33.3H27.9V20Z"
+              fill="#FFFFFF"
+            />
+            <path
+              fillRule="evenodd"
+              clipRule="evenodd"
+              d="M51.5 27.5C51.6 27.1 51.6 26.6 51.6 26.1C51.6 22.2 49.1 19.7 45.6 19.7C42.1 19.7 39.7 22.5 39.7 26.5C39.7 30.6 42.2 33.3 45.9 33.3C48.4 33.3 50.2 32.2 51.1 30.4L48.6 29C48 30.1 47.1 30.7 45.9 30.7C44.1 30.7 43 29.5 42.8 27.5H51.5ZM42.8 25.2H48.4C48.3 23.2 47.2 22.2 45.6 22.2C44.1 22.2 43 23.2 42.8 25.2Z"
+              fill="#FFFFFF"
+            />
+          </g>
+          {/* Crisp geometric "card" wordmark */}
+          <g
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="1.35"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M25.5 39.3 A2.65 3.1 0 1 0 25.5 43.7" />
+            <circle cx="29.7" cy="41.5" r="2.55" />
+            <path d="M32.25 38.95 V44.1" />
+            <path d="M34.55 38.95 V44.1 M34.55 40.7 C34.8 39.2 36.0 38.9 37.0 39.15" />
+            <circle cx="40.35" cy="41.5" r="2.55" />
+            <path d="M42.9 35.1 V44.1" />
+          </g>
         </svg>
       );
 
     case "upi-wallet":
-      return (
-        <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
-          <rect width="64" height="64" fill="#FFFFFF" />
-          {/* Official NPCI UPI orange & green dual chevrons */}
-          <polygon points="20,16 36,32 20,48 26,32" fill="#F37021" />
-          <polygon points="31,16 47,32 31,48 37,32" fill="#008B45" />
-        </svg>
-      );
+      return <UpiLogoSvg className="h-full w-full" />;
 
     default:
       return (
@@ -674,10 +693,15 @@ export function BankLogoPicker({
   React.useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setOpen(false);
+      }
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [open]);
 
   const openPicker = () => {

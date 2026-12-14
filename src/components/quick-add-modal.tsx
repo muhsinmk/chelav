@@ -11,11 +11,9 @@ import {
   CreditCard as CardIcon,
   House,
   Plus,
-  X,
 } from "lucide-react";
 import {
   addCategoryAction,
-  addTransactionAction,
   updateTransactionAction,
 } from "@/app/actions/finance";
 import { getDefaultCategoryIconKey } from "@/lib/category-icons";
@@ -42,10 +40,13 @@ import type {
   Transaction,
   TransactionType,
 } from "@/types/finance";
+import { useOfflineSync } from "./offline-sync";
+import { useOnlineStatus } from "./pwa-register";
 import { useShell } from "./shell-context";
 import { AmountInputWithCalculator } from "./ui/amount-calculator";
 import { CategoryIcon, CategoryIconPicker } from "./ui/category-icon";
 import { DatePicker } from "./ui/date-picker";
+import { ModalDialog } from "./ui/modal-dialog";
 import { Button, Input, Select, Skeleton } from "./ui/primitives";
 import { TagMultiSelect } from "./ui/tag-multi-select";
 import {
@@ -88,6 +89,8 @@ export function TransactionFormModal({
   const [isPending, startTransition] = useTransition();
   const [isSavingCategory, startCategoryTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const { saveOrQueueTransaction } = useOfflineSync();
+  const online = useOnlineStatus();
   const { isSwitching, triggerSwitch } = useOptionSwitchSkeleton(140);
   const { categories: shellCategories } = useShell();
   const [localAddedCategories, setLocalAddedCategories] = useState<
@@ -262,9 +265,9 @@ export function TransactionFormModal({
     if (isPending) return;
     setError(null);
 
-    if (isOfflineNow()) {
+    if (initialTx && isOfflineNow()) {
       setError(
-        "You appear to be offline. Reconnect to the internet and try again."
+        "Editing saved transactions requires an internet connection. New entries can be saved offline."
       );
       return;
     }
@@ -313,13 +316,14 @@ export function TransactionFormModal({
           await updateTransactionAction(initialTx.id, payload);
           onClose();
         } else {
+          const outcome = await saveOrQueueTransaction(payload);
           const summary: SavedSummary = {
             type: payload.type,
             amount: payload.amount,
             category: payload.category,
             date: payload.date,
+            queued: outcome.mode === "QUEUED",
           };
-          await addTransactionAction(payload);
           setSaved(summary);
         }
       } catch (err) {
@@ -329,554 +333,549 @@ export function TransactionFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 pt-[env(safe-area-inset-top)] backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="app-scroll max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] w-full overflow-y-auto overscroll-contain sheet rounded-t-[28px] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-5 sm:max-h-[90dvh] sm:max-w-lg sm:rounded-[28px] sm:p-6 sm:pb-6">
-        <div className="mb-4 flex items-start justify-between gap-3 border-b border-border/70 pb-3.5">
-          <div>
-            <h2 className="text-base font-semibold tracking-tight">
-              {initialTx ? "Edit Transaction" : "Quick Add Transaction"}
-            </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Saved to Neon Postgres &amp; updates linked balances
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={isPending}
-            onClick={onClose}
-            aria-label="Close modal"
-            className="rounded-xl p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      disabled={isPending}
+      size="md"
+      eyebrow={initialTx ? "Edit Entry" : "Quick Add"}
+      title={initialTx ? "Edit Transaction" : "Quick Add Transaction"}
+      subtitle="Saved to Neon Postgres & updates linked balances"
+    >
+      <div
+        role="tablist"
+        aria-label="Transaction type"
+        className="glass mb-5 grid grid-cols-4 gap-1 rounded-[20px] p-1 sm:rounded-full"
+      >
+        {(
+          [
+            {
+              id: "EXPENSE",
+              label: "Expense",
+              icon: ArrowUpFromLine,
+              activeClass: "btn-red border-transparent",
+              idleIconClass: "text-brand-400/80",
+            },
+            {
+              id: "INCOME",
+              label: "Income",
+              icon: ArrowDownToLine,
+              activeClass:
+                "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 shadow-sm dark:bg-emerald-500/20 dark:text-emerald-300",
+              idleIconClass: "text-emerald-500/80",
+            },
+            {
+              id: "RENT",
+              label: "CC Rent",
+              icon: House,
+              activeClass:
+                "border-orange-500/35 bg-orange-500/15 text-orange-700 shadow-sm dark:bg-orange-500/20 dark:text-orange-300",
+              idleIconClass: "text-orange-400/80",
+            },
+            {
+              id: "TRANSFER",
+              label: "Transfer",
+              icon: ArrowRightLeft,
+              activeClass:
+                "border-foreground/20 bg-foreground/10 text-foreground shadow-sm",
+              idleIconClass: "text-muted-foreground",
+            },
+          ] as const
+        ).map(({ id: t, label, icon: TabIcon, activeClass, idleIconClass }) => {
+          const selected = type === t;
+          return (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              disabled={isPending}
+              aria-selected={selected}
+              onClick={() => {
+                if (t !== type && !isPending) {
+                  triggerSwitch(() => handleTypeChange(t));
+                }
+              }}
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-1 whitespace-nowrap rounded-2xl border px-1 py-1.5 text-[10.5px] font-semibold leading-none transition-all sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2 sm:py-2 sm:text-xs ${
+                selected
+                  ? activeClass
+                  : "border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+              }`}
+            >
+              <TabIcon
+                aria-hidden="true"
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  selected ? "" : idleIconClass
+                }`}
+              />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-        <div
-          role="tablist"
-          aria-label="Transaction type"
-          className="glass mb-5 grid grid-cols-4 gap-1 rounded-[20px] p-1 sm:rounded-full"
-        >
-          {(
-            [
-              {
-                id: "EXPENSE",
-                label: "Expense",
-                icon: ArrowUpFromLine,
-                activeClass: "btn-red border-transparent",
-                idleIconClass: "text-brand-400/80",
-              },
-              {
-                id: "INCOME",
-                label: "Income",
-                icon: ArrowDownToLine,
-                activeClass:
-                  "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 shadow-sm dark:bg-emerald-500/20 dark:text-emerald-300",
-                idleIconClass: "text-emerald-500/80",
-              },
-              {
-                id: "RENT",
-                label: "CC Rent",
-                icon: House,
-                activeClass:
-                  "border-orange-500/35 bg-orange-500/15 text-orange-700 shadow-sm dark:bg-orange-500/20 dark:text-orange-300",
-                idleIconClass: "text-orange-400/80",
-              },
-              {
-                id: "TRANSFER",
-                label: "Transfer",
-                icon: ArrowRightLeft,
-                activeClass:
-                  "border-foreground/20 bg-foreground/10 text-foreground shadow-sm",
-                idleIconClass: "text-muted-foreground",
-              },
-            ] as const
-          ).map(
-            ({ id: t, label, icon: TabIcon, activeClass, idleIconClass }) => {
-              const selected = type === t;
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  disabled={isPending}
-                  aria-selected={selected}
-                  onClick={() => {
-                    if (t !== type && !isPending) {
-                      triggerSwitch(() => handleTypeChange(t));
-                    }
-                  }}
-                  className={`flex min-h-[44px] flex-col items-center justify-center gap-1 whitespace-nowrap rounded-2xl border px-1 py-1.5 text-[10.5px] font-semibold leading-none transition-all sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2 sm:py-2 sm:text-xs ${
-                    selected
-                      ? activeClass
-                      : "border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-                  }`}
-                >
-                  <TabIcon
-                    aria-hidden="true"
-                    className={`h-3.5 w-3.5 shrink-0 ${
-                      selected ? "" : idleIconClass
-                    }`}
-                  />
-                  <span>{label}</span>
-                </button>
-              );
-            }
-          )}
-        </div>
-
-        {isSwitching ? (
-          <div aria-busy="true" className="space-y-4 py-1">
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <Skeleton className="h-10 w-full rounded-xl" />
-              <Skeleton className="h-10 w-full rounded-xl" />
-            </div>
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <Skeleton className="h-10 w-full rounded-xl" />
-              <Skeleton className="h-10 w-full rounded-xl" />
-            </div>
+      {isSwitching ? (
+        <div aria-busy="true" className="space-y-4 py-1">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <Skeleton className="h-10 w-full rounded-xl" />
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <Skeleton className="h-10 w-full rounded-xl" />
-              <Skeleton className="h-10 w-full rounded-xl" />
-            </div>
+            <Skeleton className="h-10 w-full rounded-xl" />
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <Skeleton className="h-10 w-full rounded-xl" />
+            <Skeleton className="h-10 w-full rounded-xl" />
+          </div>
+          <Skeleton className="h-10 w-full rounded-xl" />
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <Skeleton className="h-10 w-full rounded-xl" />
+            <Skeleton className="h-10 w-full rounded-xl" />
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                Date
+              </label>
+              <DatePicker value={date} onChange={setDate} required />
+            </div>
+            {type !== "RENT" ? (
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  Date
-                </label>
-                <DatePicker value={date} onChange={setDate} required />
-              </div>
-              {type !== "RENT" ? (
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <label className="text-xs font-medium text-muted-foreground">
-                      Category
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAddingCategory((v) => !v);
-                        setCategoryError(null);
-                      }}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-400 hover:text-brand-300"
-                    >
-                      <Plus className="h-3 w-3" />
-                      <span>{addingCategory ? "Close" : "Add extra"}</span>
-                    </button>
-                  </div>
-                  {addingCategory ? (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <CategoryIconPicker
-                          value={newCategoryIcon}
-                          onChange={setNewCategoryIcon}
-                          compact
-                        />
-                        <Input
-                          placeholder="New category name"
-                          value={newCategoryName}
-                          onChange={(e) => setNewCategoryName(e.target.value)}
-                          maxLength={60}
-                          autoFocus
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              handleCreateCategory();
-                            } else if (e.key === "Escape") {
-                              setAddingCategory(false);
-                              setCategoryError(null);
-                            }
-                          }}
-                        />
-                        <Button
-                          type="button"
-                          size="icon"
-                          loading={isSavingCategory}
-                          disabled={isSavingCategory || !newCategoryName.trim()}
-                          onClick={handleCreateCategory}
-                          title="Save category"
-                        >
-                          <Check className="h-4 w-4" />
-                        </Button>
-                      </div>
-                      {categoryError && (
-                        <p className="text-[11px] text-destructive">
-                          {categoryError}
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-input bg-background/60 text-brand-400"
-                        title={category || "Category icon"}
-                      >
-                        <CategoryIcon
-                          categoryName={category}
-                          group={activeCategoryGroup}
-                          className="h-4 w-4"
-                        />
-                      </span>
-                      <Select
-                        value={category}
-                        onChange={(e) => {
-                          setCategory(e.target.value);
-                          if (error === "Please select a category.") {
-                            setError(null);
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Category
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingCategory((v) => !v);
+                      setCategoryError(null);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-400 hover:text-brand-300"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>{addingCategory ? "Close" : "Add extra"}</span>
+                  </button>
+                </div>
+                {addingCategory ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <CategoryIconPicker
+                        value={newCategoryIcon}
+                        onChange={setNewCategoryIcon}
+                        compact
+                      />
+                      <Input
+                        placeholder="New category name"
+                        value={newCategoryName}
+                        onChange={(e) => setNewCategoryName(e.target.value)}
+                        maxLength={60}
+                        autoFocus
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleCreateCategory();
+                          } else if (e.key === "Escape") {
+                            setAddingCategory(false);
+                            setCategoryError(null);
                           }
                         }}
-                        required
+                      />
+                      <Button
+                        type="button"
+                        size="icon"
+                        loading={isSavingCategory}
+                        disabled={isSavingCategory || !newCategoryName.trim()}
+                        onClick={handleCreateCategory}
+                        title="Save category"
                       >
-                        <option value="">Select category</option>
-                        {category && !categoriesForType.includes(category) && (
-                          <option value={category}>{category}</option>
-                        )}
-                        {categoriesForType.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </Select>
+                        <Check className="h-4 w-4" />
+                      </Button>
                     </div>
-                  )}
-                </div>
-              ) : (
+                    {categoryError && (
+                      <p className="text-[11px] text-destructive">
+                        {categoryError}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-input bg-background/60 text-brand-400"
+                      title={category || "Category icon"}
+                    >
+                      <CategoryIcon
+                        categoryName={category}
+                        group={activeCategoryGroup}
+                        className="h-4 w-4"
+                      />
+                    </span>
+                    <Select
+                      value={category}
+                      onChange={(e) => {
+                        setCategory(e.target.value);
+                        if (error === "Please select a category.") {
+                          setError(null);
+                        }
+                      }}
+                      required
+                    >
+                      <option value="">Select category</option>
+                      {category && !categoriesForType.includes(category) && (
+                        <option value={category}>{category}</option>
+                      )}
+                      {categoriesForType.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                  Base Rent Amount
+                </label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={baseRent}
+                  onChange={(e) => setBaseRent(e.target.value)}
+                  required
+                />
+              </div>
+            )}
+          </div>
+
+          {type === "RENT" ? (
+            <div className="rounded-xl border border-brand-500/20 bg-brand-500/5 p-3.5 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-brand-500">
+                <Calculator className="h-3.5 w-3.5" />
+                Rent Fee Breakdown (Tracked Separately for Analytics)
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                  Rent Platform
+                </label>
+                <Select
+                  value={rentPlatform}
+                  onChange={(e) => setRentPlatform(e.target.value)}
+                >
+                  <option value="">Select platform</option>
+                  {RENT_PLATFORM_PRESETS.map((p) => (
+                    <option key={p.id} value={p.id} data-platform-logo={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                    Base Rent Amount
+                    Platform Fee
                   </label>
                   <Input
                     type="number"
                     step="0.01"
                     placeholder="0.00"
-                    value={baseRent}
-                    onChange={(e) => setBaseRent(e.target.value)}
-                    required
+                    value={platformFee}
+                    onChange={(e) => setPlatformFee(e.target.value)}
                   />
                 </div>
-              )}
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                    Bank Processing Fee + GST
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={bankFeeGst}
+                    onChange={(e) => setBankFeeGst(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-500/15 pt-2 text-xs">
+                <span className="text-muted-foreground">
+                  Total Fees: {formatCurrency(rentCalc.totalFees)} (
+                  {rentCalc.surchargePct.toFixed(2)}%)
+                </span>
+                <span className="font-semibold tabular-nums text-foreground">
+                  True Total: {formatCurrency(rentCalc.totalCost)}
+                </span>
+              </div>
             </div>
+          ) : (
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                Amount
+              </label>
+              <AmountInputWithCalculator
+                value={amount}
+                onChange={setAmount}
+                required
+              />
+            </div>
+          )}
 
-            {type === "RENT" ? (
-              <div className="rounded-xl border border-brand-500/20 bg-brand-500/5 p-3.5 space-y-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-brand-500">
-                  <Calculator className="h-3.5 w-3.5" />
-                  Rent Fee Breakdown (Tracked Separately for Analytics)
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                    Rent Platform
-                  </label>
-                  <Select
-                    value={rentPlatform}
-                    onChange={(e) => setRentPlatform(e.target.value)}
-                  >
-                    <option value="">Select platform</option>
-                    {RENT_PLATFORM_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id} data-platform-logo={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                      Platform Fee
-                    </label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={platformFee}
-                      onChange={(e) => setPlatformFee(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                      Bank Processing Fee + GST
-                    </label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={bankFeeGst}
-                      onChange={(e) => setBankFeeGst(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-500/15 pt-2 text-xs">
-                  <span className="text-muted-foreground">
-                    Total Fees: {formatCurrency(rentCalc.totalFees)} (
-                    {rentCalc.surchargePct.toFixed(2)}%)
-                  </span>
-                  <span className="font-semibold tabular-nums text-foreground">
-                    True Total: {formatCurrency(rentCalc.totalCost)}
-                  </span>
-                </div>
-              </div>
-            ) : (
+          {type === "TRANSFER" ? (
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  Amount
+                  From Account
                 </label>
-                <AmountInputWithCalculator
-                  value={amount}
-                  onChange={setAmount}
+                <Select
+                  value={accountId}
+                  onChange={(e) => setAccountId(e.target.value)}
                   required
-                />
-              </div>
-            )}
-
-            {type === "TRANSFER" ? (
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                    From Account
-                  </label>
-                  <Select
-                    value={accountId}
-                    onChange={(e) => setAccountId(e.target.value)}
-                    required
-                  >
-                    <option value="">Select source</option>
-                    {debitAccounts.map((a) => (
-                      <option
-                        key={a.id}
-                        value={a.id}
-                        data-bank-logo={a.logo_key || ""}
-                        data-bank-hint={`${a.bank_name} ${a.account_name}`}
-                        data-bank-kind="bank"
-                      >
-                        {a.account_name} (••{a.last4})
-                        {a.is_primary ? " · Primary" : ""}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                    To Account / Card
-                  </label>
-                  <Select
-                    value={toAccountId}
-                    onChange={(e) => setToAccountId(e.target.value)}
-                    required
-                  >
-                    <option value="">Select destination</option>
-                    {debitAccounts.map((a) => (
-                      <option
-                        key={a.id}
-                        value={a.id}
-                        data-bank-logo={a.logo_key || ""}
-                        data-bank-hint={`${a.bank_name} ${a.account_name}`}
-                        data-bank-kind="bank"
-                      >
-                        {a.account_name} (••{a.last4})
-                        {a.is_primary ? " · Primary" : ""}
-                      </option>
-                    ))}
-                    {creditCards.map((c) => (
-                      <option
-                        key={c.id}
-                        value={c.id}
-                        data-bank-logo={c.logo_key || ""}
-                        data-bank-hint={`${c.issuer} ${c.card_name}`}
-                        data-bank-kind="card"
-                      >
-                        Card: {c.card_name}
-                        {c.last4 ? ` (••${c.last4})` : ""}
-                        {c.is_primary ? " · Primary" : ""}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                    Payment Mode
-                  </label>
-                  <Select
-                    value={paymentMode}
-                    onChange={(e) => {
-                      const mode = e.target.value as PaymentMode;
-                      setPaymentMode(mode);
-                      setAccountId(
-                        getInitialAccountId(
-                          type,
-                          mode,
-                          creditCards,
-                          debitAccounts
-                        )
-                      );
-                    }}
-                  >
-                    <option value="CREDIT_CARD" data-payment-mode="CREDIT_CARD">
-                      Credit Card
-                    </option>
-                    <option value="DEBIT_CARD" data-payment-mode="DEBIT_CARD">
-                      Debit Card
-                    </option>
-                    <option value="UPI" data-payment-mode="UPI">
-                      UPI
-                    </option>
+                >
+                  <option value="">Select source</option>
+                  {debitAccounts.map((a) => (
                     <option
-                      value="BANK_TRANSFER"
-                      data-payment-mode="BANK_TRANSFER"
+                      key={a.id}
+                      value={a.id}
+                      data-bank-logo={a.logo_key || ""}
+                      data-bank-hint={`${a.bank_name} ${a.account_name}`}
+                      data-bank-kind="bank"
                     >
-                      Bank Transfer
+                      {a.account_name} (••{a.last4})
+                      {a.is_primary ? " · Primary" : ""}
                     </option>
-                    <option value="CASH" data-payment-mode="CASH">
-                      Cash
-                    </option>
-                  </Select>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                    {paymentMode === "CREDIT_CARD" ? (
-                      <span className="inline-flex items-center gap-1">
-                        <CardIcon className="h-3 w-3" /> Credit Card
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1">
-                        <Building2 className="h-3 w-3" /> Bank / Wallet
-                      </span>
-                    )}
-                  </label>
-                  <Select
-                    value={accountId}
-                    onChange={(e) => setAccountId(e.target.value)}
-                  >
-                    <option value="">None / Cash</option>
-                    {paymentMode === "CREDIT_CARD"
-                      ? creditCards.map((c) => (
-                          <option
-                            key={c.id}
-                            value={c.id}
-                            data-bank-logo={c.logo_key || ""}
-                            data-bank-hint={`${c.issuer} ${c.card_name}`}
-                            data-bank-kind="card"
-                          >
-                            {c.card_name}
-                            {c.last4 ? ` (••${c.last4})` : ""}
-                            {c.is_primary ? " · Primary" : ""}
-                          </option>
-                        ))
-                      : debitAccounts.map((a) => (
-                          <option
-                            key={a.id}
-                            value={a.id}
-                            data-bank-logo={a.logo_key || ""}
-                            data-bank-hint={`${a.bank_name} ${a.account_name}`}
-                            data-bank-kind="bank"
-                          >
-                            {a.account_name} (••{a.last4})
-                            {a.is_primary ? " · Primary" : ""}
-                          </option>
-                        ))}
-                  </Select>
-                </div>
+                  ))}
+                </Select>
               </div>
-            )}
-
-            {type === "RENT" && (
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  Transfer Base Rent To Account (Optional)
+                  To Account / Card
                 </label>
                 <Select
                   value={toAccountId}
                   onChange={(e) => setToAccountId(e.target.value)}
+                  required
                 >
-                  <option value="">
-                    External / Landlord (don&apos;t credit my accounts)
-                  </option>
-                  {debitAccounts
-                    .filter((a) => a.id !== accountId)
-                    .map((a) => (
-                      <option
-                        key={a.id}
-                        value={a.id}
-                        data-bank-logo={a.logo_key || ""}
-                        data-bank-hint={`${a.bank_name} ${a.account_name}`}
-                        data-bank-kind="bank"
-                      >
-                        Credit {a.account_name}
-                        {a.last4 ? ` (••${a.last4})` : ""}
-                        {a.is_primary ? " · Primary" : ""}
-                      </option>
-                    ))}
+                  <option value="">Select destination</option>
+                  {debitAccounts.map((a) => (
+                    <option
+                      key={a.id}
+                      value={a.id}
+                      data-bank-logo={a.logo_key || ""}
+                      data-bank-hint={`${a.bank_name} ${a.account_name}`}
+                      data-bank-kind="bank"
+                    >
+                      {a.account_name} (••{a.last4})
+                      {a.is_primary ? " · Primary" : ""}
+                    </option>
+                  ))}
+                  {creditCards.map((c) => (
+                    <option
+                      key={c.id}
+                      value={c.id}
+                      data-bank-logo={c.logo_key || ""}
+                      data-bank-hint={`${c.issuer} ${c.card_name}`}
+                      data-bank-kind="card"
+                    >
+                      Card: {c.card_name}
+                      {c.last4 ? ` (••${c.last4})` : ""}
+                      {c.is_primary ? " · Primary" : ""}
+                    </option>
+                  ))}
                 </Select>
-                {toAccountId && (
-                  <p className="mt-1.5 text-[11px] text-emerald-600 dark:text-emerald-400">
-                    {formatCurrency(rentCalc.totalCost)} charged on card ·{" "}
-                    {formatCurrency(
-                      Number(baseRent) > 0
-                        ? Number(baseRent)
-                        : rentCalc.totalCost
-                    )}{" "}
-                    base rent added to selected account.
-                  </p>
-                )}
               </div>
-            )}
-
+            </div>
+          ) : (
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  Tags
+                  Payment Mode
                 </label>
-                <TagMultiSelect value={tags} onChange={setTags} />
+                <Select
+                  value={paymentMode}
+                  onChange={(e) => {
+                    const mode = e.target.value as PaymentMode;
+                    setPaymentMode(mode);
+                    setAccountId(
+                      getInitialAccountId(
+                        type,
+                        mode,
+                        creditCards,
+                        debitAccounts
+                      )
+                    );
+                  }}
+                >
+                  <option value="CREDIT_CARD" data-payment-mode="CREDIT_CARD">
+                    Credit Card
+                  </option>
+                  <option value="DEBIT_CARD" data-payment-mode="DEBIT_CARD">
+                    Debit Card
+                  </option>
+                  <option value="UPI" data-payment-mode="UPI">
+                    UPI
+                  </option>
+                  <option
+                    value="BANK_TRANSFER"
+                    data-payment-mode="BANK_TRANSFER"
+                  >
+                    Bank Transfer
+                  </option>
+                  <option value="CASH" data-payment-mode="CASH">
+                    Cash
+                  </option>
+                </Select>
               </div>
+
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  Notes
+                  {paymentMode === "CREDIT_CARD" ? (
+                    <span className="inline-flex items-center gap-1">
+                      <CardIcon className="h-3 w-3" /> Credit Card
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <Building2 className="h-3 w-3" /> Bank / Wallet
+                    </span>
+                  )}
                 </label>
-                <Input
-                  placeholder="Optional memo"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
+                <Select
+                  value={accountId}
+                  onChange={(e) => setAccountId(e.target.value)}
+                >
+                  <option value="">None / Cash</option>
+                  {paymentMode === "CREDIT_CARD"
+                    ? creditCards.map((c) => (
+                        <option
+                          key={c.id}
+                          value={c.id}
+                          data-bank-logo={c.logo_key || ""}
+                          data-bank-hint={`${c.issuer} ${c.card_name}`}
+                          data-bank-kind="card"
+                        >
+                          {c.card_name}
+                          {c.last4 ? ` (••${c.last4})` : ""}
+                          {c.is_primary ? " · Primary" : ""}
+                        </option>
+                      ))
+                    : debitAccounts.map((a) => (
+                        <option
+                          key={a.id}
+                          value={a.id}
+                          data-bank-logo={a.logo_key || ""}
+                          data-bank-hint={`${a.bank_name} ${a.account_name}`}
+                          data-bank-kind="bank"
+                        >
+                          {a.account_name} (••{a.last4})
+                          {a.is_primary ? " · Primary" : ""}
+                        </option>
+                      ))}
+                </Select>
               </div>
             </div>
+          )}
 
-            <SaveStatusNotice
-              isPending={isPending}
-              label={
-                initialTx
-                  ? "Updating transaction..."
-                  : "Saving transaction to ledger..."
-              }
-              slowLabel="Slow internet detected — still saving safely. Please wait..."
-              error={error}
-            />
-
-            <div className="mt-2 flex flex-wrap items-center justify-end gap-2.5 border-t border-border/70 pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isPending}
-                onClick={onClose}
+          {type === "RENT" && (
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                Transfer Base Rent To Account (Optional)
+              </label>
+              <Select
+                value={toAccountId}
+                onChange={(e) => setToAccountId(e.target.value)}
               >
-                Cancel
-              </Button>
-              <Button type="submit" loading={isPending}>
-                {isPending
-                  ? "Saving..."
-                  : initialTx
-                    ? "Update Transaction"
-                    : "Save Transaction"}
-              </Button>
+                <option value="">
+                  External / Landlord (don&apos;t credit my accounts)
+                </option>
+                {debitAccounts
+                  .filter((a) => a.id !== accountId)
+                  .map((a) => (
+                    <option
+                      key={a.id}
+                      value={a.id}
+                      data-bank-logo={a.logo_key || ""}
+                      data-bank-hint={`${a.bank_name} ${a.account_name}`}
+                      data-bank-kind="bank"
+                    >
+                      Credit {a.account_name}
+                      {a.last4 ? ` (••${a.last4})` : ""}
+                      {a.is_primary ? " · Primary" : ""}
+                    </option>
+                  ))}
+              </Select>
+              {toAccountId && (
+                <p className="mt-1.5 text-[11px] text-emerald-600 dark:text-emerald-400">
+                  {formatCurrency(rentCalc.totalCost)} charged on card ·{" "}
+                  {formatCurrency(
+                    Number(baseRent) > 0 ? Number(baseRent) : rentCalc.totalCost
+                  )}{" "}
+                  base rent added to selected account.
+                </p>
+              )}
             </div>
-          </form>
-        )}
-      </div>
-    </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                Tags
+              </label>
+              <TagMultiSelect value={tags} onChange={setTags} />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                Notes
+              </label>
+              <Input
+                placeholder="Optional memo"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {!initialTx && !online && !isPending && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+            >
+              <span>
+                Offline mode — saving now stores locally and auto-syncs to Neon
+                Postgres once online.
+              </span>
+            </div>
+          )}
+
+          <SaveStatusNotice
+            isPending={isPending}
+            showOfflineHint={Boolean(initialTx)}
+            label={
+              initialTx
+                ? "Updating transaction..."
+                : "Saving transaction to ledger..."
+            }
+            slowLabel="Connection is slow — queuing safely in offline outbox..."
+            error={error}
+          />
+
+          <div className="mt-2 flex flex-wrap items-center justify-end gap-2.5 border-t border-border/70 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isPending}
+              onClick={onClose}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" loading={isPending}>
+              {isPending
+                ? "Saving..."
+                : initialTx
+                  ? "Update Transaction"
+                  : "Save Transaction"}
+            </Button>
+          </div>
+        </form>
+      )}
+    </ModalDialog>
   );
 }

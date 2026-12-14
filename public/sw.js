@@ -1,4 +1,4 @@
-const CACHE_NAME = "chelav-static-v1";
+const CACHE_NAME = "chelav-static-v2";
 const STATIC_ASSETS = [
   "/offline.html",
   "/icon.svg",

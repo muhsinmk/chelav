@@ -19,7 +19,14 @@ export {
   updateLoanEmiAction,
   payLoanInstallmentAction,
 } from "./loans";
-export { addDebtAction, updateDebtAction, settleDebtAction } from "./debts";
+export {
+  addDebtAction,
+  updateDebtAction,
+  settleDebtAction,
+  addDebtPersonAction,
+  updateDebtPersonAction,
+  deleteDebtPersonAction,
+} from "./debts";
 export {
   addSubscriptionAction,
   updateSubscriptionAction,
