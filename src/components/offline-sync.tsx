@@ -42,6 +42,7 @@ const MAX_BATCH_SIZE = 50;
 export interface SaveTransactionOutcome {
   mode: "SYNCED" | "QUEUED";
   clientRequestId: string;
+  transactionId?: string;
 }
 
 interface SyncApiItemResult {
@@ -432,7 +433,11 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
       }
 
       router.refresh();
-      return { mode: "SYNCED", clientRequestId };
+      return {
+        mode: "SYNCED",
+        clientRequestId,
+        transactionId: outcome?.id,
+      };
     },
     [userEmail, reloadPending, router, showNotice]
   );

@@ -15,7 +15,7 @@ export function InsightsPanel({ children }: { children: React.ReactNode }) {
   const { isSwitching, triggerSwitch } = useOptionSwitchSkeleton(150);
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 lg:contents">
       <button
         type="button"
         onClick={() => {
@@ -34,7 +34,9 @@ export function InsightsPanel({ children }: { children: React.ReactNode }) {
           className={cn("h-4 w-4 transition-transform", open && "rotate-180")}
         />
       </button>
-      <div className={cn("mt-4 space-y-4 lg:mt-0 lg:block", !open && "hidden")}>
+      <div
+        className={cn("mt-4 space-y-4 lg:mt-0 lg:contents", !open && "hidden")}
+      >
         {open && isSwitching ? (
           <div className="space-y-4 lg:hidden" aria-busy="true">
             <div className="grid grid-cols-2 gap-2.5">

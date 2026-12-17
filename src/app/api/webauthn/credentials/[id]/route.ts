@@ -4,6 +4,7 @@ import {
   clearUnlockCookie,
   getApiAuthContext,
   isSecureRequest,
+  requireAppUnlockedIfEnabled,
   unauthorizedJson,
 } from "@/lib/webauthn-server";
 
@@ -23,6 +24,9 @@ export async function DELETE(
   }
 
   try {
+    const lockRejection = await requireAppUnlockedIfEnabled(auth.email);
+    if (lockRejection) return lockRejection;
+
     const result = await deleteWebAuthnCredentialForUser(id, auth.email);
     if (!result.deleted) {
       return NextResponse.json(

@@ -22,6 +22,7 @@ import {
   getRpConfigForRequest,
   isSecureRequest,
   readChallengeCookie,
+  requireAppUnlockedIfEnabled,
   unauthorizedJson,
 } from "@/lib/webauthn-server";
 
@@ -68,6 +69,15 @@ export async function POST(request: Request) {
 
   try {
     const preState = await getWebAuthnStateForUser(auth.email);
+    const lockRejection = await requireAppUnlockedIfEnabled(
+      auth.email,
+      preState
+    );
+    if (lockRejection) {
+      clearChallengeCookie(lockRejection, secure);
+      return lockRejection;
+    }
+
     const desiredEnable =
       body.enableLock !== undefined
         ? Boolean(body.enableLock)

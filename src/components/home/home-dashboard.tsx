@@ -22,6 +22,7 @@ import {
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import type { FinanceSnapshot } from "@/types/finance";
 import { useMergedPendingTransactions } from "../offline-sync";
+import { CurrencyAmount } from "../ui/currency";
 import { Card, Skeleton } from "../ui/primitives";
 import { useOptionSwitchSkeleton } from "../ui/use-option-skeleton";
 import {
@@ -235,36 +236,41 @@ export function HomeDashboard({
   const periodNoun =
     period === "WEEK" ? "Week" : period === "YEAR" ? "Year" : "Month";
 
-  const stats = [
+  const stats: Array<{
+    label: string;
+    value: number;
+    hint: string;
+    icon: typeof ArrowUpRight;
+  }> = [
     {
       label: `Cash flow · ${periodNoun}`,
-      value: formatCurrency(totalIncome - totalOutflow),
+      value: totalIncome - totalOutflow,
       hint: `In ${formatCurrency(totalIncome)} · Out ${formatCurrency(totalOutflow)}`,
       icon: ArrowUpRight,
     },
     {
       label: "Card spend",
-      value: formatCurrency(totalCreditUsed),
+      value: totalCreditUsed,
       hint: `Available ${formatCurrency(totalCreditAvailable)}`,
       icon: CardIcon,
     },
     {
       label: "Liquid balance",
-      value: formatCurrency(totalLiquidBalance),
+      value: totalLiquidBalance,
       hint: `${snapshot.debitAccounts.length} bank / wallet account(s)`,
       icon: Wallet,
     },
     {
       label: "Due in 7 days",
-      value: formatCurrency(upcomingTotal),
+      value: upcomingTotal,
       hint: `${upcoming7Days.length} scheduled`,
       icon: CalendarClock,
     },
   ];
 
   return (
-    <div className="mx-auto grid w-full max-w-none grid-cols-1 gap-[22px] lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)] lg:items-start">
-      <div className="min-w-0 space-y-[22px]">
+    <div className="mx-auto grid w-full max-w-none grid-cols-1 gap-[22px] lg:grid-cols-12 lg:items-start lg:gap-5">
+      <div className="min-w-0 space-y-[22px] lg:col-span-6 xl:col-span-5 lg:row-start-1">
         <div className="space-y-3">
           <BalanceHero
             spendable={totalLiquidBalance}
@@ -349,38 +355,45 @@ export function HomeDashboard({
 
         <CardActions cards={orderedCards} />
         <PromoCarousel slides={slides} />
-
-        {isSwitching ? (
-          <Card className="rounded-[22px] p-4 space-y-3" aria-busy="true">
-            <div className="flex items-center justify-between">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-3.5 w-14 rounded-full" />
-            </div>
-            {Array.from({ length: 4 }).map((_, idx) => (
-              <div key={idx} className="flex items-center gap-3 py-1.5">
-                <Skeleton className="h-9 w-9 shrink-0 rounded-[11px]" />
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <Skeleton className="h-3.5 w-32" />
-                  <Skeleton className="h-3 w-20" />
-                </div>
-                <Skeleton className="h-4 w-20" />
-              </div>
-            ))}
-          </Card>
-        ) : (
-          <RecentTransactions
-            transactions={recentTx}
-            creditCards={snapshot.creditCards}
-            debitAccounts={snapshot.debitAccounts}
-            periodLabel={periodLabel}
-            todaySummary={todaySummary}
-          />
-        )}
       </div>
+
+      {isSwitching ? (
+        <Card
+          className="rounded-[24px] p-4 space-y-3 lg:col-span-6 lg:row-start-2 lg:h-full"
+          aria-busy="true"
+        >
+          <div className="flex items-center justify-between">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3.5 w-14 rounded-full" />
+          </div>
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="flex items-center gap-3 py-1.5">
+              <Skeleton className="h-9 w-9 shrink-0 rounded-[11px]" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className="h-3.5 w-32" />
+                <Skeleton className="h-3 w-20" />
+              </div>
+              <Skeleton className="h-4 w-20" />
+            </div>
+          ))}
+        </Card>
+      ) : (
+        <RecentTransactions
+          transactions={recentTx}
+          creditCards={snapshot.creditCards}
+          debitAccounts={snapshot.debitAccounts}
+          periodLabel={periodLabel}
+          todaySummary={todaySummary}
+          className="lg:col-span-6 lg:row-start-2 lg:h-full"
+        />
+      )}
 
       <InsightsPanel>
         {isSwitching ? (
-          <div className="space-y-4" aria-busy="true">
+          <div
+            className="space-y-4 lg:col-span-6 xl:col-span-7 lg:row-start-1"
+            aria-busy="true"
+          >
             <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
               {Array.from({ length: 4 }).map((_, idx) => (
                 <Card key={idx} className="p-3 sm:p-4 space-y-2">
@@ -391,134 +404,154 @@ export function HomeDashboard({
               ))}
             </div>
             <Card className="rounded-[24px] p-5">
-              <Skeleton className="h-56 w-full rounded-2xl" />
+              <Skeleton className="h-40 w-full rounded-2xl" />
             </Card>
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-              {stats.map(({ label, value, hint, icon: Icon }) => (
-                <Card key={label} className="min-w-0 p-3 sm:p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-xs text-muted-foreground">
-                      {label}
-                    </p>
-                    <Icon className="h-4 w-4 shrink-0 text-brand-400" />
-                  </div>
-                  <p className="mt-2 break-words text-base font-bold tracking-tight tabular-nums sm:text-xl">
-                    {value}
-                  </p>
-                  <p className="mt-1 text-[11px] leading-snug text-muted-foreground tabular-nums">
-                    {hint}
-                  </p>
-                </Card>
-              ))}
-            </div>
-
-            <Card className="rounded-[24px] p-[18px]">
-              <h2 className="text-[17px] font-semibold">Upcoming</h2>
-              {upcoming7Days.length === 0 ? (
-                <p className="py-6 text-center text-xs text-muted-foreground">
-                  No bills, EMIs, or renewals due in the next 7 days.
-                </p>
-              ) : (
-                <div className="mt-1 divide-y divide-border">
-                  {upcoming7Days.map((item) => (
-                    <div
-                      key={`${item.kind}-${item.id}`}
-                      className="flex items-center justify-between gap-3 py-3 text-sm"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-medium">{item.title}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatDate(item.dueDate)} ·{" "}
-                          {item.daysLeft === 0
-                            ? "Due today"
-                            : `In ${item.daysLeft}d`}
-                        </p>
-                      </div>
-                      <span className="font-semibold tabular-nums">
-                        {formatCurrency(item.amount)}
-                      </span>
+            <div className="flex flex-col gap-4 lg:col-span-6 xl:col-span-7 lg:row-start-1 lg:h-full">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                {stats.map(({ label, value, hint, icon: Icon }) => (
+                  <Card
+                    key={label}
+                    className="min-w-0 rounded-[22px] p-3.5 sm:p-4"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-xs text-muted-foreground">
+                        {label}
+                      </p>
+                      <Icon className="h-4 w-4 shrink-0 text-brand-400" />
                     </div>
-                  ))}
-                </div>
-              )}
-              <Link
-                href="/reports"
-                className="mt-2 block text-sm font-medium text-brand-400"
-              >
-                Reports &amp; budgets
-              </Link>
-            </Card>
-
-            <Card className="rounded-[24px] p-[18px]">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-[17px] font-semibold">Monthly budgets</h2>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {budgetProgress.length === 0
-                      ? "Set category limits to track your spending."
-                      : `${budgetProgress.length} ${budgetProgress.length === 1 ? "category" : "categories"} · ${formatCurrency(totalBudgetSpent)} of ${formatCurrency(totalBudgetLimit)} spent`}
-                  </p>
-                </div>
-                <Link
-                  href="/budgets"
-                  className="shrink-0 text-xs font-semibold text-brand-400 hover:underline"
-                >
-                  Manage
-                </Link>
+                    <p className="mt-2 break-words text-base font-bold tracking-tight tabular-nums sm:text-xl">
+                      <CurrencyAmount value={value} />
+                    </p>
+                    <p className="mt-1 text-[11px] leading-snug text-muted-foreground tabular-nums">
+                      {hint}
+                    </p>
+                  </Card>
+                ))}
               </div>
-              {budgetProgress.length === 0 ? (
-                <Link
-                  href="/budgets"
-                  className="mt-4 flex min-h-10 items-center justify-center rounded-xl border border-dashed border-border px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
-                >
-                  Set your first budget
-                </Link>
-              ) : (
-                <div className="mt-4 space-y-3">
-                  {budgetProgress.slice(0, 5).map((budget) => (
-                    <div key={budget.id} className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-3 text-xs">
-                        <span className="min-w-0 truncate font-medium">
-                          {budget.category}
-                        </span>
-                        <span className="shrink-0 tabular-nums text-muted-foreground">
-                          {formatCurrency(budget.spent)} /{" "}
-                          {formatCurrency(budget.monthlyLimit)}
-                        </span>
-                      </div>
-                      <div
-                        className="h-2 overflow-hidden rounded-full bg-secondary"
-                        role="progressbar"
-                        aria-label={`${budget.category} budget used`}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={Math.min(
-                          100,
-                          Math.round(budget.utilizationPct)
-                        )}
-                      >
-                        <div
-                          className={`h-full rounded-full ${budget.status === "OVER" ? "bg-rose-500" : budget.status === "WARN" ? "bg-amber-500" : "bg-emerald-500"}`}
-                          style={{
-                            width: `${Math.min(100, Math.max(0, budget.utilizationPct))}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                  {budgetProgress.length > 5 && (
-                    <p className="text-[11px] text-muted-foreground">
-                      +{budgetProgress.length - 5} more categories
+
+              <Card className="rounded-[24px] p-[18px] lg:flex lg:flex-1 lg:flex-col lg:justify-between">
+                <div>
+                  <h2 className="text-[17px] font-semibold">Upcoming</h2>
+                  {upcoming7Days.length === 0 ? (
+                    <p className="py-5 text-center text-xs text-muted-foreground">
+                      No bills, EMIs, or renewals due in the next 7 days.
                     </p>
+                  ) : (
+                    <div className="mt-1 divide-y divide-border">
+                      {upcoming7Days.map((item) => (
+                        <div
+                          key={`${item.kind}-${item.id}`}
+                          className="flex items-center justify-between gap-3 py-3 text-sm"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">{item.title}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {formatDate(item.dueDate)} ·{" "}
+                              {item.daysLeft === 0
+                                ? "Due today"
+                                : `In ${item.daysLeft}d`}
+                            </p>
+                          </div>
+                          <span className="font-semibold tabular-nums">
+                            <CurrencyAmount value={item.amount} />
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
-              )}
+                <Link
+                  href="/reports"
+                  className="mt-2 inline-block text-sm font-medium text-brand-400 hover:underline"
+                >
+                  Reports &amp; budgets
+                </Link>
+              </Card>
+            </div>
+
+            <Card className="rounded-[24px] p-[18px] lg:col-span-6 lg:row-start-3 lg:flex lg:h-full lg:flex-col lg:justify-between">
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-[17px] font-semibold">
+                      Monthly budgets
+                    </h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {budgetProgress.length === 0 ? (
+                        "Set category limits to track your spending."
+                      ) : (
+                        <>
+                          {budgetProgress.length}{" "}
+                          {budgetProgress.length === 1
+                            ? "category"
+                            : "categories"}{" "}
+                          · <CurrencyAmount value={totalBudgetSpent} /> of{" "}
+                          <CurrencyAmount value={totalBudgetLimit} /> spent
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <Link
+                    href="/budgets"
+                    className="shrink-0 text-xs font-semibold text-brand-400 hover:underline"
+                  >
+                    Manage
+                  </Link>
+                </div>
+                {budgetProgress.length === 0 ? (
+                  <Link
+                    href="/budgets"
+                    className="mt-4 flex min-h-10 items-center justify-center rounded-xl border border-dashed border-border px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+                  >
+                    Set your first budget
+                  </Link>
+                ) : (
+                  <div className="mt-4 space-y-3">
+                    {budgetProgress.slice(0, 5).map((budget) => (
+                      <div key={budget.id} className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-3 text-xs">
+                          <span className="min-w-0 truncate font-medium">
+                            {budget.category}
+                          </span>
+                          <span className="shrink-0 tabular-nums text-muted-foreground">
+                            <CurrencyAmount value={budget.spent} /> /{" "}
+                            <CurrencyAmount value={budget.monthlyLimit} />
+                          </span>
+                        </div>
+                        <div
+                          className="h-2 overflow-hidden rounded-full bg-secondary"
+                          role="progressbar"
+                          aria-label={`${budget.category} budget used`}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={Math.min(
+                            100,
+                            Math.round(budget.utilizationPct)
+                          )}
+                        >
+                          <div
+                            className={`h-full rounded-full ${budget.status === "OVER" ? "bg-rose-500" : budget.status === "WARN" ? "bg-amber-500" : "bg-emerald-500"}`}
+                            style={{
+                              width: `${Math.min(100, Math.max(0, budget.utilizationPct))}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    {budgetProgress.length > 5 && (
+                      <p className="text-[11px] text-muted-foreground">
+                        +{budgetProgress.length - 5} more categories
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
               <Link
                 href="/reports"
-                className="mt-3 block text-xs font-medium text-brand-400 hover:underline"
+                className="mt-3 inline-block text-xs font-medium text-brand-400 hover:underline"
               >
                 View budget report
               </Link>
@@ -531,7 +564,7 @@ export function HomeDashboard({
               period={period}
               periodOffset={periodOffset}
               todayYmd={todayYmd}
-              stacked
+              bento
             />
           </>
         )}

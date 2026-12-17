@@ -7,6 +7,7 @@ import {
   getApiAuthContext,
   getRpConfigForRequest,
   isSecureRequest,
+  requireAppUnlockedIfEnabled,
   unauthorizedJson,
 } from "@/lib/webauthn-server";
 
@@ -25,6 +26,8 @@ export async function POST(request: Request) {
 
     const rpConfig = getRpConfigForRequest(request);
     const state = await getWebAuthnStateForUser(auth.email);
+    const lockRejection = await requireAppUnlockedIfEnabled(auth.email, state);
+    if (lockRejection) return lockRejection;
 
     const options = await generateRegistrationOptions({
       rpName: rpConfig.rpName,

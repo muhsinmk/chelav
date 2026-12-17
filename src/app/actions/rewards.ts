@@ -26,6 +26,8 @@ const rewardSchema = z.object({
   gross_spend: z.coerce.number().finite().nonnegative().default(0),
   reward_value: positiveAmountSchema,
   gift_card_balance: z.coerce.number().finite().nonnegative().default(0),
+  voucher_code: optionalTextSchema,
+  voucher_pin: optionalTextSchema,
   expiry_date: optionalIsoDateSchema,
   status: z.enum(["ACTIVE", "REDEEMED", "EXPIRED"]).default("ACTIVE"),
   notes: optionalTextSchema,
@@ -53,6 +55,8 @@ function buildRewardFields(
               : p.gift_card_balance
           )
         : 0,
+    voucherCode: p.reward_type === "GIFT_CARD" ? p.voucher_code : "",
+    voucherPin: p.reward_type === "GIFT_CARD" ? p.voucher_pin : "",
     expiryDate: p.expiry_date,
     status: p.status,
     notes: p.notes,
@@ -116,6 +120,14 @@ export async function redeemGiftCardAction(id: string, spendAmount: number) {
   if (!reward) throw new Error("Reward record not found");
   if (reward.rewardType !== "GIFT_CARD") {
     throw new Error("Only gift card rewards can be redeemed");
+  }
+  if (reward.status === "REDEEMED" || reward.giftCardBalance <= 0) {
+    throw new Error("This gift card has no remaining balance to redeem.");
+  }
+  if (spend > reward.giftCardBalance) {
+    throw new Error(
+      "Redemption amount exceeds the remaining gift card balance."
+    );
   }
 
   const nextBalance = Math.max(0, reward.giftCardBalance - spend);

@@ -68,6 +68,7 @@ export function DashboardCharts({
   periodOffset = 0,
   todayYmd,
   stacked = false,
+  bento = false,
 }: {
   transactions: Transaction[];
   creditCards: CreditCard[];
@@ -77,6 +78,8 @@ export function DashboardCharts({
   todayYmd?: string;
   /** Keep one chart per row (used in the dashboard's side column) */
   stacked?: boolean;
+  /** Participate in the desktop 12-column Home bento grid while staying stacked on mobile */
+  bento?: boolean;
 }) {
   const refToday = todayYmd || todayISO();
   const periodLabel = getHomePeriodLabel(period, refToday, periodOffset);
@@ -166,10 +169,20 @@ export function DashboardCharts({
 
   return (
     <div
-      className={`grid grid-cols-1 gap-4 ${stacked ? "" : "lg:grid-cols-2"}`}
+      className={
+        bento
+          ? "grid grid-cols-1 gap-4 lg:contents"
+          : `grid grid-cols-1 gap-4 ${stacked ? "" : "lg:grid-cols-2"}`
+      }
     >
       {/* Cash Flow Trend */}
-      <Card>
+      <Card
+        className={
+          bento
+            ? "rounded-[24px] lg:col-span-6 lg:row-start-3 lg:h-full"
+            : undefined
+        }
+      >
         <CardHeader>
           <CardTitle>Cash Flow Trend · {periodLabel}</CardTitle>
         </CardHeader>
@@ -232,7 +245,11 @@ export function DashboardCharts({
       </Card>
 
       {/* Category Expense Donut */}
-      <Card>
+      <Card
+        className={
+          bento ? "rounded-[24px] lg:col-span-6 lg:row-start-4" : undefined
+        }
+      >
         <CardHeader>
           <CardTitle>Category-Wise Spend · {periodLabel}</CardTitle>
         </CardHeader>
@@ -276,7 +293,13 @@ export function DashboardCharts({
       </Card>
 
       {/* Credit card balances and available limits */}
-      <Card>
+      <Card
+        className={
+          bento
+            ? "flex flex-col rounded-[24px] lg:col-span-6 lg:row-start-2 lg:h-full"
+            : undefined
+        }
+      >
         <CardHeader className="pb-3">
           <CardTitle>Credit card usage</CardTitle>
           <p className="text-xs text-muted-foreground">
@@ -402,7 +425,11 @@ export function DashboardCharts({
       </Card>
 
       {/* Fee vs Cashback Comparison */}
-      <Card>
+      <Card
+        className={
+          bento ? "rounded-[24px] lg:col-span-6 lg:row-start-4" : undefined
+        }
+      >
         <CardHeader>
           <CardTitle>Rent & Bank Fees vs. Cashback · {periodLabel}</CardTitle>
         </CardHeader>

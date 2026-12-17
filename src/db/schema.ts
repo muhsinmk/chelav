@@ -191,6 +191,8 @@ export const rewardsCashback = pgTable(
     rewardValue: doublePrecision("reward_value").notNull(),
     netEffectiveSpend: doublePrecision("net_effective_spend").notNull(),
     giftCardBalance: doublePrecision("gift_card_balance").notNull().default(0),
+    voucherCode: text("voucher_code").notNull().default(""),
+    voucherPin: text("voucher_pin").notNull().default(""),
     expiryDate: text("expiry_date").notNull().default(""),
     status: text("status").notNull().default("ACTIVE"),
     notes: text("notes").notNull().default(""),

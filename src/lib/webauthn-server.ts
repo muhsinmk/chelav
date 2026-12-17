@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
+import { getWebAuthnStateForUser } from "@/lib/data";
 import {
   CHALLENGE_TTL_MS,
   resolveWebAuthnRpConfig,
@@ -147,4 +148,30 @@ export async function readUnlockStatus(userEmail: string): Promise<{
     return { unlocked: false, unlockExpiresAt: null };
   }
   return { unlocked: true, unlockExpiresAt: payload.exp };
+}
+
+/**
+ * Enforces that existing App Lock protection cannot be altered, disabled,
+ * or supplemented with new passkeys while the session is currently locked.
+ */
+export async function requireAppUnlockedIfEnabled(
+  userEmail: string,
+  preloadedState?: Awaited<ReturnType<typeof getWebAuthnStateForUser>>
+): Promise<NextResponse | null> {
+  const state = preloadedState ?? (await getWebAuthnStateForUser(userEmail));
+  const anyEnabled =
+    (state.settings.biometric_enabled && state.credentials.length > 0) ||
+    (state.settings.password_enabled && state.settings.has_password);
+  if (!anyEnabled) return null;
+
+  const unlock = await readUnlockStatus(userEmail);
+  if (!unlock.unlocked) {
+    return NextResponse.json(
+      {
+        error: "App lock is active. Unlock before modifying security settings.",
+      },
+      { status: 423 }
+    );
+  }
+  return null;
 }

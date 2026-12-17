@@ -14,6 +14,7 @@ import {
   clearUnlockCookie,
   getApiAuthContext,
   isSecureRequest,
+  requireAppUnlockedIfEnabled,
   unauthorizedJson,
 } from "@/lib/webauthn-server";
 
@@ -47,6 +48,12 @@ export async function PATCH(request: Request) {
 
   try {
     const current = await getWebAuthnStateForUser(auth.email);
+    const lockRejection = await requireAppUnlockedIfEnabled(
+      auth.email,
+      current
+    );
+    if (lockRejection) return lockRejection;
+
     const wasAnyEnabled =
       (current.settings.biometric_enabled && current.credentials.length > 0) ||
       (current.settings.password_enabled && current.settings.has_password);

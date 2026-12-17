@@ -148,6 +148,8 @@ export interface RewardCashback {
   reward_value: number;
   net_effective_spend: number;
   gift_card_balance: number;
+  voucher_code?: string;
+  voucher_pin?: string;
   expiry_date: string; // YYYY-MM-DD or ""
   status: "ACTIVE" | "REDEEMED" | "EXPIRED";
   notes: string;

@@ -303,6 +303,8 @@ const fetchRewards = createUserCachedQuery(
       reward_value: r.rewardValue,
       net_effective_spend: Math.max(0, r.netEffectiveSpend),
       gift_card_balance: Math.max(0, r.giftCardBalance),
+      voucher_code: r.voucherCode,
+      voucher_pin: r.voucherPin,
       expiry_date: r.expiryDate,
       status: r.status as RewardCashback["status"],
       notes: r.notes,

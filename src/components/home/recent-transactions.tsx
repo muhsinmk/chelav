@@ -116,19 +116,21 @@ export function RecentTransactions({
   debitAccounts,
   periodLabel,
   todaySummary,
+  className,
 }: {
   transactions: Transaction[];
   creditCards: CreditCard[];
   debitAccounts: DebitAccount[];
   periodLabel?: string;
   todaySummary?: TodayTransactionSummary;
+  className?: string;
 }) {
   const [timeFormat] = useTimeFormat();
   const last4ById = new Map(
     [...creditCards, ...debitAccounts].map((a) => [a.id, a.last4])
   );
   return (
-    <Card className="rounded-[22px] px-4 pb-2 pt-3.5">
+    <Card className={cn("rounded-[24px] px-4 pb-3 pt-4", className)}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="text-[15px] font-semibold">Transactions</h2>

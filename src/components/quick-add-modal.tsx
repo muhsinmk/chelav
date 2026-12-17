@@ -177,6 +177,20 @@ export function TransactionFormModal({
     return (
       <TransactionSuccess
         summary={saved}
+        creditCards={creditCards}
+        onAddAnother={() => {
+          setSaved(null);
+          setCategory(type === "RENT" ? "Rent" : "");
+          setAddingCategory(false);
+          setCategoryError(null);
+          setAmount("");
+          setBaseRent("");
+          setPlatformFee("");
+          setBankFeeGst("");
+          setTags("");
+          setNotes("");
+          setError(null);
+        }}
         onClose={() => {
           setSaved(null);
           onClose();
@@ -309,11 +323,39 @@ export function TransactionFormModal({
       to_account_id: type === "TRANSFER" || type === "RENT" ? toAccountId : "",
       to_account_name:
         type === "TRANSFER" && toAccountId === WIFE_CASH_DESTINATION
-          ? "Wife&apos;s Cash"
+          ? "Wife's Cash"
           : "",
       tags,
       notes,
     };
+
+    const srcCard =
+      paymentMode === "CREDIT_CARD"
+        ? creditCards.find((c) => c.id === accountId)
+        : undefined;
+    const srcDebit = debitAccounts.find((a) => a.id === accountId);
+    const destDebit = debitAccounts.find((a) => a.id === toAccountId);
+    const destCard = creditCards.find((c) => c.id === toAccountId);
+
+    const accountLabel = srcCard
+      ? `${srcCard.card_name}${srcCard.last4 ? ` ··${srcCard.last4}` : ""}`
+      : srcDebit
+        ? `${srcDebit.account_name}${srcDebit.last4 ? ` ··${srcDebit.last4}` : ""}`
+        : paymentMode === "CASH"
+          ? "Cash In Hand"
+          : undefined;
+    const toAccountLabel =
+      type === "TRANSFER" || type === "RENT"
+        ? toAccountId === WIFE_CASH_DESTINATION
+          ? "Wife's Cash"
+          : destDebit
+            ? `${destDebit.account_name}${destDebit.last4 ? ` ··${destDebit.last4}` : ""}`
+            : destCard
+              ? `${destCard.card_name}${destCard.last4 ? ` ··${destCard.last4}` : ""}`
+              : type === "RENT"
+                ? "External / Landlord"
+                : undefined
+        : undefined;
 
     startTransition(async () => {
       try {
@@ -323,10 +365,42 @@ export function TransactionFormModal({
         } else {
           const outcome = await saveOrQueueTransaction(payload);
           const summary: SavedSummary = {
+            transactionId: outcome.transactionId,
             type: payload.type,
             amount: payload.amount,
             category: payload.category,
             date: payload.date,
+            paymentMode: payload.payment_mode,
+            accountId: payload.account_id,
+            accountLabel,
+            accountLogoKey: srcCard?.logo_key || srcDebit?.logo_key,
+            accountHint: srcCard
+              ? `${srcCard.issuer} ${srcCard.card_name}`
+              : srcDebit
+                ? `${srcDebit.bank_name} ${srcDebit.account_name}`
+                : undefined,
+            accountKind: srcCard ? "card" : "bank",
+            accountAvailableBalance:
+              outcome.mode === "QUEUED"
+                ? undefined
+                : srcCard
+                  ? Math.max(
+                      0,
+                      srcCard.available_balance +
+                        (payload.type === "INCOME"
+                          ? payload.amount
+                          : -payload.amount)
+                    )
+                  : srcDebit
+                    ? payload.type === "INCOME"
+                      ? srcDebit.current_balance + payload.amount
+                      : srcDebit.current_balance - payload.amount
+                    : undefined,
+            toAccountLabel,
+            rentPlatform: payload.rent_platform,
+            tags: payload.tags,
+            notes: payload.notes,
+            savedAt: new Date().toISOString(),
             queued: outcome.mode === "QUEUED",
           };
           setSaved(summary);
