@@ -181,7 +181,7 @@ export function RewardFormModal({
         <div
           role="tablist"
           aria-label="Reward type"
-          className="glass grid grid-cols-3 gap-1 rounded-[18px] p-1"
+          className="glass grid grid-cols-3 gap-1 rounded-[20px] p-1 sm:rounded-full"
         >
           {REWARD_TYPES.map((item) => {
             const Icon = item.icon;
@@ -194,7 +194,7 @@ export function RewardFormModal({
                 aria-selected={active}
                 onClick={() => setRewardType(item.value)}
                 className={cn(
-                  "inline-flex items-center justify-center gap-1.5 rounded-[14px] py-2 text-xs font-semibold transition-all",
+                  "inline-flex items-center justify-center gap-1.5 rounded-[14px] py-2 text-xs font-semibold transition-all sm:rounded-full",
                   active
                     ? "btn-red shadow-sm"
                     : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
@@ -383,43 +383,42 @@ export function RewardFormModal({
           )}
         </div>
 
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-background/50 px-3.5 py-2 text-xs tabular-nums">
+          <span className="text-muted-foreground">Net Effective Spend</span>
+          <strong className="font-bold text-foreground">
+            {formatCurrency(
+              Math.max(
+                0,
+                (Number(grossSpend) || 0) - (Number(rewardValue) || 0)
+              )
+            )}
+          </strong>
+        </div>
+
         <SaveStatusNotice
           isPending={isPending}
           label={editingReward ? "Updating reward..." : "Saving reward..."}
           error={formError}
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
-          <span className="text-xs text-muted-foreground tabular-nums">
-            Net Effective Spend:{" "}
-            <strong className="text-foreground">
-              {formatCurrency(
-                Math.max(
-                  0,
-                  (Number(grossSpend) || 0) - (Number(rewardValue) || 0)
-                )
-              )}
-            </strong>
-          </span>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isPending}
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" loading={isPending}>
-              {isPending
-                ? "Saving..."
-                : editingReward
-                  ? "Update Reward"
-                  : rewardType === "GIFT_CARD"
-                    ? "Save Gift Card"
-                    : "Save Reward"}
-            </Button>
-          </div>
+        <div className="mt-2 flex flex-wrap items-center justify-end gap-2.5 border-t border-border/70 pt-4">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isPending}
+            onClick={onClose}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" loading={isPending}>
+            {isPending
+              ? "Saving..."
+              : editingReward
+                ? "Update Reward"
+                : rewardType === "GIFT_CARD"
+                  ? "Save Gift Card"
+                  : "Save Reward"}
+          </Button>
         </div>
       </form>
     </ModalDialog>
